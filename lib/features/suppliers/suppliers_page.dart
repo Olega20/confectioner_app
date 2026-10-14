@@ -89,7 +89,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
-                      value: selectedPaymentMethod,
+                      initialValue: selectedPaymentMethod,
                       decoration: const InputDecoration(
                         labelText: 'Способ оплаты',
                         border: OutlineInputBorder(),
