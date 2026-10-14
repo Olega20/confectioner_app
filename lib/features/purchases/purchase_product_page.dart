@@ -1,0 +1,729 @@
+
+import 'package:flutter/material.dart';
+
+import '../../data/database_helper.dart';
+import 'purchase_review_page.dart';
+
+class PurchaseProductPage extends StatefulWidget {
+  const PurchaseProductPage({
+    super.key,
+    required this.operationType,
+    required this.warehouses,
+  });
+
+  final String operationType;
+  final List<Map<String, Object?>> warehouses;
+
+  @override
+  State<PurchaseProductPage> createState() => _PurchaseProductPageState();
+}
+
+class _PurchaseProductPageState extends State<PurchaseProductPage> {
+  List<Map<String, Object?>> _items = [];
+  bool _loading = true;
+  bool _saving = false;
+  int _index = 0;
+  int? _purchaseId;
+  String _unit = 'шт';
+
+  final TextEditingController _quantityController =
+      TextEditingController();
+
+  final List<String> _units = ['шт', 'кг', 'упак', 'пак'];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadItems();
+  }
+
+  @override
+  void dispose() {
+    _quantityController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadItems() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final now = DateTime.now().toIso8601String();
+
+      final purchaseId = await db.insert('purchases', {
+        'status': 'draft',
+        'operation_type': widget.operationType,
+        'created_at': now,
+        'updated_at': now,
+        'current_warehouse_index': 0,
+        'current_product_index': 0,
+      });
+
+      for (var i = 0; i < widget.warehouses.length; i++) {
+        final warehouse = widget.warehouses[i];
+
+        await db.insert('purchase_warehouses', {
+          'purchase_id': purchaseId,
+          'warehouse_id': warehouse['id'],
+          'warehouse_name': warehouse['name'],
+          'warehouse_order': i,
+        });
+      }
+
+      final flag = widget.operationType == 'Закупка'
+          ? 'p.purchase_enabled'
+          : 'p.order_enabled';
+
+      final result = <Map<String, Object?>>[];
+
+      for (final warehouse in widget.warehouses) {
+        final warehouseId = warehouse['id'] as int;
+
+        final products = await db.rawQuery('''
+          SELECT p.id, p.name
+          FROM products p
+          INNER JOIN product_warehouses pw
+            ON pw.product_id = p.id
+          WHERE pw.warehouse_id = ?
+            AND $flag = 1
+          ORDER BY p.name COLLATE NOCASE
+        ''', [warehouseId]);
+
+        for (final product in products) {
+          result.add({
+            'product_id': product['id'],
+            'product_name': product['name'],
+            'warehouse_id': warehouseId,
+            'warehouse_name': warehouse['name'],
+          });
+        }
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _purchaseId = purchaseId;
+        _items = result;
+        _loading = false;
+      });
+
+      if (result.isNotEmpty) {
+        await _loadQuantityForCurrentItem();
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _loading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить товары: $e')),
+      );
+    }
+  }
+
+  Future<String?> _getPrimarySupplierName(
+    Map<String, Object?> current,
+  ) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final productId = current['product_id'];
+    final warehouseId = current['warehouse_id'];
+
+    if (productId == null) return null;
+
+    // Сначала ищем основного поставщика для конкретного склада.
+    final warehouseSuppliers = await db.rawQuery(
+      '''
+      SELECT s.name
+      FROM product_warehouse_suppliers pws
+      INNER JOIN suppliers s ON s.id = pws.supplier_id
+      WHERE pws.product_id = ?
+        AND pws.warehouse_id = ?
+        AND pws.is_primary = 1
+      LIMIT 1
+      ''',
+      [productId, warehouseId],
+    );
+
+    if (warehouseSuppliers.isNotEmpty) {
+      return warehouseSuppliers.first['name']?.toString();
+    }
+
+    // Если для склада основной поставщик не задан,
+    // используем общего основного поставщика товара.
+    final productSuppliers = await db.rawQuery(
+      '''
+      SELECT s.name
+      FROM product_suppliers ps
+      INNER JOIN suppliers s ON s.id = ps.supplier_id
+      WHERE ps.product_id = ?
+        AND ps.is_primary = 1
+      LIMIT 1
+      ''',
+      [productId],
+    );
+
+    if (productSuppliers.isNotEmpty) {
+      return productSuppliers.first['name']?.toString();
+    }
+
+    return null;
+  }
+
+  Future<bool> _saveCurrentItem() async {
+    if (_items.isEmpty || _purchaseId == null) return false;
+
+    final text = _quantityController.text.trim();
+    final quantity = double.tryParse(text.replaceAll(',', '.'));
+    final current = _items[_index];
+
+    if (text.isNotEmpty && (quantity == null || quantity <= 0)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Введи корректное количество больше нуля.'),
+          ),
+        );
+      }
+      return false;
+    }
+
+    final db = await DatabaseHelper.instance.database;
+
+    final existing = await db.query(
+      'purchase_items',
+      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ?',
+      whereArgs: [
+        _purchaseId,
+        current['warehouse_id'],
+        current['product_id'],
+      ],
+      limit: 1,
+    );
+
+    if (text.isEmpty) {
+      if (existing.isNotEmpty) {
+        await db.delete(
+          'purchase_items',
+          where: 'id = ?',
+          whereArgs: [existing.first['id']],
+        );
+      }
+    } else {
+      final supplierName = await _getPrimarySupplierName(current);
+
+      final itemData = <String, Object?>{
+        'purchase_id': _purchaseId,
+        'product_id': current['product_id'],
+        'warehouse_id': current['warehouse_id'],
+        'product_name': current['product_name'],
+        'warehouse_name': current['warehouse_name'],
+        'supplier_name': supplierName,
+        'quantity': quantity,
+        'unit': _unit,
+        'item_order': _index,
+      };
+
+      if (existing.isEmpty) {
+        await db.insert('purchase_items', itemData);
+      } else {
+        await db.update(
+          'purchase_items',
+          itemData,
+          where: 'id = ?',
+          whereArgs: [existing.first['id']],
+        );
+      }
+    }
+
+    await db.update(
+      'purchases',
+      {
+        'updated_at': DateTime.now().toIso8601String(),
+        'current_warehouse_index': 0,
+        'current_product_index': _index,
+      },
+      where: 'id = ?',
+      whereArgs: [_purchaseId],
+    );
+
+    return true;
+  }
+
+  Future<void> _loadQuantityForCurrentItem() async {
+    if (_items.isEmpty || _purchaseId == null) return;
+
+    final current = _items[_index];
+    final db = await DatabaseHelper.instance.database;
+
+    final rows = await db.query(
+      'purchase_items',
+      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ?',
+      whereArgs: [
+        _purchaseId,
+        current['warehouse_id'],
+        current['product_id'],
+      ],
+      limit: 1,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      if (rows.isNotEmpty) {
+        final saved = rows.first;
+        final quantity = saved['quantity'];
+
+        _quantityController.text =
+            quantity == null ? '' : quantity.toString();
+
+        final savedUnit = saved['unit']?.toString() ?? 'шт';
+        _unit = _units.contains(savedUnit) ? savedUnit : 'шт';
+      } else {
+        _quantityController.clear();
+        _unit = 'шт';
+      }
+    });
+  }
+
+  Future<void> _selectItem(int index) async {
+    if (_saving || index < 0 || index >= _items.length) return;
+
+    setState(() => _saving = true);
+
+    try {
+      final saved = await _saveCurrentItem();
+      if (!saved || !mounted) return;
+
+      setState(() => _index = index);
+      await _loadQuantityForCurrentItem();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить количество: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _next() async {
+    if (_items.isEmpty || _purchaseId == null || _saving) return;
+
+    setState(() => _saving = true);
+
+    try {
+      final saved = await _saveCurrentItem();
+      if (!saved || !mounted) return;
+
+      if (_index < _items.length - 1) {
+        setState(() => _index++);
+        await _loadQuantityForCurrentItem();
+      } else {
+        final db = await DatabaseHelper.instance.database;
+
+        await db.update(
+          'purchases',
+          {
+            'updated_at': DateTime.now().toIso8601String(),
+            'current_product_index': _index + 1,
+          },
+          where: 'id = ?',
+          whereArgs: [_purchaseId],
+        );
+
+        if (!mounted) return;
+
+        final purchaseId = _purchaseId!;
+        final result = await Navigator.of(context).push<int>(
+          MaterialPageRoute<int>(
+            builder: (_) => PurchaseReviewPage(
+              purchaseId: purchaseId,
+              operationType: widget.operationType,
+            ),
+          ),
+        );
+
+        if (!mounted) return;
+
+        if (result == -1) {
+          Navigator.of(context).pop();
+          return;
+        }
+
+        // Снимаем блокировку перед выбором товара из итогового списка.
+        setState(() => _saving = false);
+
+        if (result != null &&
+            result >= 0 &&
+            result < _items.length) {
+          await _selectItem(result);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить количество: $e')),
+        );
+      }
+    } finally {
+      if (mounted && _saving) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _selectWarehouse(int? warehouseId) async {
+    if (warehouseId == null || _saving) return;
+
+    final index = _items.indexWhere(
+      (item) => item['warehouse_id'] == warehouseId,
+    );
+
+    if (index >= 0) await _selectItem(index);
+  }
+
+  void _pressKey(String key) {
+    if (_saving) return;
+
+    final text = _quantityController.text;
+    String updatedText = text;
+
+    if (key == '⌫') {
+      if (text.isNotEmpty) {
+        updatedText = text.substring(0, text.length - 1);
+      }
+    } else if (key == '.') {
+      if (!text.contains('.')) {
+        updatedText = text.isEmpty ? '0.' : '$text.';
+      }
+    } else {
+      updatedText = '$text$key';
+    }
+
+    setState(() {
+      _quantityController.value = TextEditingValue(
+        text: updatedText,
+        selection: TextSelection.collapsed(offset: updatedText.length),
+      );
+    });
+  }
+
+  Future<void> _confirmExit() async {
+    if (_saving) return;
+
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Выйти из ${widget.operationType.toLowerCase()}?'),
+        content: const Text(
+          'Введённые количества будут сохранены. '
+          'Незавершённая операция останется доступной для продолжения.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Нет'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Да'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldExit != true || !mounted) return;
+
+    try {
+      final saved = await _saveCurrentItem();
+      if (!saved || !mounted) return;
+
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить количество: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _openCatalog() async {
+    if (_purchaseId == null || _saving) return;
+
+    try {
+      setState(() => _saving = true);
+
+      final saved = await _saveCurrentItem();
+      if (!saved || !mounted) return;
+
+      final db = await DatabaseHelper.instance.database;
+      final savedItems = await db.query(
+        'purchase_items',
+        where: 'purchase_id = ?',
+        whereArgs: [_purchaseId],
+      );
+
+      final savedByKey = <String, Map<String, Object?>>{};
+      for (final item in savedItems) {
+        savedByKey[
+          '${item['warehouse_id']}_${item['product_id']}'
+        ] = item;
+      }
+
+      final warehouseGroups = <int, List<int>>{};
+      final warehouseNames = <int, String>{};
+
+      for (var i = 0; i < _items.length; i++) {
+        final item = _items[i];
+        final warehouseId = item['warehouse_id'] as int;
+
+        warehouseGroups.putIfAbsent(warehouseId, () => []).add(i);
+        warehouseNames[warehouseId] =
+            item['warehouse_name'] as String;
+      }
+
+      if (!mounted) return;
+      setState(() => _saving = false);
+
+      final selectedIndex = await showModalBottomSheet<int>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.8,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                for (final warehouseId in warehouseGroups.keys) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      (warehouseNames[warehouseId] ?? '').toUpperCase(),
+                      style: Theme.of(sheetContext)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  for (final i in warehouseGroups[warehouseId]!)
+                    Builder(
+                      builder: (context) {
+                        final product = _items[i];
+                        final key =
+                            '${product['warehouse_id']}_${product['product_id']}';
+                        final savedItem = savedByKey[key];
+
+                        String quantityText = 'Не указано';
+                        if (savedItem != null &&
+                            savedItem['quantity'] != null) {
+                          quantityText =
+                              '${savedItem['quantity']} ${savedItem['unit'] ?? 'шт'}';
+                        }
+
+                        return ListTile(
+                          contentPadding: const EdgeInsets.only(
+                            left: 28,
+                            right: 16,
+                          ),
+                          title: Text(
+                            product['product_name'] as String,
+                          ),
+                          trailing: Text(quantityText),
+                          onTap: () => Navigator.pop(sheetContext, i),
+                        );
+                      },
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+
+      if (selectedIndex != null && mounted) {
+        await _selectItem(selectedIndex);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось открыть каталог: $e')),
+        );
+      }
+    } finally {
+      if (mounted && _saving) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _items.isNotEmpty ? _items[_index] : null;
+
+    final warehouseIds = <int>[];
+    for (final warehouse in widget.warehouses) {
+      final id = warehouse['id'] as int;
+      if (_items.any((item) => item['warehouse_id'] == id)) {
+        warehouseIds.add(id);
+      }
+    }
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) {
+          _confirmExit();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.operationType),
+          actions: [
+            IconButton(
+              tooltip: 'Каталог',
+              icon: const Icon(Icons.list_alt),
+              onPressed: _items.isEmpty || _saving ? null : _openCatalog,
+            ),
+          ],
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _items.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Для выбранных складов не найдено товаров, '
+                        'отмеченных для этой операции.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Склад',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.warehouse_outlined),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<int>(
+                              value: current!['warehouse_id'] as int,
+                              isExpanded: true,
+                              items: [
+                                for (final id in warehouseIds)
+                                  DropdownMenuItem<int>(
+                                    value: id,
+                                    child: Text(
+                                      widget.warehouses.firstWhere(
+                                        (warehouse) =>
+                                            warehouse['id'] == id,
+                                      )['name'] as String,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged:
+                                  _saving ? null : _selectWarehouse,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          children: [
+                            Text(
+                              current['product_name'] as String,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineMedium,
+                            ),
+                            const SizedBox(height: 20),
+                            TextField(
+                              controller: _quantityController,
+                              readOnly: true,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 32),
+                              decoration: const InputDecoration(
+                                labelText: 'Количество',
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final unit in _units)
+                                  ChoiceChip(
+                                    label: Text(unit),
+                                    selected: _unit == unit,
+                                    onSelected: _saving
+                                        ? null
+                                        : (_) => setState(
+                                              () => _unit = unit,
+                                            ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                          ),
+                          child: GridView.count(
+                            crossAxisCount: 3,
+                            childAspectRatio: 1.7,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            children: [
+                              for (final key in [
+                                '7', '8', '9',
+                                '4', '5', '6',
+                                '1', '2', '3',
+                                '0', '.', '⌫',
+                              ])
+                                FilledButton.tonal(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => _pressKey(key),
+                                  child: Text(
+                                    key,
+                                    style: const TextStyle(fontSize: 24),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                              onPressed: _saving ? null : _next,
+                              child: Text(
+                                _saving ? 'Сохранение…' : 'Далее',
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+      ),
+    );
+  }
+}

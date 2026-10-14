@@ -1,0 +1,209 @@
+﻿
+import 'package:path/path.dart';
+import 'package:sqflite/sqflite.dart';
+
+class DatabaseHelper {
+  DatabaseHelper._();
+
+  static final DatabaseHelper instance = DatabaseHelper._();
+
+  Database? _database;
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+
+    final databasePath = await getDatabasesPath();
+    final path = join(databasePath, 'zakupki.db');
+
+    _database = await openDatabase(
+      path,
+      version: 5,
+      onCreate: (db, version) async {
+        await _createTables(db);
+        await _createPurchaseTables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createTables(db);
+        }
+
+        if (oldVersion < 3) {
+          await _createProductWarehouseSuppliersTable(db);
+        }
+
+        if (oldVersion < 4) {
+          await _createPurchaseTables(db);
+        }
+
+        if (oldVersion < 5) {
+          final columns = await db.rawQuery(
+            'PRAGMA table_info(purchases)',
+          );
+          final hasOperationType = columns.any(
+            (column) => column['name'] == 'operation_type',
+          );
+
+          if (!hasOperationType) {
+            await db.execute('''
+              ALTER TABLE purchases
+              ADD COLUMN operation_type TEXT NOT NULL
+              DEFAULT 'Закупка'
+            ''');
+          }
+
+          await db.insert(
+            'app_info',
+            {'id': 1, 'schema_version': 5},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+      },
+    );
+
+    return _database!;
+  }
+
+  Future<void> _createTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_info (
+        id INTEGER PRIMARY KEY,
+        schema_version INTEGER NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS warehouses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS suppliers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS products (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        purchase_enabled INTEGER NOT NULL DEFAULT 0,
+        order_enabled INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS product_warehouses (
+        product_id INTEGER NOT NULL,
+        warehouse_id INTEGER NOT NULL,
+        PRIMARY KEY (product_id, warehouse_id),
+        FOREIGN KEY (product_id) REFERENCES products(id)
+          ON DELETE CASCADE,
+        FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS product_suppliers (
+        product_id INTEGER NOT NULL,
+        supplier_id INTEGER NOT NULL,
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (product_id, supplier_id),
+        FOREIGN KEY (product_id) REFERENCES products(id)
+          ON DELETE CASCADE,
+        FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await _createProductWarehouseSuppliersTable(db);
+
+    await db.insert(
+      'app_info',
+      {'id': 1, 'schema_version': 5},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> _createProductWarehouseSuppliersTable(
+    DatabaseExecutor db,
+  ) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS product_warehouse_suppliers (
+        product_id INTEGER NOT NULL,
+        warehouse_id INTEGER NOT NULL,
+        supplier_id INTEGER NOT NULL,
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        alternative_order INTEGER,
+        PRIMARY KEY (
+          product_id,
+          warehouse_id,
+          supplier_id
+        ),
+        FOREIGN KEY (product_id) REFERENCES products(id)
+          ON DELETE CASCADE,
+        FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+          ON DELETE CASCADE,
+        FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+          ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  Future<void> _createPurchaseTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS purchases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        status TEXT NOT NULL DEFAULT 'draft',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        current_warehouse_index INTEGER NOT NULL DEFAULT 0,
+        current_product_index INTEGER NOT NULL DEFAULT 0,
+        operation_type TEXT NOT NULL DEFAULT 'Закупка'
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS purchase_warehouses (
+        purchase_id INTEGER NOT NULL,
+        warehouse_id INTEGER NOT NULL,
+        warehouse_name TEXT NOT NULL,
+        warehouse_order INTEGER NOT NULL,
+        PRIMARY KEY (purchase_id, warehouse_id),
+        FOREIGN KEY (purchase_id) REFERENCES purchases(id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS purchase_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        purchase_id INTEGER NOT NULL,
+        product_id INTEGER,
+        warehouse_id INTEGER NOT NULL,
+        product_name TEXT NOT NULL,
+        warehouse_name TEXT NOT NULL,
+        supplier_name TEXT,
+        quantity REAL,
+        unit TEXT NOT NULL DEFAULT 'шт',
+        item_order INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (purchase_id) REFERENCES purchases(id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_purchases_status
+      ON purchases(status)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase
+      ON purchase_items(purchase_id, item_order)
+    ''');
+  }
+}

@@ -1,0 +1,648 @@
+
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../data/database_helper.dart';
+
+class CompletedPurchasesPage extends StatefulWidget {
+  const CompletedPurchasesPage({super.key});
+
+  @override
+  State<CompletedPurchasesPage> createState() =>
+      _CompletedPurchasesPageState();
+}
+
+class _CompletedPurchasesPageState
+    extends State<CompletedPurchasesPage> {
+  bool _loading = true;
+  List<Map<String, Object?>> _purchases = [];
+  final Set<int> _busyIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPurchases();
+  }
+
+  Future<void> _loadPurchases() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+
+      final rows = await db.query(
+        'purchases',
+        where: 'status = ?',
+        whereArgs: ['completed'],
+        orderBy: 'completed_at DESC, id DESC',
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        _purchases = rows;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _loading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Не удалось загрузить историю: $e'),
+        ),
+      );
+    }
+  }
+
+  String _formatDate(Object? value) {
+    if (value == null) return 'Дата не указана';
+
+    final date = DateTime.tryParse(value.toString());
+    if (date == null) return value.toString();
+
+    final local = date.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final year = local.year.toString();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+
+    return '$day.$month.$year, $hour:$minute';
+  }
+
+  String _fileDate(Object? value) {
+    final date = value == null
+        ? DateTime.now()
+        : DateTime.tryParse(value.toString()) ?? DateTime.now();
+
+    final local = date.toLocal();
+
+    return '${local.year}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}_'
+        '${local.hour.toString().padLeft(2, '0')}-'
+        '${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _fileName(Map<String, Object?> purchase) {
+    final id = purchase['id'];
+    final type =
+        purchase['operation_type']?.toString() ?? 'Закупка';
+    final date = _fileDate(
+      purchase['completed_at'] ?? purchase['created_at'],
+    );
+
+    return '${type}_${id}_$date.xlsx';
+  }
+
+  Future<List<Map<String, Object?>>> _getItems(int id) async {
+    final db = await DatabaseHelper.instance.database;
+
+    return db.query(
+      'purchase_items',
+      where: 'purchase_id = ? AND quantity > 0',
+      whereArgs: [id],
+      orderBy: 'warehouse_name COLLATE NOCASE, item_order',
+    );
+  }
+
+  /// Получает основного и альтернативных поставщиков позиции.
+  ///
+  /// Приоритет:
+  /// 1. Сохранённый поставщик позиции.
+  /// 2. Поставщики, заданные для конкретного склада.
+  /// 3. Общие поставщики товара из product_suppliers.
+  Future<Map<String, String>> _getSupplierNames(
+    Map<String, Object?> item,
+  ) async {
+    final db = await DatabaseHelper.instance.database;
+
+    final productId = item['product_id'];
+    final warehouseId = item['warehouse_id'];
+
+    var primary = item['supplier_name']?.toString().trim() ?? '';
+    final alternatives = <String>[];
+
+    if (productId == null) {
+      return {
+        'primary': primary,
+        'alternatives': '',
+      };
+    }
+
+    List<Map<String, Object?>> suppliers = [];
+
+    // Сначала проверяем поставщиков, настроенных для конкретного склада.
+    if (warehouseId != null) {
+      suppliers = await db.rawQuery(
+        '''
+        SELECT s.name, pws.is_primary
+        FROM product_warehouse_suppliers pws
+        INNER JOIN suppliers s ON s.id = pws.supplier_id
+        WHERE pws.product_id = ?
+          AND pws.warehouse_id = ?
+        ORDER BY pws.is_primary DESC,
+                 pws.alternative_order ASC,
+                 s.name COLLATE NOCASE
+        ''',
+        [productId, warehouseId],
+      );
+    }
+
+    // Если для склада поставщики не настроены,
+    // используем общие настройки товара.
+    if (suppliers.isEmpty) {
+      suppliers = await db.rawQuery(
+        '''
+        SELECT s.name, ps.is_primary
+        FROM product_suppliers ps
+        INNER JOIN suppliers s ON s.id = ps.supplier_id
+        WHERE ps.product_id = ?
+        ORDER BY ps.is_primary DESC, s.name COLLATE NOCASE
+        ''',
+        [productId],
+      );
+    }
+
+    for (final supplier in suppliers) {
+      final name = supplier['name']?.toString().trim() ?? '';
+
+      if (name.isEmpty) continue;
+
+      final isPrimary = supplier['is_primary'] == 1;
+
+      if (isPrimary) {
+        // Не перезаписываем поставщика, сохранённого в позиции.
+        if (primary.isEmpty) {
+          primary = name;
+        }
+      } else {
+        // Не добавляем основного поставщика в альтернативные.
+        if (name.toLowerCase() == primary.toLowerCase()) {
+          continue;
+        }
+
+        // Убираем повторения без учёта регистра.
+        final alreadyAdded = alternatives.any(
+          (existing) =>
+              existing.toLowerCase() == name.toLowerCase(),
+        );
+
+        if (!alreadyAdded) {
+          alternatives.add(name);
+        }
+      }
+    }
+
+    // Если основной поставщик был найден в настройках после обхода
+    // альтернативных, ещё раз исключаем его из альтернативного списка.
+    alternatives.removeWhere(
+      (name) => name.toLowerCase() == primary.toLowerCase(),
+    );
+
+    return {
+      'primary': primary,
+      'alternatives': alternatives.join(', '),
+    };
+  }
+
+  Future<void> _openPurchase(
+    Map<String, Object?> purchase,
+  ) async {
+    try {
+      final id = purchase['id'] as int;
+      final items = await _getItems(id);
+
+      if (!mounted) return;
+
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.8,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    '${purchase['operation_type'] ?? 'Закупка'} №$id',
+                    style: Theme.of(sheetContext)
+                        .textTheme
+                        .titleLarge,
+                  ),
+                ),
+                Expanded(
+                  child: items.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'В этой операции нет позиций.',
+                          ),
+                        )
+                      : ListView(
+                          children: [
+                            for (final item in items)
+                              ListTile(
+                                title: Text(
+                                  item['product_name']?.toString() ??
+                                      '',
+                                ),
+                                subtitle: Text(
+                                  item['warehouse_name']?.toString() ??
+                                      '',
+                                ),
+                                trailing: Text(
+                                  '${item['quantity']} '
+                                  '${item['unit'] ?? 'шт'}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Не удалось открыть операцию: $e'),
+        ),
+      );
+    }
+  }
+
+  Future<Uint8List> _createExcel(
+    Map<String, Object?> purchase,
+  ) async {
+    final id = purchase['id'] as int;
+    final items = await _getItems(id);
+
+    if (items.isEmpty) {
+      throw Exception('В операции нет позиций для экспорта.');
+    }
+
+    final excel = Excel.createExcel();
+    final sheet = excel['Sheet1'];
+
+    // Ровно шесть колонок в заданном порядке.
+    sheet.appendRow([
+      TextCellValue('Склад'),
+      TextCellValue('Поставщик'),
+      TextCellValue('Товар'),
+      TextCellValue('Количество'),
+      TextCellValue('Единица измерения'),
+      TextCellValue('Альтернативные поставщики'),
+    ]);
+
+    for (final item in items) {
+      final quantity = item['quantity'];
+      final supplierNames = await _getSupplierNames(item);
+
+      sheet.appendRow([
+        TextCellValue(
+          item['warehouse_name']?.toString() ?? '',
+        ),
+        TextCellValue(
+          supplierNames['primary'] ?? '',
+        ),
+        TextCellValue(
+          item['product_name']?.toString() ?? '',
+        ),
+        DoubleCellValue(
+          quantity is num
+              ? quantity.toDouble()
+              : double.tryParse(quantity?.toString() ?? '') ?? 0,
+        ),
+        TextCellValue(
+          item['unit']?.toString() ?? 'шт',
+        ),
+        TextCellValue(
+          supplierNames['alternatives'] ?? '',
+        ),
+      ]);
+    }
+
+    final bytes = excel.encode();
+
+    if (bytes == null || bytes.isEmpty) {
+      throw Exception('Не удалось сформировать Excel-файл.');
+    }
+
+    return Uint8List.fromList(bytes);
+  }
+
+  Future<void> _exportPurchase(
+    Map<String, Object?> purchase, {
+    required bool share,
+  }) async {
+    final id = purchase['id'] as int;
+
+    if (_busyIds.contains(id)) return;
+
+    setState(() => _busyIds.add(id));
+
+    try {
+      final bytes = await _createExcel(purchase);
+
+      if (!mounted) return;
+
+      final name = _fileName(purchase);
+
+      if (share) {
+        await SharePlus.instance.share(
+          ShareParams(
+            title:
+                '${purchase['operation_type'] ?? 'Закупка'} №$id',
+            files: [
+              XFile.fromData(
+                bytes,
+                name: name,
+                mimeType:
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              ),
+            ],
+            fileNameOverrides: [name],
+          ),
+        );
+      } else {
+        final path = await FilePicker.platform.saveFile(
+          dialogTitle: 'Сохранить Excel-файл',
+          fileName: name,
+          type: FileType.custom,
+          allowedExtensions: ['xlsx'],
+          bytes: bytes,
+        );
+
+        if (!mounted || path == null) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Файл сохранён: $path'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Ошибка экспорта операции №$id: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busyIds.remove(id));
+      }
+    }
+  }
+
+  Future<void> _deletePurchase(
+    Map<String, Object?> purchase,
+  ) async {
+    final id = purchase['id'] as int;
+
+    if (_busyIds.contains(id)) return;
+
+    final type =
+        purchase['operation_type']?.toString() ?? 'Закупка';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить операцию?'),
+        content: Text(
+          'Удалить $type №$id?\n\n'
+          'Все позиции этой операции будут удалены. '
+          'Восстановить их будет невозможно.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(false),
+            child: const Text('Нет'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  Theme.of(context).colorScheme.error,
+              foregroundColor:
+                  Theme.of(context).colorScheme.onError,
+            ),
+            child: const Text('Да, удалить'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyIds.add(id));
+
+    try {
+      final db = await DatabaseHelper.instance.database;
+
+      await db.transaction((txn) async {
+        await txn.delete(
+          'purchase_items',
+          where: 'purchase_id = ?',
+          whereArgs: [id],
+        );
+
+        await txn.delete(
+          'purchase_warehouses',
+          where: 'purchase_id = ?',
+          whereArgs: [id],
+        );
+
+        final deleted = await txn.delete(
+          'purchases',
+          where: 'id = ? AND status = ?',
+          whereArgs: [id, 'completed'],
+        );
+
+        if (deleted != 1) {
+          throw Exception(
+            'Операция не найдена или уже не завершена.',
+          );
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _busyIds.remove(id));
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Не удалось удалить операцию: $e'),
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      _purchases.removeWhere((item) => item['id'] == id);
+      _busyIds.remove(id);
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$type №$id удалена.'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Завершённые закупки'),
+      ),
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : _purchases.isEmpty
+              ? RefreshIndicator(
+                  onRefresh: _loadPurchases,
+                  child: ListView(
+                    physics:
+                        const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 180),
+                      Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'Завершённых операций пока нет.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadPurchases,
+                  child: ListView.builder(
+                    physics:
+                        const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(12),
+                    itemCount: _purchases.length,
+                    itemBuilder: (context, index) {
+                      final purchase = _purchases[index];
+                      final id = purchase['id'] as int;
+
+                      final type =
+                          purchase['operation_type']?.toString() ??
+                              'Закупка';
+
+                      final busy = _busyIds.contains(id);
+
+                      return Card(
+                        child: ListTile(
+                          leading: Icon(
+                            type == 'Заказ'
+                                ? Icons.assignment_outlined
+                                : Icons.shopping_cart_outlined,
+                          ),
+                          title: Text('$type №$id'),
+                          subtitle: Text(
+                            'Завершено: '
+                            '${_formatDate(purchase['completed_at'])}',
+                          ),
+                          onTap: busy
+                              ? null
+                              : () => _openPurchase(purchase),
+                          trailing: busy
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child:
+                                      CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : PopupMenuButton<String>(
+                                  tooltip: 'Действия',
+                                  onSelected: (value) {
+                                    switch (value) {
+                                      case 'save':
+                                        _exportPurchase(
+                                          purchase,
+                                          share: false,
+                                        );
+                                        break;
+                                      case 'share':
+                                        _exportPurchase(
+                                          purchase,
+                                          share: true,
+                                        );
+                                        break;
+                                      case 'delete':
+                                        _deletePurchase(purchase);
+                                        break;
+                                    }
+                                  },
+                                  itemBuilder: (context) => const [
+                                    PopupMenuItem(
+                                      value: 'save',
+                                      child: ListTile(
+                                        leading: Icon(
+                                          Icons.save_alt,
+                                        ),
+                                        title: Text(
+                                          'Сохранить Excel',
+                                        ),
+                                        contentPadding:
+                                            EdgeInsets.zero,
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'share',
+                                      child: ListTile(
+                                        leading: Icon(
+                                          Icons.share_outlined,
+                                        ),
+                                        title: Text(
+                                          'Поделиться / печать',
+                                        ),
+                                        contentPadding:
+                                            EdgeInsets.zero,
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: ListTile(
+                                        leading: Icon(
+                                          Icons.delete_outline,
+                                        ),
+                                        title: Text('Удалить'),
+                                        contentPadding:
+                                            EdgeInsets.zero,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+    );
+  }
+}
