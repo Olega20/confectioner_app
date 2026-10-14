@@ -17,7 +17,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
@@ -50,10 +50,27 @@ class DatabaseHelper {
               DEFAULT 'Закупка'
             ''');
           }
+        }
+
+        if (oldVersion < 6) {
+          final columns = await db.rawQuery(
+            'PRAGMA table_info(suppliers)',
+          );
+          final hasPaymentMethod = columns.any(
+            (column) => column['name'] == 'payment_method',
+          );
+
+          if (!hasPaymentMethod) {
+            await db.execute('''
+              ALTER TABLE suppliers
+              ADD COLUMN payment_method TEXT NOT NULL
+              DEFAULT 'Наличный расчёт'
+            ''');
+          }
 
           await db.insert(
             'app_info',
-            {'id': 1, 'schema_version': 5},
+            {'id': 1, 'schema_version': 6},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
@@ -81,7 +98,9 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS suppliers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        payment_method TEXT NOT NULL
+          DEFAULT 'Наличный расчёт'
       )
     ''');
 
@@ -123,7 +142,7 @@ class DatabaseHelper {
 
     await db.insert(
       'app_info',
-      {'id': 1, 'schema_version': 5},
+      {'id': 1, 'schema_version': 6},
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
