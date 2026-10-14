@@ -1,7 +1,7 @@
 
 import 'dart:typed_data';
 
-import 'package:excel/excel.dart';
+import 'package:excel_community/excel_community.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -313,8 +313,124 @@ class _CompletedPurchasesPageState
       throw Exception('В операции нет позиций для экспорта.');
     }
 
+    // Сначала собираем строки с уже определёнными поставщиками,
+    // чтобы отсортировать файл по поставщику, а затем по складу.
+    final exportRows = <Map<String, Object?>>[];
+
+    for (final item in items) {
+      final supplierNames = await _getSupplierNames(item);
+      final primarySupplier = supplierNames['primary'] ?? '';
+      final paymentMethod =
+          await _getSupplierPaymentMethod(primarySupplier);
+
+      exportRows.add({
+        'item': item,
+        'supplier': primarySupplier,
+        'payment': paymentMethod,
+        'alternatives': supplierNames['alternatives'] ?? '',
+      });
+    }
+
+    exportRows.sort((a, b) {
+      final supplierComparison = (a['supplier'] as String)
+          .toLowerCase()
+          .compareTo((b['supplier'] as String).toLowerCase());
+      if (supplierComparison != 0) return supplierComparison;
+
+      final itemA = a['item'] as Map<String, Object?>;
+      final itemB = b['item'] as Map<String, Object?>;
+      final warehouseComparison =
+          (itemA['warehouse_name']?.toString() ?? '')
+              .toLowerCase()
+              .compareTo(
+                (itemB['warehouse_name']?.toString() ?? '')
+                    .toLowerCase(),
+              );
+      if (warehouseComparison != 0) return warehouseComparison;
+
+      final orderA = itemA['item_order'];
+      final orderB = itemB['item_order'];
+      final numericA = orderA is num ? orderA : 0;
+      final numericB = orderB is num ? orderB : 0;
+      return numericA.compareTo(numericB);
+    });
+
     final excel = Excel.createExcel();
     final sheet = excel['Sheet1'];
+
+    // Для печати: книжная ориентация A4, без цветной заливки.
+    sheet.setPageOrientation(PageOrientation.portrait);
+    sheet.setPaperSize(PaperSize.a4);
+    sheet.setPrintGridLines(false);
+    sheet.setPrintTitleRows(0, 0);
+
+    // Ширины колонок ограничивают чрезмерно длинные значения,
+    // а перенос текста позволяет прочитать их в ячейке.
+    const columnWidths = <double>[18, 23, 21, 30, 13, 21, 34];
+    for (var column = 0; column < columnWidths.length; column++) {
+      sheet.setColumnWidth(column, columnWidths[column]);
+    }
+
+    final thinBorder = Border(
+      borderStyle: BorderStyle.Thin,
+      borderColorHex: 'FFB8B8B8',
+    );
+    final groupBorder = Border(
+      borderStyle: BorderStyle.Medium,
+      borderColorHex: 'FF555555',
+    );
+
+    final headerStyle = CellStyle(
+      bold: true,
+      fontSize: 10,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+      textWrapping: TextWrapping.WrapText,
+      topBorder: thinBorder,
+      leftBorder: thinBorder,
+      rightBorder: thinBorder,
+      bottomBorder: groupBorder,
+    );
+    final bodyStyle = CellStyle(
+      fontSize: 10,
+      verticalAlign: VerticalAlign.Top,
+      textWrapping: TextWrapping.WrapText,
+      topBorder: thinBorder,
+      leftBorder: thinBorder,
+      rightBorder: thinBorder,
+      bottomBorder: thinBorder,
+    );
+    final groupEndStyle = CellStyle(
+      fontSize: 10,
+      verticalAlign: VerticalAlign.Top,
+      textWrapping: TextWrapping.WrapText,
+      topBorder: thinBorder,
+      leftBorder: thinBorder,
+      rightBorder: thinBorder,
+      bottomBorder: groupBorder,
+    );
+    final quantityStyle = CellStyle(
+      fontSize: 10,
+      horizontalAlign: HorizontalAlign.Right,
+      verticalAlign: VerticalAlign.Top,
+      textWrapping: TextWrapping.WrapText,
+      numberFormat: NumFormat.standard_0,
+      topBorder: thinBorder,
+      leftBorder: thinBorder,
+      rightBorder: thinBorder,
+      bottomBorder: thinBorder,
+    );
+    final quantityGroupEndStyle = CellStyle(
+      fontSize: 10,
+      horizontalAlign: HorizontalAlign.Right,
+      verticalAlign: VerticalAlign.Top,
+      textWrapping: TextWrapping.WrapText,
+      numberFormat: NumFormat.standard_0,
+      topBorder: thinBorder,
+      leftBorder: thinBorder,
+      rightBorder: thinBorder,
+      bottomBorder: groupBorder,
+    );
 
     // Семь колонок в согласованном порядке.
     sheet.appendRow([
@@ -327,37 +443,59 @@ class _CompletedPurchasesPageState
       TextCellValue('Альтернативные поставщики'),
     ]);
 
-    for (final item in items) {
-      final quantity = item['quantity'];
-      final supplierNames = await _getSupplierNames(item);
-      final paymentMethod = await _getSupplierPaymentMethod(
-        supplierNames['primary'] ?? '',
-      );
+    for (final cell in sheet.row(0) ?? <Data?>[]) {
+      if (cell != null) cell.cellStyle = headerStyle;
+    }
+    sheet.setRowHeight(0, 32);
 
+    for (var index = 0; index < exportRows.length; index++) {
+      final row = exportRows[index];
+      final item = row['item'] as Map<String, Object?>;
+      final supplier = row['supplier'] as String;
+      final isLastForSupplier = index == exportRows.length - 1 ||
+          (exportRows[index + 1]['supplier'] as String)
+                  .toLowerCase() !=
+              supplier.toLowerCase();
+
+      final quantity = item['quantity'];
       sheet.appendRow([
-        TextCellValue(
-          item['warehouse_name']?.toString() ?? '',
-        ),
-        TextCellValue(
-          supplierNames['primary'] ?? '',
-        ),
-        TextCellValue(paymentMethod),
-        TextCellValue(
-          item['product_name']?.toString() ?? '',
-        ),
+        TextCellValue(item['warehouse_name']?.toString() ?? ''),
+        TextCellValue(supplier),
+        TextCellValue(row['payment'] as String),
+        TextCellValue(item['product_name']?.toString() ?? ''),
         DoubleCellValue(
           quantity is num
               ? quantity.toDouble()
               : double.tryParse(quantity?.toString() ?? '') ?? 0,
         ),
-        TextCellValue(
-          item['unit']?.toString() ?? 'шт',
-        ),
-        TextCellValue(
-          supplierNames['alternatives'] ?? '',
-        ),
+        TextCellValue(item['unit']?.toString() ?? 'шт'),
+        TextCellValue(row['alternatives'] as String),
       ]);
+
+      final excelRow = index + 1;
+      final style = isLastForSupplier ? groupEndStyle : bodyStyle;
+      for (var column = 0; column < 7; column++) {
+        final cell = sheet.cell(
+          CellIndex.indexByColumnRow(
+            columnIndex: column,
+            rowIndex: excelRow,
+          ),
+        );
+        cell.cellStyle = column == 4
+            ? (isLastForSupplier ? quantityGroupEndStyle : quantityStyle)
+            : style;
+      }
+      sheet.setRowHeight(excelRow, 30);
     }
+
+    // Фильтр охватывает заголовок и все строки данных.
+    sheet.setAutoFilter(
+      CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0),
+      CellIndex.indexByColumnRow(
+        columnIndex: 6,
+        rowIndex: exportRows.length,
+      ),
+    );
 
     final bytes = excel.encode();
 
