@@ -359,8 +359,15 @@ class _CompletedPurchasesPageState
     final sheet = excel['Sheet1'];
 
     // Для печати: книжная ориентация A4, без цветной заливки.
-    sheet.setPageOrientation(PageOrientation.portrait);
-    sheet.setPaperSize(PaperSize.a4);
+    sheet.pageSetup = PageSetup(
+      orientation: PageOrientation.portrait,
+      paperSize: PaperSize.a4,
+      blackAndWhite: true,
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    );
+    sheet.pageMargins = PageMargins.narrow;
     sheet.setPrintGridLines(false);
     sheet.setPrintTitleRows(0, 0);
 
