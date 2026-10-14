@@ -398,7 +398,8 @@ class _CompletedPurchasesPageState
     );
     final bodyStyle = CellStyle(
       fontSize: 10,
-      verticalAlign: VerticalAlign.Top,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
       textWrapping: TextWrapping.WrapText,
       topBorder: thinBorder,
       leftBorder: thinBorder,
@@ -407,7 +408,8 @@ class _CompletedPurchasesPageState
     );
     final groupEndStyle = CellStyle(
       fontSize: 10,
-      verticalAlign: VerticalAlign.Top,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
       textWrapping: TextWrapping.WrapText,
       topBorder: thinBorder,
       leftBorder: thinBorder,
@@ -416,8 +418,8 @@ class _CompletedPurchasesPageState
     );
     final quantityStyle = CellStyle(
       fontSize: 10,
-      horizontalAlign: HorizontalAlign.Right,
-      verticalAlign: VerticalAlign.Top,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
       textWrapping: TextWrapping.WrapText,
       numberFormat: NumFormat.standard_0,
       topBorder: thinBorder,
