@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:excel_plus/excel_plus.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Border, BorderStyle;
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/database_helper.dart';
@@ -448,7 +448,7 @@ class _CompletedPurchasesPageState
       TextCellValue('Альтернативные поставщики'),
     ]);
 
-    for (final cell in sheet.row(0) ?? <Data?>[]) {
+    for (final cell in sheet.row(0)) {
       if (cell != null) cell.cellStyle = headerStyle;
     }
     sheet.setRowHeight(0, 32);
