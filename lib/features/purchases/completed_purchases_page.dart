@@ -429,8 +429,8 @@ class _CompletedPurchasesPageState
     );
     final quantityGroupEndStyle = CellStyle(
       fontSize: 10,
-      horizontalAlign: HorizontalAlign.Right,
-      verticalAlign: VerticalAlign.Top,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
       textWrapping: TextWrapping.WrapText,
       numberFormat: NumFormat.standard_0,
       topBorder: thinBorder,
