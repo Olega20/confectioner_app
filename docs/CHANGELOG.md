@@ -177,3 +177,10 @@
 - `excel_plus` теперь используется всеми тремя сервисами Excel.
 - Обновлены `docs/ARCHITECTURE.md`, `docs/PROJECT_STATE.md` и `docs/TEST_PLAN.md`.
 - `flutter pub get` и повторный `flutter analyze` после этого изменения ещё не выполнены.
+
+
+## 2026-10-14 — исправление цветов границ Excel
+
+- `excel_plus` ожидает `ExcelColor?` для `Border.borderColorHex`, а не строку.
+- Цвета тонкой и усиленной границы переведены на `ExcelColor.fromHexString(...)`.
+- Повторный `flutter analyze` ещё не выполнен; требуется синхронизация и проверка.
