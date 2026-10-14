@@ -1,4 +1,4 @@
-import 'package:excel/excel.dart';
+import 'package:excel_plus/excel_plus.dart';
 import 'package:sqflite/sqflite.dart';
 
 class CatalogExportService {
