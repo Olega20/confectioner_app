@@ -378,11 +378,11 @@ class _CompletedPurchasesPageState
 
     final thinBorder = Border(
       borderStyle: BorderStyle.Thin,
-      borderColorHex: 'FFB8B8B8',
+      borderColorHex: ExcelColor.fromHexString('#B8B8B8'),
     );
     final groupBorder = Border(
       borderStyle: BorderStyle.Medium,
-      borderColorHex: 'FF555555',
+      borderColorHex: ExcelColor.fromHexString('#555555'),
     );
 
     final headerStyle = CellStyle(
