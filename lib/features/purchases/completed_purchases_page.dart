@@ -282,6 +282,27 @@ class _CompletedPurchasesPageState
     }
   }
 
+  Future<String> _getSupplierPaymentMethod(String supplierName) async {
+    if (supplierName.trim().isEmpty) return 'Наличный расчёт';
+
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      'suppliers',
+      columns: ['payment_method'],
+      where: 'name = ? COLLATE NOCASE',
+      whereArgs: [supplierName.trim()],
+      limit: 1,
+    );
+
+    final method = rows.isEmpty
+        ? null
+        : rows.first['payment_method']?.toString();
+
+    return method == 'Безналичный расчёт'
+        ? 'Безналичный расчёт'
+        : 'Наличный расчёт';
+  }
+
   Future<Uint8List> _createExcel(
     Map<String, Object?> purchase,
   ) async {
@@ -295,10 +316,11 @@ class _CompletedPurchasesPageState
     final excel = Excel.createExcel();
     final sheet = excel['Sheet1'];
 
-    // Ровно шесть колонок в заданном порядке.
+    // Семь колонок в согласованном порядке.
     sheet.appendRow([
       TextCellValue('Склад'),
       TextCellValue('Поставщик'),
+      TextCellValue('Способ оплаты'),
       TextCellValue('Товар'),
       TextCellValue('Количество'),
       TextCellValue('Единица измерения'),
@@ -308,6 +330,9 @@ class _CompletedPurchasesPageState
     for (final item in items) {
       final quantity = item['quantity'];
       final supplierNames = await _getSupplierNames(item);
+      final paymentMethod = await _getSupplierPaymentMethod(
+        supplierNames['primary'] ?? '',
+      );
 
       sheet.appendRow([
         TextCellValue(
@@ -316,6 +341,7 @@ class _CompletedPurchasesPageState
         TextCellValue(
           supplierNames['primary'] ?? '',
         ),
+        TextCellValue(paymentMethod),
         TextCellValue(
           item['product_name']?.toString() ?? '',
         ),
