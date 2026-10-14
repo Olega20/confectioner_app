@@ -359,11 +359,14 @@ class _CompletedPurchasesPageState
     final sheet = excel['Sheet1'];
 
     // Для печати: книжная ориентация A4, без цветной заливки.
-    sheet.setPageOrientation(PageOrientation.portrait);
-    sheet.setPaperSize(PaperSize.a4);
-    sheet.fitToPages(width: 1, height: 0);
-    sheet.pageMargins = PageMargins.narrow();
-    sheet.setPrintGridLines(false);
+    sheet.pageSetup = PageSetup(
+      orientation: PageOrientation.portrait,
+      paperSize: PaperSize.a4,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      printGridLines: false,
+      margins: PageMargins.narrow(),
+    );
     sheet.setPrintTitleRows(0, 0);
 
     // Ширины колонок ограничивают чрезмерно длинные значения,
