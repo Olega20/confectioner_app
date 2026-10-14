@@ -36,6 +36,11 @@ class _SuppliersPageState extends State<SuppliersPage> {
     });
   }
 
+  static const _paymentMethods = [
+    'Наличный расчёт',
+    'Безналичный расчёт',
+  ];
+
   Future<void> _editSupplier({
     Map<String, Object?>? supplier,
   }) async {
@@ -43,67 +48,113 @@ class _SuppliersPageState extends State<SuppliersPage> {
 
     String enteredName =
         supplier == null ? '' : supplier['name'] as String;
+    String selectedPaymentMethod =
+        _paymentMethods.contains(supplier?['payment_method'])
+            ? supplier!['payment_method'] as String
+            : _paymentMethods.first;
 
-    final name = await showDialog<String>(
+    final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: Text(
-            supplier == null
-                ? 'Добавить поставщика'
-                : 'Переименовать поставщика',
-          ),
-          content: Form(
-            key: formKey,
-            child: TextFormField(
-              initialValue: enteredName,
-              autofocus: true,
-              maxLength: 120,
-              decoration: const InputDecoration(
-                labelText: 'Название поставщика',
-                border: OutlineInputBorder(),
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(
+              supplier == null
+                  ? 'Добавить поставщика'
+                  : 'Редактировать поставщика',
+            ),
+            content: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      initialValue: enteredName,
+                      autofocus: true,
+                      maxLength: 120,
+                      decoration: const InputDecoration(
+                        labelText: 'Название поставщика',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Введите название поставщика';
+                        }
+                        return null;
+                      },
+                      onSaved: (value) {
+                        enteredName = value?.trim() ?? '';
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: selectedPaymentMethod,
+                      decoration: const InputDecoration(
+                        labelText: 'Способ оплаты',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _paymentMethods
+                          .map(
+                            (method) => DropdownMenuItem(
+                              value: method,
+                              child: Text(method),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setDialogState(
+                          () => selectedPaymentMethod = value,
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Введите название поставщика';
-                }
-                return null;
-              },
-              onSaved: (value) {
-                enteredName = value?.trim() ?? '';
-              },
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (formKey.currentState!.validate()) {
+                    formKey.currentState!.save();
+                    Navigator.pop(dialogContext, {
+                      'name': enteredName,
+                      'payment_method': selectedPaymentMethod,
+                    });
+                  }
+                },
+                child: const Text('Сохранить'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  formKey.currentState!.save();
-                  Navigator.pop(dialogContext, enteredName);
-                }
-              },
-              child: const Text('Сохранить'),
-            ),
-          ],
         );
       },
     );
 
-    if (name == null || name.isEmpty || !mounted) return;
+    if (result == null || result['name']!.isEmpty || !mounted) return;
 
+    final name = result['name']!;
+    final paymentMethod = result['payment_method']!;
     final db = await DatabaseHelper.instance.database;
 
     try {
       if (supplier == null) {
-        await db.insert('suppliers', {'name': name});
+        await db.insert('suppliers', {
+          'name': name,
+          'payment_method': paymentMethod,
+        });
       } else {
         await db.update(
           'suppliers',
-          {'name': name},
+          {
+            'name': name,
+            'payment_method': paymentMethod,
+          },
           where: 'id = ?',
           whereArgs: [supplier['id']],
         );
@@ -227,6 +278,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
                         ),
                         title: Text(
                           supplier['name'] as String,
+                        ),
+                        subtitle: Text(
+                          supplier['payment_method']?.toString() ??
+                              'Наличный расчёт',
                         ),
                         onTap: () => _editSupplier(
                           supplier: supplier,
