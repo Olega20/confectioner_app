@@ -588,6 +588,86 @@ class _CompletedPurchasesPageState
     if (mounted) setState(() => _selectedIds.clear());
   }
 
+  Future<void> _mergeSelected() async {
+    if (_selectedIds.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Выбери минимум две операции одного типа.')));
+      return;
+    }
+    final selected = _purchases.where((p) => _selectedIds.contains(p['id'] as int)).toList();
+    final types = selected.map((p) => p['operation_type']?.toString() ?? 'Закупка').toSet();
+    if (types.length != 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Можно объединять только операции одного типа.')));
+      return;
+    }
+    final type = types.first;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Объединить операции?'),
+        content: Text('Будет создана одна операция «$type» из ${selected.length} выбранных. Исходные операции заменятся объединённой, все строки и дубли сохранятся.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Да, объединить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = selected.map((p) => p['id'] as int).toList();
+    final db = await DatabaseHelper.instance.database;
+    final now = DateTime.now().toIso8601String();
+    try {
+      await db.transaction((txn) async {
+        final newId = await txn.insert('purchases', {
+          'status': 'completed',
+          'operation_type': type,
+          'created_at': now,
+          'updated_at': now,
+          'completed_at': now,
+          'current_warehouse_index': 0,
+          'current_product_index': 0,
+        });
+        final seenWarehouses = <int>{};
+        var warehouseOrder = 0;
+        var itemOrder = 0;
+        for (final oldId in ids) {
+          final warehouses = await txn.query('purchase_warehouses', where: 'purchase_id = ?', whereArgs: [oldId], orderBy: 'warehouse_order');
+          for (final warehouse in warehouses) {
+            final warehouseId = warehouse['warehouse_id'] as int;
+            if (seenWarehouses.add(warehouseId)) {
+              await txn.insert('purchase_warehouses', {
+                'purchase_id': newId,
+                'warehouse_id': warehouseId,
+                'warehouse_name': warehouse['warehouse_name'],
+                'warehouse_order': warehouseOrder++,
+              });
+            }
+          }
+          final items = await txn.query('purchase_items', where: 'purchase_id = ?', whereArgs: [oldId], orderBy: 'item_order, id');
+          for (final item in items) {
+            final values = Map<String, Object?>.from(item)
+              ..remove('id')
+              ..['purchase_id'] = newId
+              ..['item_order'] = itemOrder++;
+            await txn.insert('purchase_items', values);
+          }
+        }
+        for (final oldId in ids) {
+          await txn.delete('purchase_items', where: 'purchase_id = ?', whereArgs: [oldId]);
+          await txn.delete('purchase_warehouses', where: 'purchase_id = ?', whereArgs: [oldId]);
+          await txn.delete('purchases', where: 'id = ?', whereArgs: [oldId]);
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось объединить операции: $e')));
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _selectedIds.clear());
+    await _loadPurchases();
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Операции объединены.')));
+  }
+
   Future<void> _deleteSelected() async {
     if (_selectedIds.isEmpty) return;
     final ids = _selectedIds.toList();
@@ -736,6 +816,7 @@ class _CompletedPurchasesPageState
           if (_selectedIds.isNotEmpty) ...[
             IconButton(tooltip: 'Выбрать все', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selectedIds.addAll(_purchases.map((p) => p['id'] as int)))),
             IconButton(tooltip: 'Экспортировать выбранные', icon: const Icon(Icons.file_download_outlined), onPressed: _exportSelected),
+            IconButton(tooltip: 'Объединить выбранные', icon: const Icon(Icons.merge_type_rounded), onPressed: _mergeSelected),
             IconButton(tooltip: 'Удалить выбранные', icon: const Icon(Icons.delete_outline), onPressed: _deleteSelected),
             IconButton(tooltip: 'Снять выделение', icon: const Icon(Icons.close), onPressed: () => setState(_selectedIds.clear)),
           ],
