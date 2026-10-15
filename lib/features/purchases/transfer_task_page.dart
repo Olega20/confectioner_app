@@ -15,9 +15,11 @@ class TransferTaskPage extends StatefulWidget {
 
 class _TransferTaskPageState extends State<TransferTaskPage> {
   List<Map<String, Object?>> _warehouses = [];
+  List<Map<String, Object?>> _locations = [];
   List<Map<String, Object?>> _products = [];
   final Map<int, TextEditingController> _quantities = {};
   int? _warehouseId;
+  int? _locationId;
   bool _loading = true;
   bool _loadingProducts = false;
 
@@ -39,9 +41,31 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
     try {
       final db = await DatabaseHelper.instance.database;
       final rows = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
+      final locations = <Map<String, Object?>>[];
+      for (final warehouse in rows) {
+        final items = await db.query(
+          'storage_locations',
+          where: 'warehouse_id = ?',
+          whereArgs: [warehouse['id']],
+          orderBy: 'name COLLATE NOCASE',
+        );
+        if (items.isEmpty) {
+          locations.add({
+            'id': null,
+            'warehouse_id': warehouse['id'],
+            'name': 'Весь склад (отдельных мест нет)',
+          });
+        } else {
+          locations.addAll(items.map((item) => {
+            ...item,
+            'name': item['name'],
+          }));
+        }
+      }
       if (!mounted) return;
       setState(() {
         _warehouses = rows;
+        _locations = locations;
         _loading = false;
       });
     } catch (e) {
@@ -54,8 +78,10 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
   }
 
   Future<void> _selectWarehouse(int? id) async {
+    final warehouseLocations = _locations.where((location) => location['warehouse_id'] == id).toList();
     setState(() {
       _warehouseId = id;
+      _locationId = warehouseLocations.isEmpty ? null : warehouseLocations.first['id'] as int?;
       _loadingProducts = id != null;
       _products = [];
       for (final controller in _quantities.values) {
@@ -74,9 +100,47 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
         FROM products p
         INNER JOIN product_warehouses pw ON pw.product_id = p.id
         LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
-        WHERE pw.warehouse_id = ? AND p.transfer_enabled = 1
+        WHERE pw.warehouse_id = ? AND pw.storage_location_id IS ? AND p.transfer_enabled = 1
         ORDER BY p.name COLLATE NOCASE
-      ''', [id]);
+      ''', [id, _locationId]);
+      if (!mounted) return;
+      setState(() {
+        _products = rows;
+        for (final product in rows) {
+          _quantities[product['id'] as int] = TextEditingController();
+        }
+        _loadingProducts = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingProducts = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить товары для перемещения: $e')),
+      );
+    }
+  }
+
+  Future<void> _selectLocation(int? id) async {
+    if (_warehouseId == null) return;
+    setState(() {
+      _locationId = id;
+      _loadingProducts = true;
+      _products = [];
+      for (final controller in _quantities.values) {
+        controller.dispose();
+      }
+      _quantities.clear();
+    });
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.rawQuery('''
+        SELECT p.id, p.name, pw.storage_location_id, sl.name AS storage_location_name
+        FROM products p
+        INNER JOIN product_warehouses pw ON pw.product_id = p.id
+        LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
+        WHERE pw.warehouse_id = ? AND pw.storage_location_id IS ? AND p.transfer_enabled = 1
+        ORDER BY p.name COLLATE NOCASE
+      ''', [_warehouseId, id]);
       if (!mounted) return;
       setState(() {
         _products = rows;
@@ -217,6 +281,10 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
       return;
     }
     final warehouse = _warehouses.firstWhere((w) => w['id'] == _warehouseId);
+    final selectedLocation = _locations.firstWhere(
+      (location) => location['warehouse_id'] == _warehouseId && location['id'] == _locationId,
+      orElse: () => {'name': 'Весь склад'},
+    );
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -228,7 +296,8 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Склад назначения: ${warehouse['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('Склад: ${warehouse['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('Место хранения: ${selectedLocation['name'] ?? 'Весь склад'}'),
                 const SizedBox(height: 12),
                 for (final product in selected)
                   Padding(
@@ -319,6 +388,21 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
                                   ),
                               ],
                               onChanged: _selectWarehouse,
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<int?>(
+                              key: ValueKey('transfer-location-$_warehouseId-$_locationId'),
+                              initialValue: _locationId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(labelText: 'Место хранения'),
+                              items: [
+                                for (final location in _locations.where((item) => item['warehouse_id'] == _warehouseId))
+                                  DropdownMenuItem<int?>(
+                                    value: location['id'] as int?,
+                                    child: Text(location['name']?.toString() ?? 'Весь склад', overflow: TextOverflow.ellipsis),
+                                  ),
+                              ],
+                              onChanged: _warehouseId == null ? null : _selectLocation,
                             ),
                           ],
                         ),
