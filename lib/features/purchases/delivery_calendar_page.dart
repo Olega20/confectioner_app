@@ -70,6 +70,85 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     return groups;
   }
 
+  Future<void> _changeItemSupplier(Map<String, Object?> item) async {
+    if (item['is_received'] == 1) return;
+    final db = await DatabaseHelper.instance.database;
+    final suppliers = await db.query('suppliers', orderBy: 'name COLLATE NOCASE');
+    if (!mounted) return;
+    if (suppliers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала добавь поставщика в справочник.')),
+      );
+      return;
+    }
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        int? selectedId;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Поменять поставщика'),
+            content: SizedBox(
+              width: 420,
+              child: DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: selectedId,
+                decoration: const InputDecoration(labelText: 'Новый поставщик'),
+                items: [
+                  for (final supplier in suppliers)
+                    DropdownMenuItem<int>(
+                      value: supplier['id'] as int,
+                      child: Text(supplier['name'].toString(), overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) => setDialogState(() => selectedId = value),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
+              FilledButton(
+                onPressed: selectedId == null ? null : () => Navigator.pop(dialogContext, selectedId),
+                child: const Text('Сохранить'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (selected == null || !mounted) return;
+    final supplier = suppliers.firstWhere((row) => row['id'] == selected);
+    await db.update(
+      'purchase_items',
+      {'supplier_name': supplier['name']},
+      where: 'id = ? AND is_received = 0',
+      whereArgs: [item['id']],
+    );
+    await _loadData();
+  }
+
+  Future<void> _cancelItem(Map<String, Object?> item) async {
+    if (item['is_received'] == 1) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Отменить товар?'),
+        content: Text('«${item['product_name']}» будет удалён из этой доставки и завершённой закупки. Остальные товары останутся без изменений.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),
+            child: const Text('Отменить товар'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final db = await DatabaseHelper.instance.database;
+    await db.delete('purchase_items', where: 'id = ? AND is_received = 0', whereArgs: [item['id']]);
+    await _loadData();
+  }
+
   Future<void> _setReceived(int id, bool received) async {
     final db = await DatabaseHelper.instance.database;
     await db.update('purchase_items', {'is_received': received ? 1 : 0},
@@ -326,10 +405,27 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                                     ),
                                     title: Text(item['product_name']?.toString() ?? ''),
                                     subtitle: Text('${item['warehouse_name'] ?? ''} • ${item['quantity'] ?? ''} ${item['unit'] ?? 'шт'}'),
-                                    trailing: IconButton(
-                                      tooltip: received ? 'Отметить как ожидающий' : 'Принять строку',
-                                      icon: Icon(received ? Icons.check_circle : Icons.check_circle_outline),
-                                      onPressed: received ? () => _setReceived(item['id'] as int, false) : () => _setReceived(item['id'] as int, true),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip: received ? 'Отметить как ожидающий' : 'Принять строку',
+                                          icon: Icon(received ? Icons.check_circle : Icons.check_circle_outline),
+                                          onPressed: received ? () => _setReceived(item['id'] as int, false) : () => _setReceived(item['id'] as int, true),
+                                        ),
+                                        if (!received)
+                                          PopupMenuButton<String>(
+                                            tooltip: 'Действия с товаром',
+                                            onSelected: (value) {
+                                              if (value == 'supplier') _changeItemSupplier(item);
+                                              if (value == 'cancel') _cancelItem(item);
+                                            },
+                                            itemBuilder: (context) => const [
+                                              PopupMenuItem(value: 'supplier', child: ListTile(leading: Icon(Icons.swap_horiz), title: Text('Поменять поставщика'), contentPadding: EdgeInsets.zero)),
+                                              PopupMenuItem(value: 'cancel', child: ListTile(leading: Icon(Icons.cancel_outlined), title: Text('Отменить товар'), contentPadding: EdgeInsets.zero)),
+                                            ],
+                                          ),
+                                      ],
                                     ),
                                   ),
                               ],
