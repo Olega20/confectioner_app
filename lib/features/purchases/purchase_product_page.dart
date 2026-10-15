@@ -394,13 +394,12 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     }
   }
 
-  Future<void> _selectWarehouse(int? warehouseId) async {
-    if (warehouseId == null || _saving) return;
+  String _locationKey(Map<String, Object?> row) =>
+      '${row['warehouse_id']}_${row['storage_location_id'] ?? 'none'}';
 
-    final index = _items.indexWhere(
-      (item) => item['warehouse_id'] == warehouseId,
-    );
-
+  Future<void> _selectWarehouse(String? locationKey) async {
+    if (locationKey == null || _saving) return;
+    final index = _items.indexWhere((item) => _locationKey(item) == locationKey);
     if (index >= 0) await _selectItem(index);
   }
 
@@ -584,11 +583,13 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   Widget build(BuildContext context) {
     final current = _items.isNotEmpty ? _items[_index] : null;
 
-    final warehouseIds = <int>[];
+    final locationRows = <Map<String, Object?>>[];
+    final seenLocationKeys = <String>{};
     for (final warehouse in widget.warehouses) {
-      final id = warehouse['id'] as int;
-      if (_items.any((item) => item['warehouse_id'] == id)) {
-        warehouseIds.add(id);
+      final key = _locationKey(warehouse);
+      if (seenLocationKeys.add(key) &&
+          _items.any((item) => _locationKey(item) == key)) {
+        locationRows.add(warehouse);
       }
     }
 
@@ -629,29 +630,25 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                         child: InputDecorator(
                           decoration: const InputDecoration(
-                            labelText: 'Склад',
+                            labelText: 'Склад и место хранения',
                             border: OutlineInputBorder(),
                             prefixIcon: Icon(Icons.warehouse_outlined),
                           ),
                           child: DropdownButtonHideUnderline(
-                            child: DropdownButton<int>(
-                              value: current!['warehouse_id'] as int,
+                            child: DropdownButton<String>(
+                              value: _locationKey(current!),
                               isExpanded: true,
                               items: [
-                                for (final id in warehouseIds)
-                                  DropdownMenuItem<int>(
-                                    value: id,
+                                for (final row in locationRows)
+                                  DropdownMenuItem<String>(
+                                    value: _locationKey(row),
                                     child: Text(
-                                      widget.warehouses.firstWhere(
-                                        (warehouse) =>
-                                            warehouse['id'] == id,
-                                      )['name'] as String,
+                                      '${row['warehouse_name']} — ${(row['storage_location_name']?.toString() ?? '').isEmpty ? 'весь склад' : row['storage_location_name']}',
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                               ],
-                              onChanged:
-                                  _saving ? null : _selectWarehouse,
+                              onChanged: _saving ? null : _selectWarehouse,
                             ),
                           ),
                         ),
