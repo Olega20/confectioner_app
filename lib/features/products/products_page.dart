@@ -202,7 +202,7 @@ class _ProductsPageState extends State<ProductsPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Удалить выбранные товары?'),
-        content: Text('Будет удалено товаров: ${_selectedIds.length}. Связанные строки незавершённых закупок тоже будут удалены.'),
+        content: Text('Будет удалено товаров: ${_selectedIds.length}. Сохранённые названия товаров в строках закупок останутся.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
           FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Да, удалить')),
