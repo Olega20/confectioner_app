@@ -125,6 +125,7 @@ class DatabaseHelper {
           if (!itemColumns.any((column) => column['name'] == 'is_received')) {
             await db.execute('ALTER TABLE purchase_items ADD COLUMN is_received INTEGER NOT NULL DEFAULT 0');
           }
+          await db.execute(\"UPDATE purchase_items SET delivery_date = date((SELECT completed_at FROM purchases WHERE purchases.id = purchase_items.purchase_id), '+1 day') WHERE delivery_date IS NULL AND purchase_id IN (SELECT id FROM purchases WHERE status = 'completed' AND completed_at IS NOT NULL)\");
           await db.insert('app_info', {'id': 1, 'schema_version': 8}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
