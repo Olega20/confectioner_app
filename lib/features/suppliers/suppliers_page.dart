@@ -53,6 +53,11 @@ class _SuppliersPageState extends State<SuppliersPage> {
         _paymentMethods.contains(supplier?['payment_method'])
             ? supplier!['payment_method'] as String
             : _paymentMethods.first;
+    final selectedDeliveryDays = <int>{
+      for (final part in (supplier?['delivery_days']?.toString() ?? '').split(','))
+        if (int.tryParse(part.trim()) case final int day when day >= 1 && day <= 7) day,
+    };
+    const weekdayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
     final result = await showDialog<Map<String, String>>(
       context: context,
@@ -87,6 +92,22 @@ class _SuppliersPageState extends State<SuppliersPage> {
                       onSaved: (value) {
                         enteredName = value?.trim() ?? '';
                       },
+                    ),
+                    const SizedBox(height: 12),
+                    Align(alignment: Alignment.centerLeft, child: Text('Дни доставки (если не заданы — на следующий день после закупки)', style: Theme.of(context).textTheme.bodyMedium)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        for (var day = 1; day <= 7; day++)
+                          FilterChip(
+                            label: Text(weekdayNames[day - 1]),
+                            selected: selectedDeliveryDays.contains(day),
+                            onSelected: (selected) => setDialogState(() {
+                              if (selected) { selectedDeliveryDays.add(day); } else { selectedDeliveryDays.remove(day); }
+                            }),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -126,7 +147,8 @@ class _SuppliersPageState extends State<SuppliersPage> {
                     Navigator.pop(dialogContext, {
                       'name': enteredName,
                       'payment_method': selectedPaymentMethod,
-                    });
+                      'delivery_days': selectedDeliveryDays.toList()..sort(),
+                    }..update('delivery_days', (value) => (value as List<int>).join(',')));
                   }
                 },
                 child: const Text('Сохранить'),
@@ -141,6 +163,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
 
     final name = result['name']!;
     final paymentMethod = result['payment_method']!;
+    final deliveryDays = result['delivery_days'] ?? '';
     final db = await DatabaseHelper.instance.database;
 
     try {
@@ -148,6 +171,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
         await db.insert('suppliers', {
           'name': name,
           'payment_method': paymentMethod,
+          'delivery_days': deliveryDays,
         });
       } else {
         await db.update(
@@ -155,6 +179,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
           {
             'name': name,
             'payment_method': paymentMethod,
+            'delivery_days': deliveryDays,
           },
           where: 'id = ?',
           whereArgs: [supplier['id']],
