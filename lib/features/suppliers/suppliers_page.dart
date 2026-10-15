@@ -206,11 +206,12 @@ class _SuppliersPageState extends State<SuppliersPage> {
     if (confirm != true || !mounted) return;
 
     try {
-      await db.delete(
-        'suppliers',
-        where: 'id = ?',
-        whereArgs: [supplier['id']],
-      );
+      final id = supplier['id'] as int;
+      await db.transaction((txn) async {
+        await txn.delete('product_warehouse_suppliers', where: 'supplier_id = ?', whereArgs: [id]);
+        await txn.delete('product_suppliers', where: 'supplier_id = ?', whereArgs: [id]);
+        await txn.delete('suppliers', where: 'id = ?', whereArgs: [id]);
+      });
 
       await _loadSuppliers();
     } catch (_) {
