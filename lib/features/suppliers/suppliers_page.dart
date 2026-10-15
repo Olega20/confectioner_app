@@ -204,6 +204,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
     Map<String, Object?> supplier,
   ) async {
     final db = await DatabaseHelper.instance.database;
+    if (!mounted) return;
 
     final confirm = await showDialog<bool>(
       context: context,
