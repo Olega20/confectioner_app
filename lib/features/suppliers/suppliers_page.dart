@@ -13,6 +13,7 @@ class SuppliersPage extends StatefulWidget {
 class _SuppliersPageState extends State<SuppliersPage> {
   List<Map<String, Object?>> _suppliers = [];
   bool _loading = true;
+  final Set<int> _selectedIds = {};
 
   @override
   void initState() {
@@ -180,28 +181,6 @@ class _SuppliersPageState extends State<SuppliersPage> {
   ) async {
     final db = await DatabaseHelper.instance.database;
 
-    final links = await db.query(
-      'product_suppliers',
-      where: 'supplier_id = ?',
-      whereArgs: [supplier['id']],
-      limit: 1,
-    );
-
-    if (!mounted) return;
-
-    if (links.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Нельзя удалить поставщика: он назначен одному или '
-            'нескольким товарам. Сначала измените карточки этих товаров.',
-          ),
-          duration: Duration(seconds: 4),
-        ),
-      );
-      return;
-    }
-
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -245,11 +224,50 @@ class _SuppliersPageState extends State<SuppliersPage> {
     }
   }
 
+  Future<void> _deleteSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить выбранных поставщиков?'),
+        content: Text('Будет удалено поставщиков: ${_selectedIds.length}. Их связи с товарами будут удалены, сохранённые названия в строках закупок останутся.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Да, удалить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = _selectedIds.toList();
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      for (final id in ids) {
+        await txn.delete('product_warehouse_suppliers', where: 'supplier_id = ?', whereArgs: [id]);
+        await txn.delete('product_suppliers', where: 'supplier_id = ?', whereArgs: [id]);
+        await txn.delete('suppliers', where: 'id = ?', whereArgs: [id]);
+      }
+    });
+    if (!mounted) return;
+    setState(() => _selectedIds.clear());
+    await _loadSuppliers();
+  }
+
+  void _toggleSelected(int id) {
+    setState(() { if (!_selectedIds.add(id)) _selectedIds.remove(id); });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Список поставщиков'),
+        title: Text(_selectedIds.isEmpty ? 'Список поставщиков' : 'Выбрано: ${_selectedIds.length}'),
+        actions: [
+          if (_selectedIds.isNotEmpty) ...[
+            IconButton(tooltip: 'Выбрать всех', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selectedIds.addAll(_suppliers.map((s) => s['id'] as int)))),
+            IconButton(tooltip: 'Удалить выбранных', icon: const Icon(Icons.delete_outline), onPressed: _deleteSelected),
+            IconButton(tooltip: 'Снять выделение', icon: const Icon(Icons.close), onPressed: () => setState(_selectedIds.clear)),
+          ],
+        ],
       ),
       body: _loading
           ? const Center(
@@ -270,12 +288,14 @@ class _SuppliersPageState extends State<SuppliersPage> {
                       const SizedBox(height: 6),
                   itemBuilder: (context, index) {
                     final supplier = _suppliers[index];
+                    final id = supplier['id'] as int;
+                    final selected = _selectedIds.contains(id);
 
                     return Card(
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.local_shipping_outlined,
-                        ),
+                        leading: _selectedIds.isNotEmpty
+                            ? Checkbox(value: selected, onChanged: (_) => _toggleSelected(id))
+                            : const Icon(Icons.local_shipping_outlined),
                         title: Text(
                           supplier['name'] as String,
                         ),
@@ -283,9 +303,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
                           supplier['payment_method']?.toString() ??
                               'Наличный расчёт',
                         ),
-                        onTap: () => _editSupplier(
-                          supplier: supplier,
-                        ),
+                        onLongPress: () => _toggleSelected(id),
+                        onTap: _selectedIds.isNotEmpty
+                            ? () => _toggleSelected(id)
+                            : () => _editSupplier(supplier: supplier),
                         trailing: IconButton(
                           tooltip: 'Удалить поставщика',
                           icon: const Icon(Icons.delete_outline),
