@@ -5,7 +5,6 @@ import 'features/catalog/catalog_transfer_page.dart';
 import 'features/products/products_page.dart';
 import 'features/purchases/completed_purchases_page.dart';
 import 'features/purchases/delivery_calendar_page.dart';
-import 'features/purchases/transfer_task_page.dart';
 import 'features/purchases/purchase_start_page.dart';
 import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
@@ -173,7 +172,11 @@ class HomePage extends StatelessWidget {
     }
 
     if (title == 'Перемещение') {
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TransferTaskPage()));
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const PurchaseStartPage(operationType: 'Перемещение'),
+        ),
+      );
       return;
     }
 
