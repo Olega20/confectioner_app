@@ -12,6 +12,7 @@ class WarehousesPage extends StatefulWidget {
 class _WarehousesPageState extends State<WarehousesPage> {
   List<Map<String, Object?>> _warehouses = [];
   final Map<int, List<Map<String, Object?>>> _locations = {};
+  final Set<int> _selectedIds = {};
   bool _loading = true;
 
   @override
@@ -168,6 +169,40 @@ class _WarehousesPageState extends State<WarehousesPage> {
     }
   }
 
+  Future<void> _deleteSelectedWarehouses() async {
+    if (_selectedIds.isEmpty) return;
+    final ids = _selectedIds.toList();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить выбранные склады?'),
+        content: Text('Будет удалено складов: ${ids.length}. Связи товаров с ними будут удалены, названия в сохранённых строках закупок останутся.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Да, удалить')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      for (final id in ids) {
+        await txn.delete('product_warehouse_suppliers', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('product_warehouses', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('storage_locations', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('purchase_warehouses', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('warehouses', where: 'id = ?', whereArgs: [id]);
+      }
+    });
+    if (!mounted) return;
+    setState(() => _selectedIds.clear());
+    await _loadWarehouses();
+  }
+
+  void _toggleSelected(int id) {
+    setState(() { if (!_selectedIds.add(id)) _selectedIds.remove(id); });
+  }
+
   Future<void> _deleteWarehouse(
     Map<String, Object?> warehouse,
   ) async {
@@ -220,7 +255,14 @@ class _WarehousesPageState extends State<WarehousesPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Список складов'),
+        title: Text(_selectedIds.isEmpty ? 'Склады и места хранения' : 'Выбрано: ${_selectedIds.length}'),
+        actions: [
+          if (_selectedIds.isNotEmpty) ...[
+            IconButton(tooltip: 'Выбрать все', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selectedIds.addAll(_warehouses.map((w) => w['id'] as int)))),
+            IconButton(tooltip: 'Удалить выбранные', icon: const Icon(Icons.delete_outline), onPressed: _deleteSelectedWarehouses),
+            IconButton(tooltip: 'Снять выделение', icon: const Icon(Icons.close), onPressed: () => setState(_selectedIds.clear)),
+          ],
+        ],
       ),
       body: _loading
           ? const Center(
@@ -243,16 +285,20 @@ class _WarehousesPageState extends State<WarehousesPage> {
 
                     final id = warehouse['id'] as int;
                     final locations = _locations[id] ?? [];
+                    final selected = _selectedIds.contains(id);
                     return Card(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Column(
                           children: [
                             ListTile(
-                              leading: const CircleAvatar(child: Icon(Icons.warehouse_outlined)),
+                              leading: _selectedIds.isNotEmpty
+                                  ? Checkbox(value: selected, onChanged: (_) => _toggleSelected(id))
+                                  : const CircleAvatar(child: Icon(Icons.warehouse_outlined)),
                               title: Text(warehouse['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: Text(locations.isEmpty ? 'Склад без отдельных мест хранения' : 'Мест хранения: ${locations.length}'),
-                              onTap: () => _editWarehouse(warehouse: warehouse),
+                              onLongPress: () => _toggleSelected(id),
+                              onTap: _selectedIds.isNotEmpty ? () => _toggleSelected(id) : () => _editWarehouse(warehouse: warehouse),
                               trailing: IconButton(
                                 tooltip: 'Удалить склад',
                                 icon: const Icon(Icons.delete_outline),
