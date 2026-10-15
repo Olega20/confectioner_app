@@ -86,31 +86,33 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
         where: 'purchase_id = ? AND quantity > 0',
         whereArgs: [widget.purchaseId],
       );
-      for (final item in items) {
-        final supplierName = item['supplier_name']?.toString().trim() ?? '';
-        var schedule = '';
-        if (supplierName.isNotEmpty) {
-          final supplierRows = await db.query(
-            'suppliers',
-            columns: ['delivery_days'],
-            where: 'name = ? COLLATE NOCASE',
-            whereArgs: [supplierName],
-            limit: 1,
-          );
-          if (supplierRows.isNotEmpty) {
-            schedule = supplierRows.first['delivery_days']?.toString() ?? '';
+      if (widget.operationType != 'Перемещение') {
+        for (final item in items) {
+          final supplierName = item['supplier_name']?.toString().trim() ?? '';
+          var schedule = '';
+          if (supplierName.isNotEmpty) {
+            final supplierRows = await db.query(
+              'suppliers',
+              columns: ['delivery_days'],
+              where: 'name = ? COLLATE NOCASE',
+              whereArgs: [supplierName],
+              limit: 1,
+            );
+            if (supplierRows.isNotEmpty) {
+              schedule = supplierRows.first['delivery_days']?.toString() ?? '';
+            }
           }
+          final deliveryDate = _nextDeliveryDate(completedAt, schedule);
+          await db.update(
+            'purchase_items',
+            {
+              'delivery_date': '${deliveryDate.year.toString().padLeft(4, '0')}-${deliveryDate.month.toString().padLeft(2, '0')}-${deliveryDate.day.toString().padLeft(2, '0')}',
+              'is_received': 0,
+            },
+            where: 'id = ?',
+            whereArgs: [item['id']],
+          );
         }
-        final deliveryDate = _nextDeliveryDate(completedAt, schedule);
-        await db.update(
-          'purchase_items',
-          {
-            'delivery_date': '${deliveryDate.year.toString().padLeft(4, '0')}-${deliveryDate.month.toString().padLeft(2, '0')}-${deliveryDate.day.toString().padLeft(2, '0')}',
-            'is_received': 0,
-          },
-          where: 'id = ?',
-          whereArgs: [item['id']],
-        );
       }
 
       await db.update(
