@@ -59,6 +59,36 @@ class CatalogImportService {
       return row[index]?.value?.toString().trim() ?? '';
     }
 
+    String normalizeSpaces(String value) => value.trim().replaceAll(RegExp(r'\\s+'), ' ');
+
+    String normalizePaymentMethod(String value) {
+      final normalized = normalizeSpaces(value).toLowerCase().replaceAll('ё', 'е');
+      if (normalized == 'безналичная оплата' ||
+          normalized == 'безналичный расчет' ||
+          normalized == 'безналичный расчёт') {
+        return 'Безналичный расчёт';
+      }
+      if (normalized == 'наличная оплата' ||
+          normalized == 'наличный расчет' ||
+          normalized == 'наличный расчёт') {
+        return 'Наличный расчёт';
+      }
+      return '';
+    }
+
+    // Флаги одного товара объединяем по всем строкам Excel:
+    // если хотя бы в одной строке стоит «Да», признак остаётся включённым.
+    final productFlags = <String, List<int>>{};
+    for (var i = 1; i < sheet.rows.length; i++) {
+      final row = sheet.rows[i];
+      final productName = normalizeSpaces(valueAt(row, 7));
+      if (productName.isEmpty) continue;
+      final flags = productFlags.putIfAbsent(productName.toLowerCase(), () => [0, 0, 0]);
+      flags[0] = flags[0] | _parseFlag(valueAt(row, 0));
+      flags[1] = flags[1] | _parseFlag(valueAt(row, 1));
+      flags[2] = flags[2] | _parseFlag(valueAt(row, 2));
+    }
+
     var importedRows = 0;
 
     await db.transaction((txn) async {
@@ -66,8 +96,8 @@ class CatalogImportService {
       // Благодаря этому пустые места можно назначить по актуальному списку.
       for (var i = 1; i < sheet.rows.length; i++) {
         final row = sheet.rows[i];
-        final warehouseName = valueAt(row, 4);
-        final locationName = valueAt(row, 5);
+        final warehouseName = normalizeSpaces(valueAt(row, 4));
+        final locationName = normalizeSpaces(valueAt(row, 5));
         if (warehouseName.isEmpty) continue;
 
         final warehouseId = await _getOrCreate(
@@ -87,20 +117,21 @@ class CatalogImportService {
 
       for (var i = 1; i < sheet.rows.length; i++) {
         final row = sheet.rows[i];
-        final productName = valueAt(row, 7);
+        final productName = normalizeSpaces(valueAt(row, 7));
         if (productName.isEmpty) continue;
 
-        final purchase = _parseFlag(valueAt(row, 0));
-        final order = _parseFlag(valueAt(row, 1));
-        final transfer = _parseFlag(valueAt(row, 2));
-        final primarySupplier = valueAt(row, 3);
-        final warehouseName = valueAt(row, 4);
-        final requestedLocation = valueAt(row, 5);
-        final paymentMethod = valueAt(row, 6);
+        final flags = productFlags[productName.toLowerCase()] ?? [0, 0, 0];
+        final purchase = flags[0];
+        final order = flags[1];
+        final transfer = flags[2];
+        final primarySupplier = normalizeSpaces(valueAt(row, 3));
+        final warehouseName = normalizeSpaces(valueAt(row, 4));
+        final requestedLocation = normalizeSpaces(valueAt(row, 5));
+        final paymentMethod = normalizePaymentMethod(valueAt(row, 6));
 
         final alternatives = <String>[];
         for (var col = 8; col <= 12; col++) {
-          final name = valueAt(row, col);
+          final name = normalizeSpaces(valueAt(row, col));
           if (name.isNotEmpty &&
               name.toLowerCase() != primarySupplier.toLowerCase() &&
               !alternatives.any(
