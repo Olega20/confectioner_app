@@ -17,7 +17,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
@@ -127,6 +127,23 @@ class DatabaseHelper {
           }
           await db.execute('''UPDATE purchase_items SET delivery_date = date((SELECT completed_at FROM purchases WHERE purchases.id = purchase_items.purchase_id), '+1 day') WHERE delivery_date IS NULL AND purchase_id IN (SELECT id FROM purchases WHERE status = 'completed' AND completed_at IS NOT NULL)''');
           await db.insert('app_info', {'id': 1, 'schema_version': 8}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 9) {
+          final purchaseWarehouseColumns = await db.rawQuery('PRAGMA table_info(purchase_warehouses)');
+          if (!purchaseWarehouseColumns.any((column) => column['name'] == 'storage_location_id')) {
+            await db.execute('ALTER TABLE purchase_warehouses ADD COLUMN storage_location_id INTEGER');
+          }
+          if (!purchaseWarehouseColumns.any((column) => column['name'] == 'storage_location_name')) {
+            await db.execute("ALTER TABLE purchase_warehouses ADD COLUMN storage_location_name TEXT NOT NULL DEFAULT ''");
+          }
+          final itemColumns = await db.rawQuery('PRAGMA table_info(purchase_items)');
+          if (!itemColumns.any((column) => column['name'] == 'storage_location_id')) {
+            await db.execute('ALTER TABLE purchase_items ADD COLUMN storage_location_id INTEGER');
+          }
+          if (!itemColumns.any((column) => column['name'] == 'storage_location_name')) {
+            await db.execute("ALTER TABLE purchase_items ADD COLUMN storage_location_name TEXT NOT NULL DEFAULT ''");
+          }
+          await db.insert('app_info', {'id': 1, 'schema_version': 9}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -266,6 +283,8 @@ class DatabaseHelper {
         warehouse_id INTEGER NOT NULL,
         warehouse_name TEXT NOT NULL,
         warehouse_order INTEGER NOT NULL,
+        storage_location_id INTEGER,
+        storage_location_name TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (purchase_id, warehouse_id),
         FOREIGN KEY (purchase_id) REFERENCES purchases(id)
           ON DELETE CASCADE
@@ -280,6 +299,8 @@ class DatabaseHelper {
         warehouse_id INTEGER NOT NULL,
         product_name TEXT NOT NULL,
         warehouse_name TEXT NOT NULL,
+        storage_location_id INTEGER,
+        storage_location_name TEXT NOT NULL DEFAULT '',
         supplier_name TEXT,
         quantity REAL,
         unit TEXT NOT NULL DEFAULT 'шт',
