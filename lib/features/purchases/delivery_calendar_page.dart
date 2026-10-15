@@ -97,6 +97,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
               title: const Text('Поменять поставщика'),
               content: SizedBox(
                 width: 420,
+                height: 360,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
