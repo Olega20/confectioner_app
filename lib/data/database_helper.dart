@@ -17,7 +17,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
@@ -70,7 +70,46 @@ class DatabaseHelper {
 
           await db.insert(
             'app_info',
-            {'id': 1, 'schema_version': 6},
+            {'id': 1, 'schema_version': 7},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+
+        if (oldVersion < 7) {
+          await _createStorageLocationsTable(db);
+
+          final productColumns = await db.rawQuery(
+            'PRAGMA table_info(products)',
+          );
+          final hasTransferEnabled = productColumns.any(
+            (column) => column['name'] == 'transfer_enabled',
+          );
+
+          if (!hasTransferEnabled) {
+            await db.execute('''
+              ALTER TABLE products
+              ADD COLUMN transfer_enabled INTEGER NOT NULL DEFAULT 0
+            ''');
+          }
+
+          final productWarehouseColumns = await db.rawQuery(
+            'PRAGMA table_info(product_warehouses)',
+          );
+          final hasStorageLocation = productWarehouseColumns.any(
+            (column) => column['name'] == 'storage_location_id',
+          );
+
+          if (!hasStorageLocation) {
+            await db.execute('''
+              ALTER TABLE product_warehouses
+              ADD COLUMN storage_location_id INTEGER
+              REFERENCES storage_locations(id) ON DELETE SET NULL
+            ''');
+          }
+
+          await db.insert(
+            'app_info',
+            {'id': 1, 'schema_version': 7},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
@@ -95,6 +134,8 @@ class DatabaseHelper {
       )
     ''');
 
+    await _createStorageLocationsTable(db);
+
     await db.execute('''
       CREATE TABLE IF NOT EXISTS suppliers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -109,7 +150,8 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         purchase_enabled INTEGER NOT NULL DEFAULT 0,
-        order_enabled INTEGER NOT NULL DEFAULT 0
+        order_enabled INTEGER NOT NULL DEFAULT 0,
+        transfer_enabled INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -117,11 +159,14 @@ class DatabaseHelper {
       CREATE TABLE IF NOT EXISTS product_warehouses (
         product_id INTEGER NOT NULL,
         warehouse_id INTEGER NOT NULL,
+        storage_location_id INTEGER,
         PRIMARY KEY (product_id, warehouse_id),
         FOREIGN KEY (product_id) REFERENCES products(id)
           ON DELETE CASCADE,
         FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
-          ON DELETE CASCADE
+          ON DELETE CASCADE,
+        FOREIGN KEY (storage_location_id) REFERENCES storage_locations(id)
+          ON DELETE SET NULL
       )
     ''');
 
@@ -145,6 +190,19 @@ class DatabaseHelper {
       {'id': 1, 'schema_version': 6},
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  Future<void> _createStorageLocationsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS storage_locations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        warehouse_id INTEGER NOT NULL,
+        name TEXT NOT NULL COLLATE NOCASE,
+        UNIQUE (warehouse_id, name),
+        FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+          ON DELETE CASCADE
+      )
+    ''');
   }
 
   Future<void> _createProductWarehouseSuppliersTable(
