@@ -81,40 +81,73 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
       );
       return;
     }
+    final searchController = TextEditingController();
     final selected = await showDialog<int>(
       context: context,
       builder: (dialogContext) {
         int? selectedId;
+        String search = '';
         return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Поменять поставщика'),
-            content: SizedBox(
-              width: 420,
-              child: DropdownButtonFormField<int>(
-                isExpanded: true,
-                initialValue: selectedId,
-                decoration: const InputDecoration(labelText: 'Новый поставщик'),
-                items: [
-                  for (final supplier in suppliers)
-                    DropdownMenuItem<int>(
-                      value: supplier['id'] as int,
-                      child: Text(supplier['name'].toString(), overflow: TextOverflow.ellipsis),
+          builder: (context, setDialogState) {
+            final filteredSuppliers = suppliers.where((supplier) {
+              final name = supplier['name']?.toString() ?? '';
+              return name.toLowerCase().contains(search.trim().toLowerCase());
+            }).toList();
+            return AlertDialog(
+              title: const Text('Поменять поставщика'),
+              content: SizedBox(
+                width: 420,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: searchController,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Поиск поставщика',
+                        prefixIcon: Icon(Icons.search),
+                      ),
+                      onChanged: (value) => setDialogState(() => search = value),
                     ),
-                ],
-                onChanged: (value) => setDialogState(() => selectedId = value),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: filteredSuppliers.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Text('Поставщики не найдены.'),
+                            )
+                          : ListView(
+                              shrinkWrap: true,
+                              children: [
+                                for (final supplier in filteredSuppliers)
+                                  RadioListTile<int>(
+                                    value: supplier['id'] as int,
+                                    groupValue: selectedId,
+                                    title: Text(supplier['name'].toString()),
+                                    onChanged: (value) => setDialogState(() => selectedId = value),
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
-              FilledButton(
-                onPressed: selectedId == null ? null : () => Navigator.pop(dialogContext, selectedId),
-                child: const Text('Сохранить'),
-              ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton(
+                  onPressed: selectedId == null ? null : () => Navigator.pop(dialogContext, selectedId),
+                  child: const Text('Сохранить'),
+                ),
+              ],
+            );
+          },
         );
       },
     );
+    searchController.dispose();
     if (selected == null || !mounted) return;
     final supplier = suppliers.firstWhere((row) => row['id'] == selected);
     await db.update(
