@@ -665,6 +665,7 @@ class _CompletedPurchasesPageState
     if (!mounted) return;
     setState(() => _selectedIds.clear());
     await _loadPurchases();
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Операции объединены.')));
   }
 
