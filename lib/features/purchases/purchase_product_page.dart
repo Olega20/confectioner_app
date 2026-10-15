@@ -68,9 +68,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         });
       }
 
-      final flag = widget.operationType == 'Закупка'
-          ? 'p.purchase_enabled'
-          : 'p.order_enabled';
+      final flag = switch (widget.operationType) {
+        'Закупка' => 'p.purchase_enabled',
+        'Перемещение' => 'p.transfer_enabled',
+        _ => 'p.order_enabled',
+      };
 
       final result = <Map<String, Object?>>[];
 
