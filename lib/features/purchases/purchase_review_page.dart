@@ -52,6 +52,17 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
     }
   }
 
+  DateTime _nextDeliveryDate(DateTime completedAt, String schedule) {
+    final days = schedule.split(',').map((value) => int.tryParse(value.trim())).whereType<int>().where((day) => day >= 1 && day <= 7).toSet();
+    var candidate = DateTime(completedAt.year, completedAt.month, completedAt.day).add(const Duration(days: 1));
+    if (days.isEmpty) return candidate;
+    for (var i = 0; i < 7; i++) {
+      if (days.contains(candidate.weekday)) return candidate;
+      candidate = candidate.add(const Duration(days: 1));
+    }
+    return candidate;
+  }
+
   Future<void> _complete() async {
     if (_finishing) return;
 
@@ -68,7 +79,39 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
 
     try {
       final db = await DatabaseHelper.instance.database;
-      final now = DateTime.now().toIso8601String();
+      final completedAt = DateTime.now();
+      final now = completedAt.toIso8601String();
+      final items = await db.query(
+        'purchase_items',
+        where: 'purchase_id = ? AND quantity > 0',
+        whereArgs: [widget.purchaseId],
+      );
+      for (final item in items) {
+        final supplierName = item['supplier_name']?.toString().trim() ?? '';
+        var schedule = '';
+        if (supplierName.isNotEmpty) {
+          final supplierRows = await db.query(
+            'suppliers',
+            columns: ['delivery_days'],
+            where: 'name = ? COLLATE NOCASE',
+            whereArgs: [supplierName],
+            limit: 1,
+          );
+          if (supplierRows.isNotEmpty) {
+            schedule = supplierRows.first['delivery_days']?.toString() ?? '';
+          }
+        }
+        final deliveryDate = _nextDeliveryDate(completedAt, schedule);
+        await db.update(
+          'purchase_items',
+          {
+            'delivery_date': '${deliveryDate.year.toString().padLeft(4, '0')}-${deliveryDate.month.toString().padLeft(2, '0')}-${deliveryDate.day.toString().padLeft(2, '0')}',
+            'is_received': 0,
+          },
+          where: 'id = ?',
+          whereArgs: [item['id']],
+        );
+      }
 
       await db.update(
         'purchases',
