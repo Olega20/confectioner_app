@@ -5,6 +5,7 @@ import 'features/catalog/catalog_transfer_page.dart';
 import 'features/products/products_page.dart';
 import 'features/purchases/completed_purchases_page.dart';
 import 'features/purchases/delivery_calendar_page.dart';
+import 'features/purchases/transfer_task_page.dart';
 import 'features/purchases/purchase_start_page.dart';
 import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
@@ -171,6 +172,11 @@ class HomePage extends StatelessWidget {
       return;
     }
 
+    if (title == 'Перемещение') {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TransferTaskPage()));
+      return;
+    }
+
     if (title == 'Календарь поставок') {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeliveryCalendarPage()));
       return;
@@ -209,6 +215,12 @@ class HomePage extends StatelessWidget {
         subtitle: 'Подготовить заказ',
         icon: Icons.assignment_outlined,
         accent: Color(0xFF5274C8),
+      ),
+      const _HomeSection(
+        title: 'Перемещение',
+        subtitle: 'Сформировать задание по складу',
+        icon: Icons.swap_horiz_rounded,
+        accent: Color(0xFF0F8B8D),
       ),
       const _HomeSection(
         title: 'Список товаров',
