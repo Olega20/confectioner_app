@@ -21,6 +21,7 @@ class _CompletedPurchasesPageState
   bool _loading = true;
   List<Map<String, Object?>> _purchases = [];
   final Set<int> _busyIds = {};
+  final Set<int> _selectedIds = {};
 
   @override
   void initState() {
@@ -578,6 +579,55 @@ class _CompletedPurchasesPageState
     }
   }
 
+  Future<void> _exportSelected() async {
+    final selected = _purchases.where((p) => _selectedIds.contains(p['id'] as int)).toList();
+    for (final purchase in selected) {
+      if (!mounted) return;
+      await _exportPurchase(purchase, share: false);
+    }
+    if (mounted) setState(() => _selectedIds.clear());
+  }
+
+  Future<void> _deleteSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final ids = _selectedIds.toList();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить выбранные операции?'),
+        content: Text('Будут удалены операции: ${ids.length}. Восстановить их будет невозможно.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Да, удалить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final db = await DatabaseHelper.instance.database;
+    try {
+      await db.transaction((txn) async {
+        for (final id in ids) {
+          await txn.delete('purchase_items', where: 'purchase_id = ?', whereArgs: [id]);
+          await txn.delete('purchase_warehouses', where: 'purchase_id = ?', whereArgs: [id]);
+          await txn.delete('purchases', where: 'id = ? AND status = ?', whereArgs: [id, 'completed']);
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось удалить операции: $e')));
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _purchases.removeWhere((p) => ids.contains(p['id']));
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelected(int id) {
+    setState(() { if (!_selectedIds.add(id)) _selectedIds.remove(id); });
+  }
+
   Future<void> _deletePurchase(
     Map<String, Object?> purchase,
   ) async {
@@ -681,7 +731,15 @@ class _CompletedPurchasesPageState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Завершённые закупки'),
+        title: Text(_selectedIds.isEmpty ? 'Завершённые операции' : 'Выбрано: ${_selectedIds.length}'),
+        actions: [
+          if (_selectedIds.isNotEmpty) ...[
+            IconButton(tooltip: 'Выбрать все', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selectedIds.addAll(_purchases.map((p) => p['id'] as int)))),
+            IconButton(tooltip: 'Экспортировать выбранные', icon: const Icon(Icons.file_download_outlined), onPressed: _exportSelected),
+            IconButton(tooltip: 'Удалить выбранные', icon: const Icon(Icons.delete_outline), onPressed: _deleteSelected),
+            IconButton(tooltip: 'Снять выделение', icon: const Icon(Icons.close), onPressed: () => setState(_selectedIds.clear)),
+          ],
+        ],
       ),
       body: _loading
           ? const Center(
@@ -723,22 +781,20 @@ class _CompletedPurchasesPageState
                               'Закупка';
 
                       final busy = _busyIds.contains(id);
+                      final selected = _selectedIds.contains(id);
 
                       return Card(
                         child: ListTile(
-                          leading: Icon(
-                            type == 'Заказ'
-                                ? Icons.assignment_outlined
-                                : Icons.shopping_cart_outlined,
-                          ),
+                          leading: _selectedIds.isNotEmpty
+                              ? Checkbox(value: selected, onChanged: busy ? null : (_) => _toggleSelected(id))
+                              : Icon(type == 'Заказ' ? Icons.assignment_outlined : Icons.shopping_cart_outlined),
                           title: Text('$type №$id'),
                           subtitle: Text(
                             'Завершено: '
                             '${_formatDate(purchase['completed_at'])}',
                           ),
-                          onTap: busy
-                              ? null
-                              : () => _openPurchase(purchase),
+                          onLongPress: busy ? null : () => _toggleSelected(id),
+                          onTap: busy ? null : _selectedIds.isNotEmpty ? () => _toggleSelected(id) : () => _openPurchase(purchase),
                           trailing: busy
                               ? const SizedBox(
                                   width: 24,
