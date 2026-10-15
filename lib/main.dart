@@ -418,7 +418,7 @@ class _DeliverySummaryCard extends StatelessWidget {
     final date = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     return FutureBuilder<int>(
       future: DatabaseHelper.instance.database.then((db) async {
-        final rows = await db.rawQuery(\"SELECT COUNT(*) AS total FROM purchase_items pi INNER JOIN purchases p ON p.id = pi.purchase_id WHERE p.status = 'completed' AND pi.delivery_date = ? AND pi.is_received = 0\", [date]);
+        final rows = await db.rawQuery('''SELECT COUNT(*) AS total FROM purchase_items pi INNER JOIN purchases p ON p.id = pi.purchase_id WHERE p.status = 'completed' AND pi.delivery_date = ? AND pi.is_received = 0''', [date]);
         return (rows.first['total'] as int?) ?? 0;
       }),
       builder: (context, snapshot) {
