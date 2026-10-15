@@ -336,7 +336,7 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
           OutlinedButton.icon(
             onPressed: () {
               Navigator.pop(dialogContext);
-              _shareTaskText(warehouse['name'].toString(), selected);
+              _shareTaskText('${warehouse['name']} — ${selectedLocation['name'] ?? 'Весь склад'}', selected);
             },
             icon: const Icon(Icons.chat_outlined),
             label: const Text('Текст'),
@@ -344,7 +344,7 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
           FilledButton.icon(
             onPressed: () {
               Navigator.pop(dialogContext);
-              _shareTaskExcel(warehouse['name'].toString(), selected);
+              _shareTaskExcel('${warehouse['name']} — ${selectedLocation['name'] ?? 'Весь склад'}', selected);
             },
             icon: const Icon(Icons.file_download_outlined),
             label: const Text('Excel'),
