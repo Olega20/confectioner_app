@@ -61,15 +61,6 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   List<Map<String, Object?>> get _selectedItems =>
       _items.where((item) => item['delivery_date'] == _dateKey(_selectedDate)).toList();
 
-  Map<String, List<Map<String, Object?>>> get _supplierGroups {
-    final groups = <String, List<Map<String, Object?>>>{};
-    for (final item in _selectedItems) {
-      final name = item['supplier_name']?.toString().trim() ?? '';
-      groups.putIfAbsent(name.isEmpty ? 'Без поставщика' : name, () => []).add(item);
-    }
-    return groups;
-  }
-
   Map<String, List<Map<String, Object?>>> _groupsForStatus(bool received) {
     final groups = <String, List<Map<String, Object?>>>{};
     for (final item in _selectedItems.where((item) => (item['is_received'] == 1) == received)) {
