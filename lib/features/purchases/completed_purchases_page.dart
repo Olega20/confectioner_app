@@ -22,6 +22,7 @@ class _CompletedPurchasesPageState
   List<Map<String, Object?>> _purchases = [];
   final Set<int> _busyIds = {};
   final Set<int> _selectedIds = {};
+  final Map<int, Future<String>> _titleFutures = {};
 
   @override
   void initState() {
@@ -44,6 +45,7 @@ class _CompletedPurchasesPageState
 
       setState(() {
         _purchases = rows;
+        _titleFutures.clear();
         _loading = false;
       });
     } catch (e) {
@@ -98,6 +100,32 @@ class _CompletedPurchasesPageState
     );
 
     return '${type}_${id}_$date.xlsx';
+  }
+
+  Future<String> _loadDisplayTitle(Map<String, Object?> purchase) async {
+    final id = purchase['id'] as int;
+    final type = purchase['operation_type']?.toString() ?? 'Закупка';
+    if (type != 'Перемещение') return '$type №$id';
+
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      'purchase_warehouses',
+      columns: ['warehouse_name', 'warehouse_order'],
+      where: 'purchase_id = ?',
+      whereArgs: [id],
+      orderBy: 'warehouse_order',
+    );
+    final names = <String>[];
+    for (final row in rows) {
+      final name = row['warehouse_name']?.toString().trim() ?? '';
+      if (name.isNotEmpty && !names.contains(name)) names.add(name);
+    }
+    return names.isEmpty ? 'Перемещение №$id' : 'Перемещение — ${names.join(', ')}';
+  }
+
+  Future<String> _titleFor(Map<String, Object?> purchase) {
+    final id = purchase['id'] as int;
+    return _titleFutures.putIfAbsent(id, () => _loadDisplayTitle(purchase));
   }
 
   Future<List<Map<String, Object?>>> _getItems(int id) async {
@@ -870,8 +898,21 @@ class _CompletedPurchasesPageState
                         child: ListTile(
                           leading: _selectedIds.isNotEmpty
                               ? Checkbox(value: selected, onChanged: busy ? null : (_) => _toggleSelected(id))
-                              : Icon(type == 'Заказ' ? Icons.assignment_outlined : Icons.shopping_cart_outlined),
-                          title: Text('$type №$id'),
+                              : Icon(
+                                  type == 'Заказ'
+                                      ? Icons.assignment_outlined
+                                      : type == 'Перемещение'
+                                          ? Icons.swap_horiz_rounded
+                                          : Icons.shopping_cart_outlined,
+                                ),
+                          title: FutureBuilder<String>(
+                            future: _titleFor(purchase),
+                            builder: (context, snapshot) => Text(
+                              snapshot.data ?? '$type №$id',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                           subtitle: Text(
                             'Завершено: '
                             '${_formatDate(purchase['completed_at'])}',
