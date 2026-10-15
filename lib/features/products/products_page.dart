@@ -217,7 +217,7 @@ class _ProductsPageState extends State<ProductsPage> {
         await txn.delete('product_warehouse_suppliers', where: 'product_id = ?', whereArgs: [id]);
         await txn.delete('product_warehouses', where: 'product_id = ?', whereArgs: [id]);
         await txn.delete('product_suppliers', where: 'product_id = ?', whereArgs: [id]);
-        await txn.delete('purchase_items', where: 'product_id = ?', whereArgs: [id]);
+        await txn.update('purchase_items', {'product_id': null}, where: 'product_id = ?', whereArgs: [id]);
         await txn.delete('products', where: 'id = ?', whereArgs: [id]);
       }
     });
