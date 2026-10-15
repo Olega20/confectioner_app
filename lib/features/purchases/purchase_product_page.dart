@@ -60,12 +60,22 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       for (var i = 0; i < widget.warehouses.length; i++) {
         final warehouse = widget.warehouses[i];
 
-        await db.insert('purchase_warehouses', {
-          'purchase_id': purchaseId,
-          'warehouse_id': warehouse['id'],
-          'warehouse_name': warehouse['name'],
-          'warehouse_order': i,
-        });
+        final existingWarehouse = await db.query(
+          'purchase_warehouses',
+          where: 'purchase_id = ? AND warehouse_id = ?',
+          whereArgs: [purchaseId, warehouse['warehouse_id']],
+          limit: 1,
+        );
+        if (existingWarehouse.isEmpty) {
+          await db.insert('purchase_warehouses', {
+            'purchase_id': purchaseId,
+            'warehouse_id': warehouse['warehouse_id'],
+            'warehouse_name': warehouse['warehouse_name'],
+            'warehouse_order': i,
+            'storage_location_id': warehouse['storage_location_id'],
+            'storage_location_name': warehouse['storage_location_name'] ?? '',
+          });
+        }
       }
 
       final flag = switch (widget.operationType) {
@@ -77,7 +87,8 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       final result = <Map<String, Object?>>[];
 
       for (final warehouse in widget.warehouses) {
-        final warehouseId = warehouse['id'] as int;
+        final warehouseId = warehouse['warehouse_id'] as int;
+        final locationId = warehouse['storage_location_id'];
 
         final products = await db.rawQuery('''
           SELECT p.id, p.name
@@ -85,16 +96,19 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           INNER JOIN product_warehouses pw
             ON pw.product_id = p.id
           WHERE pw.warehouse_id = ?
+            AND pw.storage_location_id IS ?
             AND $flag = 1
           ORDER BY p.name COLLATE NOCASE
-        ''', [warehouseId]);
+        ''', [warehouseId, locationId]);
 
         for (final product in products) {
           result.add({
             'product_id': product['id'],
             'product_name': product['name'],
             'warehouse_id': warehouseId,
-            'warehouse_name': warehouse['name'],
+            'warehouse_name': warehouse['warehouse_name'],
+            'storage_location_id': locationId,
+            'storage_location_name': warehouse['storage_location_name'] ?? '',
           });
         }
       }
@@ -192,11 +206,12 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
     final existing = await db.query(
       'purchase_items',
-      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ?',
+      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND storage_location_id IS ?',
       whereArgs: [
         _purchaseId,
         current['warehouse_id'],
         current['product_id'],
+        current['storage_location_id'],
       ],
       limit: 1,
     );
@@ -218,6 +233,8 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         'warehouse_id': current['warehouse_id'],
         'product_name': current['product_name'],
         'warehouse_name': current['warehouse_name'],
+        'storage_location_id': current['storage_location_id'],
+        'storage_location_name': current['storage_location_name'] ?? '',
         'supplier_name': supplierName,
         'quantity': quantity,
         'unit': _unit,
@@ -258,11 +275,12 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
     final rows = await db.query(
       'purchase_items',
-      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ?',
+      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND storage_location_id IS ?',
       whereArgs: [
         _purchaseId,
         current['warehouse_id'],
         current['product_id'],
+        current['storage_location_id'],
       ],
       limit: 1,
     );
