@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:excel_plus/excel_plus.dart';
@@ -9,8 +8,11 @@ class CatalogImportService {
   static const _headers = [
     'Закупка',
     'Заказ',
+    'Перемещение',
     'Поставщик',
     'Склад',
+    'Место хранения',
+    'Способ оплаты',
     'Наименование',
     'Альтернативный поставщик 1',
     'Альтернативный поставщик 2',
@@ -18,6 +20,11 @@ class CatalogImportService {
     'Альтернативный поставщик 4',
     'Альтернативный поставщик 5',
   ];
+
+  static const _paymentMethods = {
+    'Наличный расчёт',
+    'Безналичный расчёт',
+  };
 
   Future<int> importExcel(Database db, PlatformFile file) async {
     final bytes = file.bytes ??
@@ -43,32 +50,57 @@ class CatalogImportService {
           (entry) => headers[entry.key] == entry.value,
         )) {
       throw Exception(
-        'Столбцы не совпадают с шаблоном экспорта каталога.',
+        'Столбцы не совпадают с шаблоном каталога из 13 колонок.',
       );
+    }
+
+    String valueAt(List<Data?> row, int index) {
+      if (index >= row.length) return '';
+      return row[index]?.value?.toString().trim() ?? '';
     }
 
     var importedRows = 0;
 
     await db.transaction((txn) async {
+      // Сначала создаём все физические склады и явно указанные места.
+      // Благодаря этому пустые места можно назначить по актуальному списку.
       for (var i = 1; i < sheet.rows.length; i++) {
         final row = sheet.rows[i];
+        final warehouseName = valueAt(row, 4);
+        final locationName = valueAt(row, 5);
+        if (warehouseName.isEmpty) continue;
 
-        String valueAt(int index) {
-          if (index >= row.length) return '';
-          return row[index]?.value?.toString().trim() ?? '';
+        final warehouseId = await _getOrCreate(
+          txn,
+          'warehouses',
+          warehouseName,
+        );
+
+        if (locationName.isNotEmpty) {
+          await _getOrCreateStorageLocation(
+            txn,
+            warehouseId,
+            locationName,
+          );
         }
+      }
 
-        final productName = valueAt(4);
+      for (var i = 1; i < sheet.rows.length; i++) {
+        final row = sheet.rows[i];
+        final productName = valueAt(row, 7);
         if (productName.isEmpty) continue;
 
-        final purchase = _parseFlag(valueAt(0));
-        final order = _parseFlag(valueAt(1));
-        final primarySupplier = valueAt(2);
-        final warehouseName = valueAt(3);
+        final purchase = _parseFlag(valueAt(row, 0));
+        final order = _parseFlag(valueAt(row, 1));
+        final transfer = _parseFlag(valueAt(row, 2));
+        final primarySupplier = valueAt(row, 3);
+        final warehouseName = valueAt(row, 4);
+        final requestedLocation = valueAt(row, 5);
+        final paymentMethod = valueAt(row, 6);
 
         final alternatives = <String>[];
-        for (var col = 5; col <= 9; col++) {
-          final name = valueAt(col);
+        for (var col = 8; col <= 12; col++) {
+          final name = valueAt(row, col);
           if (name.isNotEmpty &&
               name.toLowerCase() != primarySupplier.toLowerCase() &&
               !alternatives.any(
@@ -78,7 +110,6 @@ class CatalogImportService {
           }
         }
 
-        int productId;
         final products = await txn.query(
           'products',
           where: 'name = ? COLLATE NOCASE',
@@ -86,11 +117,13 @@ class CatalogImportService {
           limit: 1,
         );
 
+        final int productId;
         if (products.isEmpty) {
           productId = await txn.insert('products', {
             'name': productName,
             'purchase_enabled': purchase,
             'order_enabled': order,
+            'transfer_enabled': transfer,
           });
         } else {
           productId = products.first['id'] as int;
@@ -99,13 +132,13 @@ class CatalogImportService {
             {
               'purchase_enabled': purchase,
               'order_enabled': order,
+              'transfer_enabled': transfer,
             },
             where: 'id = ?',
             whereArgs: [productId],
           );
         }
 
-        // Сохраняем поставщиков в таблице, которую использует карточка товара.
         final supplierNames = <String>[
           if (primarySupplier.isNotEmpty) primarySupplier,
           ...alternatives,
@@ -118,19 +151,29 @@ class CatalogImportService {
             supplierNames[s],
           );
 
+          final supplierValues = <String, Object?>{
+            'product_id': productId,
+            'supplier_id': supplierId,
+            'is_primary': s == 0 && primarySupplier.isNotEmpty ? 1 : 0,
+          };
           await txn.insert(
             'product_suppliers',
-            {
-              'product_id': productId,
-              'supplier_id': supplierId,
-              'is_primary': s == 0 && primarySupplier.isNotEmpty ? 1 : 0,
-            },
+            supplierValues,
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
+
+          if (s == 0 &&
+              primarySupplier.isNotEmpty &&
+              _paymentMethods.contains(paymentMethod)) {
+            await txn.update(
+              'suppliers',
+              {'payment_method': paymentMethod},
+              where: 'id = ?',
+              whereArgs: [supplierId],
+            );
+          }
         }
 
-        // Если указан склад, сохраняем связь товара со складом
-        // и поставщиков для конкретного склада.
         if (warehouseName.isNotEmpty) {
           final warehouseId = await _getOrCreate(
             txn,
@@ -138,13 +181,43 @@ class CatalogImportService {
             warehouseName,
           );
 
+          int? storageLocationId;
+          if (requestedLocation.isNotEmpty) {
+            storageLocationId = await _getOrCreateStorageLocation(
+              txn,
+              warehouseId,
+              requestedLocation,
+            );
+          } else {
+            final locations = await txn.query(
+              'storage_locations',
+              columns: ['id'],
+              where: 'warehouse_id = ?',
+              whereArgs: [warehouseId],
+              orderBy: 'name COLLATE NOCASE',
+              limit: 1,
+            );
+            if (locations.isNotEmpty) {
+              storageLocationId = locations.first['id'] as int;
+            }
+          }
+
           await txn.insert(
             'product_warehouses',
             {
               'product_id': productId,
               'warehouse_id': warehouseId,
+              'storage_location_id': storageLocationId,
             },
             conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+
+          // Обновляем место хранения даже для уже существующей связи.
+          await txn.update(
+            'product_warehouses',
+            {'storage_location_id': storageLocationId},
+            where: 'product_id = ? AND warehouse_id = ?',
+            whereArgs: [productId, warehouseId],
           );
 
           for (var s = 0; s < supplierNames.length; s++) {
@@ -165,6 +238,17 @@ class CatalogImportService {
                 'alternative_order': s,
               },
               conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+
+            await txn.update(
+              'product_warehouse_suppliers',
+              {
+                'is_primary':
+                    s == 0 && primarySupplier.isNotEmpty ? 1 : 0,
+                'alternative_order': s,
+              },
+              where: 'product_id = ? AND warehouse_id = ? AND supplier_id = ?',
+              whereArgs: [productId, warehouseId, supplierId],
             );
           }
         }
@@ -205,5 +289,28 @@ class CatalogImportService {
     }
 
     return txn.insert(table, {'name': name});
+  }
+
+  Future<int> _getOrCreateStorageLocation(
+    Transaction txn,
+    int warehouseId,
+    String name,
+  ) async {
+    final existing = await txn.query(
+      'storage_locations',
+      columns: ['id'],
+      where: 'warehouse_id = ? AND name = ? COLLATE NOCASE',
+      whereArgs: [warehouseId, name],
+      limit: 1,
+    );
+
+    if (existing.isNotEmpty) {
+      return existing.first['id'] as int;
+    }
+
+    return txn.insert('storage_locations', {
+      'warehouse_id': warehouseId,
+      'name': name,
+    });
   }
 }
