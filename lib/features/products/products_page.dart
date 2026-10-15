@@ -15,6 +15,7 @@ class _ProductsPageState extends State<ProductsPage> {
   bool _isLoading = true;
   String _searchQuery = '';
   String _filter = 'Все';
+  final Set<int> _selectedIds = {};
 
   @override
   void initState() {
@@ -45,10 +46,12 @@ class _ProductsPageState extends State<ProductsPage> {
       final matchesSearch = name.contains(query);
       final purchaseEnabled = product['purchase_enabled'] == 1;
       final orderEnabled = product['order_enabled'] == 1;
+      final transferEnabled = product['transfer_enabled'] == 1;
 
       final matchesFilter = switch (_filter) {
         'Закуп' => purchaseEnabled,
         'Заказ' => orderEnabled,
+        'Перемещение' => transferEnabled,
         _ => true,
       };
 
@@ -103,6 +106,7 @@ class _ProductsPageState extends State<ProductsPage> {
         'name': result.name,
         'purchase_enabled': result.purchaseEnabled ? 1 : 0,
         'order_enabled': result.orderEnabled ? 1 : 0,
+        'transfer_enabled': result.transferEnabled ? 1 : 0,
       };
 
       int savedProductId;
@@ -177,19 +181,55 @@ class _ProductsPageState extends State<ProductsPage> {
 
     final db = await DatabaseHelper.instance.database;
 
-    await db.delete(
-      'product_suppliers',
-      where: 'product_id = ?',
-      whereArgs: [id],
-    );
-
-    await db.delete(
-      'products',
+    await db.transaction((txn) async {
+      await txn.delete('product_warehouse_suppliers', where: 'product_id = ?', whereArgs: [id]);
+      await txn.delete('product_warehouses', where: 'product_id = ?', whereArgs: [id]);
+      await txn.delete('product_suppliers', where: 'product_id = ?', whereArgs: [id]);
+      await txn.delete('purchase_items', where: 'product_id = ?', whereArgs: [id]);
+      await txn.delete('products',
       where: 'id = ?',
       whereArgs: [id],
-    );
+      );
+    });
 
+    setState(() => _selectedIds.remove(id));
     await _loadData();
+  }
+
+  Future<void> _deleteSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить выбранные товары?'),
+        content: Text('Будет удалено товаров: ${_selectedIds.length}. Связанные строки незавершённых закупок тоже будут удалены.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Нет')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Да, удалить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = _selectedIds.toList();
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      for (final id in ids) {
+        await txn.delete('product_warehouse_suppliers', where: 'product_id = ?', whereArgs: [id]);
+        await txn.delete('product_warehouses', where: 'product_id = ?', whereArgs: [id]);
+        await txn.delete('product_suppliers', where: 'product_id = ?', whereArgs: [id]);
+        await txn.delete('purchase_items', where: 'product_id = ?', whereArgs: [id]);
+        await txn.delete('products', where: 'id = ?', whereArgs: [id]);
+      }
+    });
+    if (!mounted) return;
+    setState(() => _selectedIds.clear());
+    await _loadData();
+  }
+
+  void _toggleSelected(int id) {
+    setState(() {
+      if (!_selectedIds.add(id)) _selectedIds.remove(id);
+    });
   }
 
   @override
@@ -197,7 +237,16 @@ class _ProductsPageState extends State<ProductsPage> {
     final products = _filteredProducts;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Список товаров')),
+      appBar: AppBar(
+        title: Text(_selectedIds.isEmpty ? 'Список товаров' : 'Выбрано: ${_selectedIds.length}'),
+        actions: [
+          if (_selectedIds.isNotEmpty) ...[
+            IconButton(tooltip: 'Выбрать всё', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selectedIds.addAll(products.map((p) => p['id'] as int))),),
+            IconButton(tooltip: 'Удалить выбранные', icon: const Icon(Icons.delete_outline), onPressed: _deleteSelected),
+            IconButton(tooltip: 'Снять выделение', icon: const Icon(Icons.close), onPressed: () => setState(_selectedIds.clear)),
+          ],
+        ],
+      ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
@@ -222,6 +271,7 @@ class _ProductsPageState extends State<ProductsPage> {
                       ButtonSegment(value: 'Все', label: Text('Все')),
                       ButtonSegment(value: 'Закуп', label: Text('Закуп')),
                       ButtonSegment(value: 'Заказ', label: Text('Заказ')),
+                      ButtonSegment(value: 'Перемещение', label: Text('Перемещение')),
                     ],
                     selected: {_filter},
                     onSelectionChanged: (selection) {
@@ -239,18 +289,28 @@ class _ProductsPageState extends State<ProductsPage> {
                             final product = products[index];
                             final purchaseEnabled =
                                 product['purchase_enabled'] == 1;
-                            final orderEnabled =
-                                product['order_enabled'] == 1;
+                            final orderEnabled = product['order_enabled'] == 1;
+                            final transferEnabled = product['transfer_enabled'] == 1;
+                            final id = product['id'] as int;
+                            final selected = _selectedIds.contains(id);
 
                             return ListTile(
+                              selected: selected,
+                              leading: _selectedIds.isNotEmpty
+                                  ? Checkbox(value: selected, onChanged: (_) => _toggleSelected(id))
+                                  : null,
                               title: Text(product['name'] as String),
                               subtitle: Text([
                                 if (purchaseEnabled) 'Закуп',
                                 if (orderEnabled) 'Заказ',
+                                if (transferEnabled) 'Перемещение',
                                 if (!purchaseEnabled && !orderEnabled)
                                   'Без отметок',
                               ].join(' • ')),
-                              onTap: () => _editProduct(product: product),
+                              onLongPress: () => _toggleSelected(id),
+                              onTap: _selectedIds.isNotEmpty
+                                  ? () => _toggleSelected(id)
+                                  : () => _editProduct(product: product),
                               trailing: PopupMenuButton<String>(
                                 onSelected: (value) {
                                   if (value == 'edit') {
@@ -307,6 +367,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
 
   late bool _purchaseEnabled;
   late bool _orderEnabled;
+  late bool _transferEnabled;
   int? _primarySupplierId;
   final Set<int> _backupSupplierIds = {};
 
@@ -320,6 +381,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
 
     _purchaseEnabled = widget.product?['purchase_enabled'] == 1;
     _orderEnabled = widget.product?['order_enabled'] == 1;
+    _transferEnabled = widget.product?['transfer_enabled'] == 1;
 
     _primarySupplierId = widget.suppliers.any(
       (supplier) => supplier['id'] == widget.initialPrimarySupplierId,
@@ -347,6 +409,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
         name: _nameController.text.trim(),
         purchaseEnabled: _purchaseEnabled,
         orderEnabled: _orderEnabled,
+        transferEnabled: _transferEnabled,
         primarySupplierId: _primarySupplierId,
         backupSupplierIds: _backupSupplierIds.toList(),
       ),
@@ -398,6 +461,12 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                   onChanged: (value) {
                     setState(() => _orderEnabled = value ?? false);
                   },
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Перемещение'),
+                  value: _transferEnabled,
+                  onChanged: (value) => setState(() => _transferEnabled = value ?? false),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -492,6 +561,7 @@ class _ProductFormResult {
   final String name;
   final bool purchaseEnabled;
   final bool orderEnabled;
+  final bool transferEnabled;
   final int? primarySupplierId;
   final List<int> backupSupplierIds;
 
@@ -499,6 +569,7 @@ class _ProductFormResult {
     required this.name,
     required this.purchaseEnabled,
     required this.orderEnabled,
+    required this.transferEnabled,
     required this.primarySupplierId,
     required this.backupSupplierIds,
   });
