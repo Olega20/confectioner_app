@@ -147,7 +147,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                     Navigator.pop(dialogContext, {
                       'name': enteredName,
                       'payment_method': selectedPaymentMethod,
-                      'delivery_days': (selectedDeliveryDays.toList()..sort()).join(','));
+                      'delivery_days': (selectedDeliveryDays.toList()..sort()).join(',')});
                   }
                 },
                 child: const Text('Сохранить'),
