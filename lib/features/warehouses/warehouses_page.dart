@@ -233,11 +233,14 @@ class _WarehousesPageState extends State<WarehousesPage> {
     final db = await DatabaseHelper.instance.database;
 
     try {
-      await db.delete(
-        'warehouses',
-        where: 'id = ?',
-        whereArgs: [warehouse['id']],
-      );
+      final id = warehouse['id'] as int;
+      await db.transaction((txn) async {
+        await txn.delete('product_warehouse_suppliers', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('product_warehouses', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('storage_locations', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('purchase_warehouses', where: 'warehouse_id = ?', whereArgs: [id]);
+        await txn.delete('warehouses', where: 'id = ?', whereArgs: [id]);
+      });
 
       await _loadWarehouses();
     } catch (_) {
