@@ -9,8 +9,11 @@ class CatalogExportService {
     sheet.appendRow([
       TextCellValue('Закупка'),
       TextCellValue('Заказ'),
+      TextCellValue('Перемещение'),
       TextCellValue('Поставщик'),
       TextCellValue('Склад'),
+      TextCellValue('Место хранения'),
+      TextCellValue('Способ оплаты'),
       TextCellValue('Наименование'),
       TextCellValue('Альтернативный поставщик 1'),
       TextCellValue('Альтернативный поставщик 2'),
@@ -19,61 +22,75 @@ class CatalogExportService {
       TextCellValue('Альтернативный поставщик 5'),
     ]);
 
-    final rows = await db.rawQuery('''
+    final products = await db.rawQuery('''
       SELECT
         p.id AS product_id,
         p.name AS product_name,
         p.purchase_enabled,
         p.order_enabled,
-        w.id AS warehouse_id,
+        p.transfer_enabled,
+        pw.warehouse_id,
         w.name AS warehouse_name,
-        COALESCE(ws.name, ps.name) AS supplier_name,
-        COALESCE(pws.is_primary, ps_link.is_primary, 0) AS is_primary,
-        COALESCE(pws.alternative_order, 999) AS alternative_order
+        sl.name AS storage_location_name
       FROM products p
       LEFT JOIN product_warehouses pw
         ON pw.product_id = p.id
       LEFT JOIN warehouses w
         ON w.id = pw.warehouse_id
-      LEFT JOIN product_warehouse_suppliers pws
-        ON pws.product_id = p.id
-        AND pws.warehouse_id = w.id
-      LEFT JOIN suppliers ws
-        ON ws.id = pws.supplier_id
-      LEFT JOIN product_suppliers ps_link
-        ON ps_link.product_id = p.id
-      LEFT JOIN suppliers ps
-        ON ps.id = ps_link.supplier_id
-        AND ws.id IS NULL
+      LEFT JOIN storage_locations sl
+        ON sl.id = pw.storage_location_id
       ORDER BY
         p.name COLLATE NOCASE,
         w.name COLLATE NOCASE,
-        is_primary DESC,
-        alternative_order,
-        supplier_name COLLATE NOCASE
+        sl.name COLLATE NOCASE
     ''');
 
-    final grouped = <String, List<Map<String, Object?>>>{};
+    for (final product in products) {
+      final productId = product['product_id'] as int;
+      final warehouseId = product['warehouse_id'] as int?;
 
-    for (final row in rows) {
-      final key = '${row['product_id']}:${row['warehouse_id'] ?? 'none'}';
-      grouped.putIfAbsent(key, () => []).add(row);
-    }
+      List<Map<String, Object?>> suppliers = [];
+      if (warehouseId != null) {
+        suppliers = await db.rawQuery('''
+          SELECT
+            s.id AS supplier_id,
+            s.name AS supplier_name,
+            s.payment_method,
+            pws.is_primary,
+            COALESCE(pws.alternative_order, 999) AS supplier_order
+          FROM product_warehouse_suppliers pws
+          JOIN suppliers s ON s.id = pws.supplier_id
+          WHERE pws.product_id = ? AND pws.warehouse_id = ?
+          ORDER BY pws.is_primary DESC, supplier_order, s.name COLLATE NOCASE
+        ''', [productId, warehouseId]);
+      }
 
-    for (final group in grouped.values) {
-      final first = group.first;
+      if (suppliers.isEmpty) {
+        suppliers = await db.rawQuery('''
+          SELECT
+            s.id AS supplier_id,
+            s.name AS supplier_name,
+            s.payment_method,
+            ps.is_primary,
+            999 AS supplier_order
+          FROM product_suppliers ps
+          JOIN suppliers s ON s.id = ps.supplier_id
+          WHERE ps.product_id = ?
+          ORDER BY ps.is_primary DESC, s.name COLLATE NOCASE
+        ''', [productId]);
+      }
+
       String? primarySupplier;
+      String? paymentMethod;
       final alternatives = <String>[];
 
-      for (final row in group) {
-        final supplierName = row['supplier_name'] as String?;
+      for (final supplier in suppliers) {
+        final supplierName = supplier['supplier_name'] as String?;
+        if (supplierName == null || supplierName.trim().isEmpty) continue;
 
-        if (supplierName == null || supplierName.trim().isEmpty) {
-          continue;
-        }
-
-        if (row['is_primary'] == 1) {
+        if (supplier['is_primary'] == 1) {
           primarySupplier ??= supplierName;
+          paymentMethod ??= supplier['payment_method'] as String?;
         } else if (supplierName.toLowerCase() !=
                 primarySupplier?.toLowerCase() &&
             !alternatives.any(
@@ -90,11 +107,14 @@ class CatalogExportService {
       }
 
       sheet.appendRow([
-        TextCellValue(first['purchase_enabled'] == 1 ? 'Да' : 'Нет'),
-        TextCellValue(first['order_enabled'] == 1 ? 'Да' : 'Нет'),
+        TextCellValue(product['purchase_enabled'] == 1 ? 'Да' : 'Нет'),
+        TextCellValue(product['order_enabled'] == 1 ? 'Да' : 'Нет'),
+        TextCellValue(product['transfer_enabled'] == 1 ? 'Да' : 'Нет'),
         TextCellValue(primarySupplier ?? ''),
-        TextCellValue(first['warehouse_name'] as String? ?? ''),
-        TextCellValue(first['product_name'] as String),
+        TextCellValue(product['warehouse_name'] as String? ?? ''),
+        TextCellValue(product['storage_location_name'] as String? ?? ''),
+        TextCellValue(paymentMethod ?? ''),
+        TextCellValue(product['product_name'] as String),
         for (var i = 0; i < 5; i++)
           TextCellValue(i < alternatives.length ? alternatives[i] : ''),
       ]);
