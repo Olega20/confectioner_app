@@ -1,4 +1,8 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
+
+import 'package:excel_plus/excel_plus.dart';
+import 'package:flutter/material.dart' hide Border, BorderStyle;
+import 'package:share_plus/share_plus.dart';
 
 import '../../data/database_helper.dart';
 
@@ -93,6 +97,104 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
   String _formatNumber(num value) =>
       value == value.roundToDouble() ? value.toInt().toString() : value.toString();
 
+  String _taskText(String warehouseName, List<Map<String, Object?>> selected) {
+    final buffer = StringBuffer()
+      ..writeln('Задание на перемещение')
+      ..writeln('Склад назначения: $warehouseName')
+      ..writeln();
+    for (final product in selected) {
+      buffer.writeln(
+        '• ${product['name']} — ${_formatNumber(product['task_quantity'] as num)}'
+        '${(product['storage_location_name']?.toString() ?? '').isNotEmpty ? ' (место хранения: ${product['storage_location_name']})' : ''}',
+      );
+    }
+    return buffer.toString().trim();
+  }
+
+  Future<Uint8List> _createTaskExcel(
+    String warehouseName,
+    List<Map<String, Object?>> selected,
+  ) async {
+    final excel = Excel.createExcel();
+    final sheet = excel['Задание'];
+    sheet.appendRow([
+      TextCellValue('Склад назначения'),
+      TextCellValue(warehouseName),
+    ]);
+    sheet.appendRow([
+      TextCellValue('Товар'),
+      TextCellValue('Место хранения'),
+      TextCellValue('Количество'),
+    ]);
+    for (final product in selected) {
+      final quantity = product['task_quantity'] as num;
+      sheet.appendRow([
+        TextCellValue(product['name'].toString()),
+        TextCellValue(product['storage_location_name']?.toString() ?? ''),
+        quantity % 1 == 0
+            ? IntCellValue(quantity.toInt())
+            : DoubleCellValue(quantity.toDouble()),
+      ]);
+    }
+    for (var column = 0; column < 3; column++) {
+      sheet.setColumnWidth(column, [36.0, 28.0, 16.0][column]);
+    }
+    final bytes = excel.encode();
+    if (bytes == null || bytes.isEmpty) {
+      throw Exception('Не удалось сформировать Excel-файл.');
+    }
+    return Uint8List.fromList(bytes);
+  }
+
+  Future<void> _shareTaskExcel(
+    String warehouseName,
+    List<Map<String, Object?>> selected,
+  ) async {
+    try {
+      final bytes = await _createTaskExcel(warehouseName, selected);
+      if (!mounted) return;
+      final date = DateTime.now();
+      final fileName = 'Перемещение_${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}.xlsx';
+      await SharePlus.instance.share(
+        ShareParams(
+          title: 'Задание на перемещение — $warehouseName',
+          files: [
+            XFile.fromData(
+              bytes,
+              name: fileName,
+              mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ),
+          ],
+          fileNameOverrides: [fileName],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось подготовить Excel: $e')),
+      );
+    }
+  }
+
+  Future<void> _shareTaskText(
+    String warehouseName,
+    List<Map<String, Object?>> selected,
+  ) async {
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: 'Задание на перемещение — $warehouseName',
+          text: _taskText(warehouseName, selected),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось передать текст задания: $e')),
+      );
+    }
+  }
+
   Future<void> _createTask() async {
     final selected = <Map<String, Object?>>[];
     for (final product in _products) {
@@ -158,16 +260,25 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Закрыть')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Закрыть'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _shareTaskText(warehouse['name'].toString(), selected);
+            },
+            icon: const Icon(Icons.chat_outlined),
+            label: const Text('Текст'),
+          ),
           FilledButton.icon(
             onPressed: () {
               Navigator.pop(dialogContext);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Состав задания подготовлен. Для передачи в файл уточним нужный формат.')),
-              );
+              _shareTaskExcel(warehouse['name'].toString(), selected);
             },
-            icon: const Icon(Icons.check),
-            label: const Text('Готово'),
+            icon: const Icon(Icons.file_download_outlined),
+            label: const Text('Excel'),
           ),
         ],
       ),
