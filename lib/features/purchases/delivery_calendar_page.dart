@@ -1,0 +1,330 @@
+import 'package:flutter/material.dart';
+
+import '../../data/database_helper.dart';
+
+class DeliveryCalendarPage extends StatefulWidget {
+  const DeliveryCalendarPage({super.key});
+
+  @override
+  State<DeliveryCalendarPage> createState() => _DeliveryCalendarPageState();
+}
+
+class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
+  DateTime _selectedDate = DateTime.now();
+  DateTime _visibleMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  List<Map<String, Object?>> _items = [];
+  bool _loading = true;
+
+  static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+  static const _months = [
+    'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+    'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+  ];
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  String _formatDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.rawQuery('''
+        SELECT pi.*, p.operation_type
+        FROM purchase_items pi
+        INNER JOIN purchases p ON p.id = pi.purchase_id
+        WHERE p.status = 'completed' AND pi.delivery_date IS NOT NULL
+        ORDER BY pi.delivery_date, pi.supplier_name COLLATE NOCASE,
+                 pi.warehouse_name COLLATE NOCASE, pi.item_order, pi.id
+      ''');
+      if (!mounted) return;
+      setState(() {
+        _items = rows;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить календарь: $e')),
+      );
+    }
+  }
+
+  List<Map<String, Object?>> get _selectedItems =>
+      _items.where((item) => item['delivery_date'] == _dateKey(_selectedDate)).toList();
+
+  Map<String, List<Map<String, Object?>>> get _supplierGroups {
+    final groups = <String, List<Map<String, Object?>>>{};
+    for (final item in _selectedItems) {
+      final name = item['supplier_name']?.toString().trim() ?? '';
+      groups.putIfAbsent(name.isEmpty ? 'Без поставщика' : name, () => []).add(item);
+    }
+    return groups;
+  }
+
+  Future<void> _setReceived(int id, bool received) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.update('purchase_items', {'is_received': received ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+    await _loadData();
+  }
+
+  Future<void> _acceptSupplier(String supplier) async {
+    final db = await DatabaseHelper.instance.database;
+    final date = _dateKey(_selectedDate);
+    if (supplier == 'Без поставщика') {
+      await db.rawUpdate(
+        "UPDATE purchase_items SET is_received = 1 WHERE delivery_date = ? AND (supplier_name IS NULL OR trim(supplier_name) = '')",
+        [date],
+      );
+    } else {
+      await db.update(
+        'purchase_items',
+        {'is_received': 1},
+        where: 'delivery_date = ? AND supplier_name = ? COLLATE NOCASE',
+        whereArgs: [date, supplier],
+      );
+    }
+    await _loadData();
+  }
+
+  Future<void> _rescheduleSupplier(String supplier) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: 'Новая дата поставки',
+    );
+    if (picked == null || !mounted) return;
+    final db = await DatabaseHelper.instance.database;
+    final oldDate = _dateKey(_selectedDate);
+    final newDate = _dateKey(picked);
+    if (supplier == 'Без поставщика') {
+      await db.rawUpdate(
+        "UPDATE purchase_items SET delivery_date = ? WHERE delivery_date = ? AND (supplier_name IS NULL OR trim(supplier_name) = '')",
+        [newDate, oldDate],
+      );
+    } else {
+      await db.update(
+        'purchase_items',
+        {'delivery_date': newDate},
+        where: 'delivery_date = ? AND supplier_name = ? COLLATE NOCASE',
+        whereArgs: [oldDate, supplier],
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectedDate = picked;
+      _visibleMonth = DateTime(picked.year, picked.month);
+    });
+    await _loadData();
+  }
+
+  void _changeMonth(int delta) {
+    setState(() {
+      _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + delta);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final today = DateTime.now();
+    final todayKey = _dateKey(today);
+    final todayCount = _items.where((item) => item['delivery_date'] == todayKey && item['is_received'] != 1).length;
+    final dateItems = _selectedItems;
+    final groups = _supplierGroups;
+    final firstWeekday = DateTime(_visibleMonth.year, _visibleMonth.month, 1).weekday - 1;
+    final daysInMonth = DateTime(_visibleMonth.year, _visibleMonth.month + 1, 0).day;
+    final dateCounts = <String, int>{};
+    for (final item in _items) {
+      final key = item['delivery_date']?.toString();
+      if (key != null && item['is_received'] != 1) {
+        dateCounts[key] = (dateCounts[key] ?? 0) + 1;
+      }
+    }
+    final cellCount = ((firstWeekday + daysInMonth + 6) ~/ 7) * 7;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Календарь поставок')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            IconButton(onPressed: () => _changeMonth(-1), icon: const Icon(Icons.chevron_left)),
+                            Expanded(
+                              child: Text(
+                                '${_months[_visibleMonth.month - 1]} ${_visibleMonth.year}',
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            IconButton(onPressed: () => _changeMonth(1), icon: const Icon(Icons.chevron_right)),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            for (final day in _weekdays)
+                              Expanded(child: Center(child: Text(day, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)))),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: cellCount,
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 4, crossAxisSpacing: 4),
+                          itemBuilder: (context, index) {
+                            final dayNumber = index - firstWeekday + 1;
+                            if (dayNumber < 1 || dayNumber > daysInMonth) return const SizedBox.shrink();
+                            final date = DateTime(_visibleMonth.year, _visibleMonth.month, dayNumber);
+                            final key = _dateKey(date);
+                            final count = dateCounts[key] ?? 0;
+                            final selected = _dateKey(_selectedDate) == key;
+                            final isToday = _dateKey(today) == key;
+                            final overdue = date.isBefore(DateTime(today.year, today.month, today.day)) && count > 0;
+                            final color = overdue ? theme.colorScheme.error : theme.colorScheme.primary;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() => _selectedDate = date),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: selected ? theme.colorScheme.primaryContainer : null,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: selected ? theme.colorScheme.primary : isToday ? theme.colorScheme.outline : Colors.transparent),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text('$dayNumber', style: TextStyle(fontWeight: selected || isToday ? FontWeight.w800 : FontWeight.w500, color: selected ? theme.colorScheme.onPrimaryContainer : null)),
+                                    const SizedBox(height: 3),
+                                    if (count > 0)
+                                      Container(
+                                        width: count > 9 ? 18 : 6,
+                                        height: 6,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+                                        child: count > 9 ? Text('$count', style: const TextStyle(color: Colors.white, fontSize: 7)) : null,
+                                      )
+                                    else
+                                      const SizedBox(height: 6),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Container(width: 8, height: 8, decoration: BoxDecoration(color: theme.colorScheme.primary, shape: BoxShape.circle)),
+                            const SizedBox(width: 6),
+                            const Text('Ожидаются'),
+                            const SizedBox(width: 16),
+                            Container(width: 8, height: 8, decoration: BoxDecoration(color: theme.colorScheme.error, shape: BoxShape.circle)),
+                            const SizedBox(width: 6),
+                            const Text('Просрочены'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Icon(Icons.event_available_outlined, color: theme.colorScheme.primary, size: 28),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_formatDate(_selectedDate), style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                              Text(dateItems.isEmpty ? 'Поставок на эту дату нет' : 'Строк поставки: ${dateItems.length}'),
+                            ],
+                          ),
+                        ),
+                        if (_dateKey(_selectedDate) == todayKey)
+                          Text('$todayCount', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, color: theme.colorScheme.primary)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (groups.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(28),
+                    child: Center(child: Text('На выбранную дату поставок нет.', textAlign: TextAlign.center)),
+                  )
+                else
+                  for (final entry in groups.entries)
+                    Card(
+                      child: ExpansionTile(
+                        initiallyExpanded: true,
+                        leading: Icon(
+                          entry.value.every((item) => item['is_received'] == 1) ? Icons.check_circle : Icons.local_shipping_outlined,
+                          color: entry.value.every((item) => item['is_received'] == 1) ? theme.colorScheme.primary : null,
+                        ),
+                        title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        subtitle: Text('${entry.value.where((item) => item['is_received'] == 1).length} из ${entry.value.length} принято'),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            child: Wrap(
+                              spacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: () => _acceptSupplier(entry.key),
+                                  icon: const Icon(Icons.done_all),
+                                  label: const Text('Принять всё'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: () => _rescheduleSupplier(entry.key),
+                                  icon: const Icon(Icons.event),
+                                  label: const Text('Изменить дату'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          for (final item in entry.value)
+                            ListTile(
+                              leading: Checkbox(
+                                value: item['is_received'] == 1,
+                                onChanged: (value) => _setReceived(item['id'] as int, value ?? false),
+                              ),
+                              title: Text(item['product_name']?.toString() ?? ''),
+                              subtitle: Text('${item['warehouse_name'] ?? ''} • ${item['quantity'] ?? ''} ${item['unit'] ?? 'шт'}'),
+                              trailing: IconButton(
+                                tooltip: 'Принять строку',
+                                icon: Icon(item['is_received'] == 1 ? Icons.check_circle : Icons.check_circle_outline),
+                                onPressed: item['is_received'] == 1 ? null : () => _setReceived(item['id'] as int, true),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+    );
+  }
+}
