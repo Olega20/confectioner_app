@@ -1,13 +1,10 @@
-
 import 'package:flutter/material.dart';
+
 import '../../data/database_helper.dart';
 import 'purchase_product_page.dart';
 
 class PurchaseStartPage extends StatefulWidget {
-  const PurchaseStartPage({
-    super.key,
-    required this.operationType,
-  });
+  const PurchaseStartPage({super.key, required this.operationType});
 
   final String operationType;
 
@@ -16,90 +13,138 @@ class PurchaseStartPage extends StatefulWidget {
 }
 
 class _PurchaseStartPageState extends State<PurchaseStartPage> {
-  List<Map<String, Object?>> _warehouses = [];
-  final Set<int> _selectedIds = {};
+  List<Map<String, Object?>> _locations = [];
+  final Set<String> _selectedKeys = {};
   bool _loading = true;
+
+  String _key(Map<String, Object?> row) =>
+      '${row['warehouse_id']}_${row['storage_location_id'] ?? 'none'}';
 
   @override
   void initState() {
     super.initState();
-    _loadWarehouses();
+    _loadLocations();
   }
 
-  Future<void> _loadWarehouses() async {
-    final db = await DatabaseHelper.instance.database;
-    final rows = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
-
-    if (!mounted) return;
-    setState(() {
-      _warehouses = rows;
-      _loading = false;
-    });
-  }
-
-    void _continue() {
-    if (_selectedIds.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Выбери хотя бы один склад.')),
+  Future<void> _loadLocations() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
+      final rows = <Map<String, Object?>>[];
+      for (final warehouse in warehouses) {
+        final warehouseId = warehouse['id'] as int;
+        final locations = await db.query(
+          'storage_locations',
+          where: 'warehouse_id = ?',
+          whereArgs: [warehouseId],
+          orderBy: 'name COLLATE NOCASE',
         );
-        return;
+        if (locations.isEmpty) {
+          rows.add({
+            'warehouse_id': warehouseId,
+            'warehouse_name': warehouse['name'],
+            'storage_location_id': null,
+            'storage_location_name': '',
+          });
+        } else {
+          for (final location in locations) {
+            rows.add({
+              'warehouse_id': warehouseId,
+              'warehouse_name': warehouse['name'],
+              'storage_location_id': location['id'],
+              'storage_location_name': location['name'],
+            });
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _locations = rows;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось загрузить места хранения: $e')),
+      );
     }
+  }
 
-    final selected = _warehouses
-        .where((w) => _selectedIds.contains(w['id'] as int))
-        .toList();
-
-    Navigator.of(context).push(
-        MaterialPageRoute<void>(
-        builder: (_) => PurchaseProductPage(
-            warehouses: selected,
-            operationType: widget.operationType,
-        ),
-        ),
-    );
+  void _continue() {
+    if (_selectedKeys.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Выбери хотя бы один склад или место хранения.')),
+      );
+      return;
     }
+    final selected = _locations.where((row) => _selectedKeys.contains(_key(row))).toList();
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PurchaseProductPage(
+        warehouses: selected,
+        operationType: widget.operationType,
+      ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text('Новый ${widget.operationType.toLowerCase()}')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _warehouses.isEmpty
+          : _locations.isEmpty
               ? const Center(
-                  child: Text(
-                    'Складов пока нет.\nСначала добавь склады в справочнике.',
-                    textAlign: TextAlign.center,
-                  ),
+                  child: Text('Складов пока нет.\nСначала добавь склады в справочнике.', textAlign: TextAlign.center),
                 )
               : Column(
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text(
-                        'Выбери склады для закупки',
-                        style: TextStyle(fontSize: 18),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Row(
+                        children: [
+                          Icon(Icons.warehouse_outlined, color: theme.colorScheme.primary, size: 28),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Выбери склад и место хранения', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 4),
+                                Text('Можно выбрать несколько мест.', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(
                       child: ListView(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                         children: [
-                          for (final warehouse in _warehouses)
-                            CheckboxListTile(
-                              title: Text(warehouse['name'] as String),
-                              value: _selectedIds.contains(
-                                warehouse['id'] as int,
-                              ),
-                              onChanged: (checked) {
-                                setState(() {
-                                  final id = warehouse['id'] as int;
+                          for (final row in _locations)
+                            Card(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: CheckboxListTile(
+                                value: _selectedKeys.contains(_key(row)),
+                                onChanged: (checked) => setState(() {
                                   if (checked == true) {
-                                    _selectedIds.add(id);
+                                    _selectedKeys.add(_key(row));
                                   } else {
-                                    _selectedIds.remove(id);
+                                    _selectedKeys.remove(_key(row));
                                   }
-                                });
-                              },
+                                }),
+                                secondary: Icon(
+                                  row['storage_location_id'] == null ? Icons.warehouse_outlined : Icons.inventory_2_outlined,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                title: Text(row['warehouse_name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
+                                subtitle: Text((row['storage_location_name']?.toString() ?? '').isEmpty
+                                    ? 'Весь склад (отдельных мест нет)'
+                                    : 'Место хранения: ${row['storage_location_name']}'),
+                                controlAffinity: ListTileControlAffinity.trailing,
+                              ),
                             ),
                         ],
                       ),
@@ -109,45 +154,16 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
                         padding: const EdgeInsets.all(16),
                         child: SizedBox(
                           width: double.infinity,
-                          child: FilledButton(
+                          child: FilledButton.icon(
                             onPressed: _continue,
-                            child: const Text('Далее'),
+                            icon: const Icon(Icons.arrow_forward),
+                            label: const Text('Далее'),
                           ),
                         ),
                       ),
                     ),
                   ],
                 ),
-    );
-  }
-}
-
-class PurchaseProductsPlaceholder extends StatelessWidget {
-  const PurchaseProductsPlaceholder({
-    super.key,
-    required this.warehouses,
-    required this.operationType,
-  });
-
-  final List<Map<String, Object?>> warehouses;
-  final String operationType;
-
-  @override
-  Widget build(BuildContext context) {
-    final names = warehouses.map((w) => w['name']).join('\n');
-
-    return Scaffold(
-      appBar: AppBar(title: Text(operationType)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Выбраны склады:\n\n$names\n\n'
-            'Следующим этапом добавим последовательный ввод товаров.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ),
     );
   }
 }
