@@ -59,10 +59,13 @@ class CatalogImportService {
       return row[index]?.value?.toString().trim() ?? '';
     }
 
-    String normalizeSpaces(String value) => value.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    String normalizeSpaces(String value) =>
+        value.trim().replaceAll(RegExp(r'\s+'), ' ');
 
     String normalizePaymentMethod(String value) {
-      final normalized = normalizeSpaces(value).toLowerCase().replaceAll('ё', 'е');
+      final normalized = normalizeSpaces(value)
+          .toLowerCase()
+          .replaceAll('ё', 'е');
       if (normalized == 'безналичная оплата' ||
           normalized == 'безналичный расчет' ||
           normalized == 'безналичный расчёт') {
@@ -83,7 +86,10 @@ class CatalogImportService {
       final row = sheet.rows[i];
       final productName = normalizeSpaces(valueAt(row, 7));
       if (productName.isEmpty) continue;
-      final flags = productFlags.putIfAbsent(productName.toLowerCase(), () => [0, 0, 0]);
+      final flags = productFlags.putIfAbsent(
+        productName.toLowerCase(),
+        () => [0, 0, 0],
+      );
       flags[0] = flags[0] | _parseFlag(valueAt(row, 0));
       flags[1] = flags[1] | _parseFlag(valueAt(row, 1));
       flags[2] = flags[2] | _parseFlag(valueAt(row, 2));
@@ -120,7 +126,8 @@ class CatalogImportService {
         final productName = normalizeSpaces(valueAt(row, 7));
         if (productName.isEmpty) continue;
 
-        final flags = productFlags[productName.toLowerCase()] ?? [0, 0, 0];
+        final flags =
+            productFlags[productName.toLowerCase()] ?? [0, 0, 0];
         final purchase = flags[0];
         final order = flags[1];
         final transfer = flags[2];
