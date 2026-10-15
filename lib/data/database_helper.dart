@@ -1,4 +1,4 @@
-﻿
+
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -17,7 +17,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
@@ -70,7 +70,7 @@ class DatabaseHelper {
 
           await db.insert(
             'app_info',
-            {'id': 1, 'schema_version': 7},
+            {'id': 1, 'schema_version': 8},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
@@ -113,6 +113,20 @@ class DatabaseHelper {
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
+        if (oldVersion < 8) {
+          final supplierColumns = await db.rawQuery('PRAGMA table_info(suppliers)');
+          if (!supplierColumns.any((column) => column['name'] == 'delivery_days')) {
+            await db.execute("ALTER TABLE suppliers ADD COLUMN delivery_days TEXT NOT NULL DEFAULT ''");
+          }
+          final itemColumns = await db.rawQuery('PRAGMA table_info(purchase_items)');
+          if (!itemColumns.any((column) => column['name'] == 'delivery_date')) {
+            await db.execute('ALTER TABLE purchase_items ADD COLUMN delivery_date TEXT');
+          }
+          if (!itemColumns.any((column) => column['name'] == 'is_received')) {
+            await db.execute('ALTER TABLE purchase_items ADD COLUMN is_received INTEGER NOT NULL DEFAULT 0');
+          }
+          await db.insert('app_info', {'id': 1, 'schema_version': 8}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
       },
     );
 
@@ -141,7 +155,8 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL COLLATE NOCASE UNIQUE,
         payment_method TEXT NOT NULL
-          DEFAULT 'Наличный расчёт'
+          DEFAULT 'Наличный расчёт',
+        delivery_days TEXT NOT NULL DEFAULT ''
       )
     ''');
 
@@ -268,6 +283,8 @@ class DatabaseHelper {
         quantity REAL,
         unit TEXT NOT NULL DEFAULT 'шт',
         item_order INTEGER NOT NULL DEFAULT 0,
+        delivery_date TEXT,
+        is_received INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (purchase_id) REFERENCES purchases(id)
           ON DELETE CASCADE
       )
