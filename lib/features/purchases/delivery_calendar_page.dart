@@ -404,7 +404,12 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                                       onChanged: (value) => _setReceived(item['id'] as int, value ?? false),
                                     ),
                                     title: Text(item['product_name']?.toString() ?? ''),
-                                    subtitle: Text('${item['warehouse_name'] ?? ''} • ${item['quantity'] ?? ''} ${item['unit'] ?? 'шт'}'),
+                                    subtitle: Text([
+                                      item['warehouse_name']?.toString() ?? '',
+                                      if ((item['storage_location_name']?.toString() ?? '').isNotEmpty)
+                                        'Место: ${item['storage_location_name']}',
+                                      '${item['quantity'] ?? ''} ${item['unit'] ?? 'шт'}',
+                                    ].where((value) => value.isNotEmpty).join(' • ')),
                                     trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
