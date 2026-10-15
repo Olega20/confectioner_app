@@ -308,7 +308,7 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
                             const Text('Показываются только товары, привязанные к выбранному складу, у которых включён признак «Перемещение».'),
                             const SizedBox(height: 14),
                             DropdownButtonFormField<int>(
-                              value: _warehouseId,
+                              initialValue: _warehouseId,
                               isExpanded: true,
                               decoration: const InputDecoration(labelText: 'Выбери склад'),
                               items: [
