@@ -222,8 +222,11 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
                                     item['product_name']?.toString() ?? '',
                                   ),
                                   subtitle: Text(
-                                    '${_formatQuantity(item['quantity'])} '
-                                    '${item['unit'] ?? 'шт'}',
+                                    [
+                                      if ((item['storage_location_name']?.toString() ?? '').isNotEmpty)
+                                        'Место: ${item['storage_location_name']}',
+                                      '${_formatQuantity(item['quantity'])} ${item['unit'] ?? 'шт'}',
+                                    ].join(' • '),
                                   ),
                                   trailing: const Icon(Icons.edit_outlined),
                                   onTap: () {
