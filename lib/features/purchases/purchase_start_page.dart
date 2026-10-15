@@ -128,7 +128,7 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text('Новый ${widget.operationType.toLowerCase()}')),
+      appBar: AppBar(title: Text(_isTransfer ? 'Новое перемещение' : 'Новый ${widget.operationType.toLowerCase()}')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _warehouses.isEmpty
