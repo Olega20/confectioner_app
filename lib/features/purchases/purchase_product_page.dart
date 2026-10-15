@@ -89,26 +89,39 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       for (final warehouse in widget.warehouses) {
         final warehouseId = warehouse['warehouse_id'] as int;
         final locationId = warehouse['storage_location_id'];
+        final isTransfer = widget.operationType == 'Перемещение';
 
-        final products = await db.rawQuery('''
-          SELECT p.id, p.name
-          FROM products p
-          INNER JOIN product_warehouses pw
-            ON pw.product_id = p.id
-          WHERE pw.warehouse_id = ?
-            AND pw.storage_location_id IS ?
-            AND $flag = 1
-          ORDER BY p.name COLLATE NOCASE
-        ''', [warehouseId, locationId]);
+        final products = isTransfer
+            ? await db.rawQuery('''
+                SELECT p.id, p.name, pw.storage_location_id,
+                       sl.name AS storage_location_name
+                FROM products p
+                INNER JOIN product_warehouses pw ON pw.product_id = p.id
+                LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
+                WHERE pw.warehouse_id = ? AND $flag = 1
+                ORDER BY p.name COLLATE NOCASE
+              ''', [warehouseId])
+            : await db.rawQuery('''
+                SELECT p.id, p.name, pw.storage_location_id,
+                       sl.name AS storage_location_name
+                FROM products p
+                INNER JOIN product_warehouses pw ON pw.product_id = p.id
+                LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
+                WHERE pw.warehouse_id = ?
+                  AND pw.storage_location_id IS ?
+                  AND $flag = 1
+                ORDER BY p.name COLLATE NOCASE
+              ''', [warehouseId, locationId]);
 
         for (final product in products) {
+          final productLocationId = product['storage_location_id'];
           result.add({
             'product_id': product['id'],
             'product_name': product['name'],
             'warehouse_id': warehouseId,
             'warehouse_name': warehouse['warehouse_name'],
-            'storage_location_id': locationId,
-            'storage_location_name': warehouse['storage_location_name'] ?? '',
+            'storage_location_id': productLocationId,
+            'storage_location_name': product['storage_location_name']?.toString() ?? '',
           });
         }
       }
@@ -585,11 +598,10 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
     final locationRows = <Map<String, Object?>>[];
     final seenLocationKeys = <String>{};
-    for (final warehouse in widget.warehouses) {
-      final key = _locationKey(warehouse);
-      if (seenLocationKeys.add(key) &&
-          _items.any((item) => _locationKey(item) == key)) {
-        locationRows.add(warehouse);
+    for (final item in _items) {
+      final key = _locationKey(item);
+      if (seenLocationKeys.add(key)) {
+        locationRows.add(item);
       }
     }
 
