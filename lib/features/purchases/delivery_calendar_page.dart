@@ -70,6 +70,15 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     return groups;
   }
 
+  Map<String, List<Map<String, Object?>>> _groupsForStatus(bool received) {
+    final groups = <String, List<Map<String, Object?>>>{};
+    for (final item in _selectedItems.where((item) => (item['is_received'] == 1) == received)) {
+      final name = item['supplier_name']?.toString().trim() ?? '';
+      groups.putIfAbsent(name.isEmpty ? 'Без поставщика' : name, () => []).add(item);
+    }
+    return groups;
+  }
+
   Future<void> _setReceived(int id, bool received) async {
     final db = await DatabaseHelper.instance.database;
     await db.update('purchase_items', {'is_received': received ? 1 : 0},
@@ -142,7 +151,6 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     final todayKey = _dateKey(today);
     final todayCount = _items.where((item) => item['delivery_date'] == todayKey && item['is_received'] != 1).length;
     final dateItems = _selectedItems;
-    final groups = _supplierGroups;
     final firstWeekday = DateTime(_visibleMonth.year, _visibleMonth.month, 1).weekday - 1;
     final daysInMonth = DateTime(_visibleMonth.year, _visibleMonth.month + 1, 0).day;
     final dateCounts = <String, int>{};
@@ -271,58 +279,75 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                if (groups.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Center(child: Text('На выбранную дату поставок нет.', textAlign: TextAlign.center)),
-                  )
-                else
-                  for (final entry in groups.entries)
-                    Card(
-                      child: ExpansionTile(
-                        initiallyExpanded: true,
-                        leading: Icon(
-                          entry.value.every((item) => item['is_received'] == 1) ? Icons.check_circle : Icons.local_shipping_outlined,
-                          color: entry.value.every((item) => item['is_received'] == 1) ? theme.colorScheme.primary : null,
-                        ),
-                        title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text('${entry.value.where((item) => item['is_received'] == 1).length} из ${entry.value.length} принято'),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                            child: Wrap(
-                              spacing: 8,
+                for (final received in [false, true]) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+                    child: Row(
+                      children: [
+                        Icon(received ? Icons.check_circle_outline : Icons.pending_actions_outlined, color: received ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+                        const SizedBox(width: 8),
+                        Text(received ? 'Принято' : 'Ожидание', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                  ),
+                  Builder(builder: (context) {
+                    final statusGroups = _groupsForStatus(received);
+                    if (statusGroups.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+                        child: Text(received ? 'Пока ничего не принято.' : 'Нет ожидающих поставок.', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                      );
+                    }
+                    return Column(
+                      children: [
+                        for (final entry in statusGroups.entries)
+                          Card(
+                            child: ExpansionTile(
+                              initiallyExpanded: true,
+                              leading: Icon(received ? Icons.check_circle : Icons.local_shipping_outlined, color: received ? theme.colorScheme.primary : null),
+                              title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text('${entry.value.length} строк'),
                               children: [
-                                OutlinedButton.icon(
-                                  onPressed: () => _acceptSupplier(entry.key),
-                                  icon: const Icon(Icons.done_all),
-                                  label: const Text('Принять всё'),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: () => _rescheduleSupplier(entry.key),
-                                  icon: const Icon(Icons.event),
-                                  label: const Text('Изменить дату'),
-                                ),
+                                if (!received)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                                    child: Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          onPressed: () => _acceptSupplier(entry.key),
+                                          icon: const Icon(Icons.done_all),
+                                          label: const Text('Принять всё'),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed: () => _rescheduleSupplier(entry.key),
+                                          icon: const Icon(Icons.event),
+                                          label: const Text('Изменить дату'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                for (final item in entry.value)
+                                  ListTile(
+                                    leading: Checkbox(
+                                      value: item['is_received'] == 1,
+                                      onChanged: (value) => _setReceived(item['id'] as int, value ?? false),
+                                    ),
+                                    title: Text(item['product_name']?.toString() ?? ''),
+                                    subtitle: Text('${item['warehouse_name'] ?? ''} • ${item['quantity'] ?? ''} ${item['unit'] ?? 'шт'}'),
+                                    trailing: IconButton(
+                                      tooltip: received ? 'Отметить как ожидающий' : 'Принять строку',
+                                      icon: Icon(received ? Icons.check_circle : Icons.check_circle_outline),
+                                      onPressed: received ? () => _setReceived(item['id'] as int, false) : () => _setReceived(item['id'] as int, true),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
-                          for (final item in entry.value)
-                            ListTile(
-                              leading: Checkbox(
-                                value: item['is_received'] == 1,
-                                onChanged: (value) => _setReceived(item['id'] as int, value ?? false),
-                              ),
-                              title: Text(item['product_name']?.toString() ?? ''),
-                              subtitle: Text('${item['warehouse_name'] ?? ''} • ${item['quantity'] ?? ''} ${item['unit'] ?? 'шт'}'),
-                              trailing: IconButton(
-                                tooltip: 'Принять строку',
-                                icon: Icon(item['is_received'] == 1 ? Icons.check_circle : Icons.check_circle_outline),
-                                onPressed: item['is_received'] == 1 ? null : () => _setReceived(item['id'] as int, true),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                      ],
+                    );
+                  }),
+                ],
               ],
             ),
     );
