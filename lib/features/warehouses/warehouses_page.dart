@@ -1,4 +1,4 @@
-﻿
+
 import 'package:flutter/material.dart';
 import '../../data/database_helper.dart';
 
@@ -11,6 +11,7 @@ class WarehousesPage extends StatefulWidget {
 
 class _WarehousesPageState extends State<WarehousesPage> {
   List<Map<String, Object?>> _warehouses = [];
+  final Map<int, List<Map<String, Object?>>> _locations = {};
   bool _loading = true;
 
   @override
@@ -25,11 +26,22 @@ class _WarehousesPageState extends State<WarehousesPage> {
       'warehouses',
       orderBy: 'name COLLATE NOCASE',
     );
+    final locations = <int, List<Map<String, Object?>>>{};
+    for (final warehouse in rows) {
+      final id = warehouse['id'] as int;
+      locations[id] = await db.query(
+        'storage_locations',
+        where: 'warehouse_id = ?',
+        whereArgs: [id],
+        orderBy: 'name COLLATE NOCASE',
+      );
+    }
 
     if (!mounted) return;
 
     setState(() {
       _warehouses = rows;
+      _locations..clear()..addAll(locations);
       _loading = false;
     });
   }
@@ -122,6 +134,40 @@ class _WarehousesPageState extends State<WarehousesPage> {
     }
   }
 
+  Future<void> _addStorageLocation(int warehouseId) async {
+    final key = GlobalKey<FormState>();
+    var name = '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Новое место хранения'),
+        content: Form(
+          key: key,
+          child: TextFormField(
+            autofocus: true,
+            maxLength: 80,
+            decoration: const InputDecoration(labelText: 'Название места'),
+            validator: (value) => value == null || value.trim().isEmpty ? 'Введите название' : null,
+            onSaved: (value) => name = value!.trim(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
+          FilledButton(onPressed: () { if (key.currentState!.validate()) { key.currentState!.save(); Navigator.pop(dialogContext, name); } }, child: const Text('Добавить')),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    final db = await DatabaseHelper.instance.database;
+    try {
+      await db.insert('storage_locations', {'warehouse_id': warehouseId, 'name': result});
+      await _loadWarehouses();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Такое место уже существует в этом складе.')));
+    }
+  }
+
   Future<void> _deleteWarehouse(
     Map<String, Object?> warehouse,
   ) async {
@@ -195,22 +241,44 @@ class _WarehousesPageState extends State<WarehousesPage> {
                   itemBuilder: (context, index) {
                     final warehouse = _warehouses[index];
 
+                    final id = warehouse['id'] as int;
+                    final locations = _locations[id] ?? [];
                     return Card(
-                      child: ListTile(
-                        leading: const Icon(
-                          Icons.warehouse_outlined,
-                        ),
-                        title: Text(
-                          warehouse['name'] as String,
-                        ),
-                        onTap: () => _editWarehouse(
-                          warehouse: warehouse,
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Удалить склад',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () =>
-                              _deleteWarehouse(warehouse),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Column(
+                          children: [
+                            ListTile(
+                              leading: const CircleAvatar(child: Icon(Icons.warehouse_outlined)),
+                              title: Text(warehouse['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                              subtitle: Text(locations.isEmpty ? 'Склад без отдельных мест хранения' : 'Мест хранения: ${locations.length}'),
+                              onTap: () => _editWarehouse(warehouse: warehouse),
+                              trailing: IconButton(
+                                tooltip: 'Удалить склад',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => _deleteWarehouse(warehouse),
+                              ),
+                            ),
+                            if (locations.isNotEmpty)
+                              for (final location in locations)
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.only(left: 28, right: 16),
+                                  leading: const Icon(Icons.location_on_outlined, size: 20),
+                                  title: Text(location['name'] as String),
+                                ),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 16, bottom: 4),
+                                child: TextButton.icon(
+                                  onPressed: () => _addStorageLocation(id),
+                                  icon: const Icon(Icons.add_location_alt_outlined),
+                                  label: const Text('Добавить место хранения'),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     );
