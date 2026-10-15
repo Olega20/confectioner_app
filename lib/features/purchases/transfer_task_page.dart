@@ -161,13 +161,6 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Закрыть')),
           FilledButton.icon(
             onPressed: () {
-              final lines = [
-                'Задание на перемещение',
-                'Склад назначения: ${warehouse['name']}',
-                '',
-                for (final product in selected)
-                  '${product['name']} — ${_formatNumber(product['task_quantity'] as num)}${(product['storage_location_name']?.toString() ?? '').isEmpty ? '' : ' (место хранения: ${product['storage_location_name']})'}',
-              ].join('\n');
               Navigator.pop(dialogContext);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Состав задания подготовлен. Для передачи в файл уточним нужный формат.')),
