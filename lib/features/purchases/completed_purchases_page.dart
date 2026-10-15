@@ -252,10 +252,11 @@ class _CompletedPurchasesPageState
                                   item['product_name']?.toString() ??
                                       '',
                                 ),
-                                subtitle: Text(
-                                  item['warehouse_name']?.toString() ??
-                                      '',
-                                ),
+                                subtitle: Text([
+                                  item['warehouse_name']?.toString() ?? '',
+                                  if ((item['storage_location_name']?.toString() ?? '').isNotEmpty)
+                                    'Место: ${item['storage_location_name']}',
+                                ].where((value) => value.isNotEmpty).join(' • ')),
                                 trailing: Text(
                                   '${item['quantity']} '
                                   '${item['unit'] ?? 'шт'}',
