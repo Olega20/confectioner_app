@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/database_helper.dart';
 
@@ -265,6 +267,114 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     await _loadData();
   }
 
+  String _formatQuantity(Object? value) {
+    final number = value is num ? value : num.tryParse(value?.toString() ?? '');
+    if (number == null) return value?.toString() ?? '';
+    return number == number.roundToDouble() ? number.toInt().toString() : number.toString();
+  }
+
+  Future<void> _sendSupplierRequest(String supplierName) async {
+    final items = _selectedItems.where((item) =>
+      item['is_received'] != 1 &&
+      ((item['supplier_name']?.toString().trim().isEmpty ?? true)
+          ? supplierName == 'Без поставщика'
+          : item['supplier_name'].toString().trim().toLowerCase() == supplierName.toLowerCase()) &&
+      ((item['quantity'] as num?) ?? 0) > 0
+    ).toList();
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Нет ожидающих товаров с количеством больше нуля.')));
+      return;
+    }
+    final db = await DatabaseHelper.instance.database;
+    final suppliers = await db.query('suppliers', where: 'name = ? COLLATE NOCASE', whereArgs: [supplierName], limit: 1);
+    final supplier = suppliers.isEmpty ? <String, Object?>{} : suppliers.first;
+    final phone = supplier['phone']?.toString().trim() ?? '';
+    final channel = supplier['preferred_channel']?.toString() ?? 'Поделиться';
+    final rawTemplate = supplier['message_template']?.toString() ?? '';
+    final template = rawTemplate.trim().isEmpty ? '{items}' : rawTemplate;
+    final itemLines = items.map((item) =>
+      '${item['product_name']} ${_formatQuantity(item['quantity'])} ${item['unit'] ?? 'шт'}'
+    ).join('\n');
+    final message = template.replaceAll('{supplier}', supplierName).replaceAll('{items}', itemLines).replaceAll('{date}', _formatDate(_selectedDate));
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Отправить заявку: $supplierName?'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Способ: $channel${phone.isEmpty ? ' (номер не указан)' : ' • $phone'}'),
+                const SizedBox(height: 12),
+                SelectableText(message),
+                const SizedBox(height: 8),
+                const Text('Сообщение откроется в выбранном приложении. Отправку нужно подтвердить там.'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Продолжить')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      Uri? target;
+      if (phone.isNotEmpty && channel == 'SMS') {
+        target = Uri(scheme: 'sms', path: phone, queryParameters: {'body': message});
+      } else if (phone.isNotEmpty && channel == 'WhatsApp') {
+        final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+        if (digits.isNotEmpty) target = Uri.https('wa.me', '/$digits', {'text': message});
+      } else if (channel == 'Telegram') {
+        target = Uri.https('t.me', '/share/url', {'url': '', 'text': message});
+      }
+      if (target != null) {
+        final launched = await launchUrl(target, mode: LaunchMode.externalApplication);
+        if (launched) return;
+      }
+      await SharePlus.instance.share(ShareParams(title: 'Заявка — $supplierName', text: message));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось открыть способ отправки: $e')));
+    }
+  }
+
+  Future<void> _showRequestList() async {
+    final groups = _groupsForStatus(false);
+    final supplierNames = groups.keys.toList();
+    if (supplierNames.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('На выбранную дату нет ожидающих заявок.')));
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Заявки поставщикам'),
+        content: SizedBox(
+          width: 420, height: 360,
+          child: ListView(shrinkWrap: true, children: [
+            for (final name in supplierNames)
+              ListTile(
+                title: Text(name),
+                subtitle: Text('${groups[name]!.length} строк'),
+                trailing: IconButton(
+                  tooltip: 'Подготовить заявку',
+                  icon: const Icon(Icons.send_outlined),
+                  onPressed: () { Navigator.pop(dialogContext); _sendSupplierRequest(name); },
+                ),
+                onTap: () { Navigator.pop(dialogContext); _sendSupplierRequest(name); },
+              ),
+          ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Закрыть'))],
+      ),
+    );
+  }
   void _changeMonth(int delta) {
     setState(() {
       _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + delta);
@@ -290,7 +400,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     final cellCount = ((firstWeekday + daysInMonth + 6) ~/ 7) * 7;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Календарь поставок')),
+      appBar: AppBar(title: const Text('Календарь поставок'), actions: [IconButton(tooltip: 'Заявки поставщикам', icon: const Icon(Icons.send_outlined), onPressed: _loading ? null : _showRequestList)]),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -450,6 +560,11 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                                           onPressed: () => _rescheduleSupplier(entry.key),
                                           icon: const Icon(Icons.event),
                                           label: const Text('Изменить дату'),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed: () => _sendSupplierRequest(entry.key),
+                                          icon: const Icon(Icons.send_outlined),
+                                          label: const Text('Отправить заявку'),
                                         ),
                                       ],
                                     ),
