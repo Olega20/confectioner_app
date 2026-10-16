@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -648,7 +649,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                               title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: Text(
                                 '${entry.value.length} строк'
-                                ${!received && _isRequestSent(entry.key) ? ' • Заявка отправлена' : ''},
+                                '${!received && _isRequestSent(entry.key) ? ' • Заявка отправлена' : ''}',
                               ),
                               children: [
                                 if (!received)
