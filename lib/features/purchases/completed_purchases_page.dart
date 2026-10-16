@@ -333,6 +333,181 @@ class _CompletedPurchasesPageState
         : 'Наличный расчёт';
   }
 
+  String _formatExportQuantity(Object? value) {
+    final number = value is num ? value : num.tryParse(value?.toString() ?? '');
+    if (number == null) return value?.toString() ?? '';
+    return number == number.roundToDouble()
+        ? number.toInt().toString()
+        : number.toString();
+  }
+
+  Future<String> _transferTitle(
+    Map<String, Object?> purchase,
+    List<Map<String, Object?>> items,
+  ) async {
+    final db = await DatabaseHelper.instance.database;
+    final warehouses = await db.query(
+      'purchase_warehouses',
+      columns: ['warehouse_name'],
+      where: 'purchase_id = ?',
+      whereArgs: [purchase['id']],
+      orderBy: 'warehouse_order',
+    );
+    final names = <String>[];
+    for (final row in warehouses) {
+      final name = row['warehouse_name']?.toString().trim() ?? '';
+      if (name.isNotEmpty && !names.contains(name)) names.add(name);
+    }
+    if (names.isEmpty) {
+      for (final item in items) {
+        final name = item['warehouse_name']?.toString().trim() ?? '';
+        if (name.isNotEmpty && !names.contains(name)) names.add(name);
+      }
+    }
+    return names.isEmpty
+        ? 'Перемещение'
+        : 'Перемещение на ${names.join(', ')}';
+  }
+
+  Future<Uint8List> _createTransferExcel(
+    Map<String, Object?> purchase,
+    List<Map<String, Object?>> items,
+  ) async {
+    final title = await _transferTitle(purchase, items);
+    final excel = Excel.createExcel();
+    final sheet = excel['Sheet1'];
+    sheet.pageSetup = PageSetup(
+      orientation: PageOrientation.portrait,
+      paperSize: PaperSize.a4,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      printGridLines: false,
+      margins: PageMargins.narrow(),
+    );
+    sheet.setColumnWidth(0, 40);
+    sheet.setColumnWidth(1, 14);
+    sheet.setColumnWidth(2, 16);
+
+    final border = Border(
+      borderStyle: BorderStyle.Thin,
+      borderColorHex: ExcelColor.fromHexString('#B8B8B8'),
+    );
+    final titleStyle = CellStyle(
+      bold: true,
+      fontSize: 14,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+      textWrapping: TextWrapping.WrapText,
+    );
+    final headerStyle = CellStyle(
+      bold: true,
+      fontSize: 11,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+      textWrapping: TextWrapping.WrapText,
+      topBorder: border,
+      leftBorder: border,
+      rightBorder: border,
+      bottomBorder: border,
+    );
+    final bodyStyle = CellStyle(
+      fontSize: 11,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+      textWrapping: TextWrapping.WrapText,
+      topBorder: border,
+      leftBorder: border,
+      rightBorder: border,
+      bottomBorder: border,
+    );
+    final quantityStyle = CellStyle(
+      fontSize: 11,
+      horizontalAlign: HorizontalAlign.Center,
+      verticalAlign: VerticalAlign.Center,
+      textWrapping: TextWrapping.WrapText,
+      numberFormat: NumFormat.standard_0,
+      topBorder: border,
+      leftBorder: border,
+      rightBorder: border,
+      bottomBorder: border,
+    );
+
+    sheet.appendRow([TextCellValue(title)]);
+    sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0)).cellStyle = titleStyle;
+    sheet.setRowHeight(0, 30);
+    sheet.appendRow([
+      TextCellValue('Товар'),
+      TextCellValue('Кол-во'),
+      TextCellValue('Ед измер'),
+    ]);
+    for (var column = 0; column < 3; column++) {
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: 1)).cellStyle = headerStyle;
+    }
+    sheet.setRowHeight(1, 26);
+
+    for (var index = 0; index < items.length; index++) {
+      final item = items[index];
+      final quantity = item['quantity'];
+      sheet.appendRow([
+        TextCellValue(item['product_name']?.toString() ?? ''),
+        DoubleCellValue(
+          quantity is num
+              ? quantity.toDouble()
+              : double.tryParse(quantity?.toString() ?? '') ?? 0,
+        ),
+        TextCellValue(item['unit']?.toString() ?? 'шт'),
+      ]);
+      final rowIndex = index + 2;
+      for (var column = 0; column < 3; column++) {
+        sheet.cell(CellIndex.indexByColumnRow(columnIndex: column, rowIndex: rowIndex)).cellStyle =
+            column == 1 ? quantityStyle : bodyStyle;
+      }
+      sheet.setRowHeight(rowIndex, 26);
+    }
+
+    sheet.setAutoFilter(
+      CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1),
+      CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: items.length + 1),
+    );
+    final bytes = excel.encode();
+    if (bytes == null || bytes.isEmpty) {
+      throw Exception('Не удалось сформировать Excel-файл перемещения.');
+    }
+    return Uint8List.fromList(bytes);
+  }
+
+  Future<void> _sharePurchaseText(Map<String, Object?> purchase) async {
+    final id = purchase['id'] as int;
+    if (_busyIds.contains(id)) return;
+    setState(() => _busyIds.add(id));
+    try {
+      final items = await _getItems(id);
+      if (items.isEmpty) throw Exception('В операции нет позиций для сообщения.');
+      final type = purchase['operation_type']?.toString() ?? 'Закупка';
+      final title = type == 'Перемещение'
+          ? await _transferTitle(purchase, items)
+          : '$type №$id';
+      final lines = <String>[
+        title,
+        '',
+        'Товар | Кол-во | Ед измер',
+        for (final item in items)
+          '${item['product_name']?.toString() ?? ''} | ${_formatExportQuantity(item['quantity'])} | ${item['unit']?.toString() ?? 'шт'}',
+      ];
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(title: title, text: lines.join('\n')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сформировать текст: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _busyIds.remove(id));
+    }
+  }
+
   Future<Uint8List> _createExcel(
     Map<String, Object?> purchase,
   ) async {
@@ -341,6 +516,10 @@ class _CompletedPurchasesPageState
 
     if (items.isEmpty) {
       throw Exception('В операции нет позиций для экспорта.');
+    }
+
+    if (purchase['operation_type']?.toString() == 'Перемещение') {
+      return _createTransferExcel(purchase, items);
     }
 
     // Сначала собираем строки с уже определёнными поставщиками,
@@ -825,10 +1004,8 @@ class _CompletedPurchasesPageState
 
     if (!mounted) return;
 
-    setState(() {
-      _purchases.removeWhere((item) => item['id'] == id);
-      _busyIds.remove(id);
-    });
+    setState(() => _busyIds.remove(id));
+    await _loadPurchases();
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -944,13 +1121,16 @@ class _CompletedPurchasesPageState
                                           share: true,
                                         );
                                         break;
+                                      case 'text':
+                                        _sharePurchaseText(purchase);
+                                        break;
                                       case 'delete':
                                         _deletePurchase(purchase);
                                         break;
                                     }
                                   },
-                                  itemBuilder: (context) => const [
-                                    PopupMenuItem(
+                                  itemBuilder: (context) => [
+                                    const PopupMenuItem(
                                       value: 'save',
                                       child: ListTile(
                                         leading: Icon(
@@ -976,6 +1156,15 @@ class _CompletedPurchasesPageState
                                             EdgeInsets.zero,
                                       ),
                                     ),
+                                    if (type == 'Перемещение')
+                                      const PopupMenuItem(
+                                        value: 'text',
+                                        child: ListTile(
+                                          leading: Icon(Icons.message_outlined),
+                                          title: Text('Поделиться текстом'),
+                                          contentPadding: EdgeInsets.zero,
+                                        ),
+                                      ),
                                     PopupMenuItem(
                                       value: 'delete',
                                       child: ListTile(
