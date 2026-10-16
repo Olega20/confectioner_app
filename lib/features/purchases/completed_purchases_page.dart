@@ -1011,6 +1011,7 @@ class _CompletedPurchasesPageState
 
     setState(() => _busyIds.remove(id));
     await _loadPurchases();
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
