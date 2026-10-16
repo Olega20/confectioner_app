@@ -169,7 +169,6 @@ class DatabaseHelper {
           await db.insert('app_info', {'id': 1, 'schema_version': 10},
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
-        }
       },
     );
 
