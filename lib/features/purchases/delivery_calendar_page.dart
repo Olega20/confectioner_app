@@ -122,7 +122,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                               children: [
                                 for (final supplier in filteredSuppliers)
                                   ListTile(
-                                    selected: selectedId == supplier['id'] as int,
+                                    selected: selectedId == (supplier['id'] as int),
                                     leading: Icon(
                                       selectedId == supplier['id']
                                           ? Icons.radio_button_checked
@@ -160,14 +160,27 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     );
     searchController.dispose();
     if (selected == null || !mounted) return;
-    final supplier = suppliers.firstWhere((row) => row['id'] == selected);
-    await db.update(
-      'purchase_items',
-      {'supplier_name': supplier['name']},
-      where: 'id = ? AND is_received = 0',
-      whereArgs: [item['id']],
-    );
-    await _loadData();
+    try {
+      final supplier = suppliers.firstWhere((row) => row['id'] == selected);
+      final changed = await db.update(
+        'purchase_items',
+        {'supplier_name': supplier['name']},
+        where: 'id = ? AND is_received = 0',
+        whereArgs: [item['id']],
+      );
+      await _loadData();
+      if (mounted && changed == 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Поставщик не изменён: позиция уже недоступна для изменения.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось поменять поставщика: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _cancelItem(Map<String, Object?> item) async {
