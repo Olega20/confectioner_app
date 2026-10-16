@@ -138,7 +138,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
                         border: OutlineInputBorder(),
                       ),
                       onSaved: (value) => enteredTemplate =
-                          (value == null || value.trim().isEmpty) ? '{items}' : value.trim(),
+                          (value == null || value.trim().isEmpty) ? 'Здравствуйте! {items}' : value.trim(),
                     ),
                     const SizedBox(height: 12),
                     Align(alignment: Alignment.centerLeft, child: Text('Дни доставки (если не заданы — на следующий день после закупки)', style: Theme.of(context).textTheme.bodyMedium)),
