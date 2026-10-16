@@ -102,7 +102,9 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
               schedule = supplierRows.first['delivery_days']?.toString() ?? '';
             }
           }
-          final deliveryDate = _nextDeliveryDate(completedAt, schedule);
+          final deliveryDate = widget.operationType == 'Закупка'
+              ? DateTime(completedAt.year, completedAt.month, completedAt.day)
+              : _nextDeliveryDate(completedAt, schedule);
           await db.update(
             'purchase_items',
             {
