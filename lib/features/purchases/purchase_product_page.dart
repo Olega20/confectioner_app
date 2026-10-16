@@ -29,7 +29,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   final TextEditingController _quantityController =
       TextEditingController();
 
-  final List<String> _units = ['шт', 'кг', 'упак', 'пак'];
+  List<String> _units = ['шт', 'кг', 'упак', 'пак'];
 
   @override
   void initState() {
@@ -46,6 +46,8 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   Future<void> _loadItems() async {
     try {
       final db = await DatabaseHelper.instance.database;
+      final customUnitRows = await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
+      _units = [..._units, ...customUnitRows.map((row) => row['name'].toString()).where((name) => !_units.contains(name))];
       final now = DateTime.now().toIso8601String();
 
       final purchaseId = await db.insert('purchases', {
@@ -93,7 +95,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
         final products = isTransfer
             ? await db.rawQuery('''
-                SELECT p.id, p.name, pw.storage_location_id,
+                SELECT p.id, p.name, p.default_unit, pw.storage_location_id,
                        sl.name AS storage_location_name
                 FROM products p
                 INNER JOIN product_warehouses pw ON pw.product_id = p.id
@@ -118,6 +120,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           result.add({
             'product_id': product['id'],
             'product_name': product['name'],
+            'default_unit': product['default_unit']?.toString() ?? 'шт',
             'warehouse_id': warehouseId,
             'warehouse_name': warehouse['warehouse_name'],
             'storage_location_id': productLocationId,
@@ -264,6 +267,15 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           whereArgs: [existing.first['id']],
         );
       }
+      if (current['product_id'] != null) {
+        await db.update(
+          'products',
+          {'default_unit': _unit},
+          where: 'id = ?',
+          whereArgs: [current['product_id']],
+        );
+        current['default_unit'] = _unit;
+      }
     }
 
     await db.update(
@@ -312,9 +324,72 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         _unit = _units.contains(savedUnit) ? savedUnit : 'шт';
       } else {
         _quantityController.clear();
-        _unit = 'шт';
+        final defaultUnit = current['default_unit']?.toString() ?? 'шт';
+        _unit = _units.contains(defaultUnit) ? defaultUnit : 'шт';
       }
     });
+  }
+
+  Future<void> _addCustomUnit() async {
+    final controller = TextEditingController();
+    final unit = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Добавить единицу измерения'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 24,
+          decoration: const InputDecoration(
+            labelText: 'Название единицы',
+            hintText: 'например, короб',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = controller.text.trim();
+              if (value.isNotEmpty) Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Добавить'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (unit == null || unit.trim().isEmpty || !mounted) return;
+    final normalized = unit.trim();
+    final db = await DatabaseHelper.instance.database;
+    try {
+      await db.insert(
+        'custom_units',
+        {'name': normalized},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      final rows = await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
+      if (!mounted) return;
+      setState(() {
+        _units = [
+          'шт', 'кг', 'упак', 'пак',
+          ...rows.map((row) => row['name'].toString())
+              .where((name) => !['шт', 'кг', 'упак', 'пак'].contains(name)),
+        ];
+        _unit = _units.firstWhere(
+          (name) => name.toLowerCase() == normalized.toLowerCase(),
+          orElse: () => _unit,
+        );
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось добавить единицу: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _selectItem(int index) async {
@@ -690,6 +765,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                             const SizedBox(height: 12),
                             Wrap(
                               spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 for (final unit in _units)
                                   ChoiceChip(
@@ -701,6 +777,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                                               () => _unit = unit,
                                             ),
                                   ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.add, size: 18),
+                                  label: const Text('Добавить'),
+                                  onPressed: _saving ? null : _addCustomUnit,
+                                ),
                               ],
                             ),
                           ],
