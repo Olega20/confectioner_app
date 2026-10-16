@@ -250,7 +250,7 @@ class HomePage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (themeController.style == AppStyle.soft)
+                if (themeController.style == AppStyle.soft || themeController.style == AppStyle.sunset)
                   Column(
                     children: [
                       for (final section in sections) ...[
@@ -272,9 +272,9 @@ class HomePage extends StatelessWidget {
                       crossAxisCount: columns,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
-                      mainAxisExtent: themeController.style == AppStyle.graphite
-                          ? 144
-                          : 156,
+                      mainAxisExtent: themeController.style == AppStyle.compact
+                          ? 132
+                          : (themeController.style == AppStyle.graphite ? 144 : 156),
                     ),
                     itemBuilder: (context, index) {
                       final section = sections[index];
@@ -407,15 +407,22 @@ class _SectionIcon extends StatelessWidget {
   final _HomeSection section;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: section.accent.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(section.icon, color: section.accent, size: 23),
-      );
+  Widget build(BuildContext context) {
+    final style = Theme.of(context);
+    final compact = style.inputDecorationTheme.isDense == true;
+    final roundness = style.cardTheme.shape is RoundedRectangleBorder
+        ? (style.cardTheme.shape as RoundedRectangleBorder).borderRadius
+        : BorderRadius.circular(14);
+    return Container(
+      width: compact ? 36 : 42,
+      height: compact ? 36 : 42,
+      decoration: BoxDecoration(
+        color: section.accent.withValues(alpha: 0.12),
+        borderRadius: roundness,
+      ),
+      child: Icon(section.icon, color: section.accent, size: compact ? 20 : 23),
+    );
+  }
 }
 
 class PlaceholderPage extends StatelessWidget {
