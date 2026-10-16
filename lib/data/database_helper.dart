@@ -154,7 +154,7 @@ class DatabaseHelper {
             await db.execute("ALTER TABLE suppliers ADD COLUMN preferred_channel TEXT NOT NULL DEFAULT 'Поделиться'");
           }
           if (!supplierColumns.any((column) => column['name'] == 'message_template')) {
-            await db.execute("ALTER TABLE suppliers ADD COLUMN message_template TEXT NOT NULL DEFAULT '{items}'");
+            await db.execute("ALTER TABLE suppliers ADD COLUMN message_template TEXT NOT NULL DEFAULT 'Здравствуйте! {items}'");
           }
           final productColumns = await db.rawQuery('PRAGMA table_info(products)');
           if (!productColumns.any((column) => column['name'] == 'default_unit')) {
@@ -208,7 +208,7 @@ class DatabaseHelper {
         delivery_days TEXT NOT NULL DEFAULT '',
         phone TEXT NOT NULL DEFAULT '',
         preferred_channel TEXT NOT NULL DEFAULT 'Поделиться',
-        message_template TEXT NOT NULL DEFAULT '{items}'
+        message_template TEXT NOT NULL DEFAULT 'Здравствуйте! {items}'
       )
     ''');
 
