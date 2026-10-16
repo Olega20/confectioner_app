@@ -17,10 +17,11 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 11,
+      version: 12,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
+        await _createAppSettingsTable(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -172,6 +173,9 @@ class DatabaseHelper {
         if (oldVersion < 11) {
           await _createSupplierRequestStatusTable(db);
         }
+        if (oldVersion < 12) {
+          await _createAppSettingsTable(db);
+        }
       },
     );
 
@@ -296,6 +300,15 @@ class DatabaseHelper {
           ON DELETE CASCADE,
         FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
           ON DELETE CASCADE
+      )
+    ''');
+  }
+
+  Future<void> _createAppSettingsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        setting_key TEXT PRIMARY KEY,
+        setting_value TEXT NOT NULL
       )
     ''');
   }
