@@ -908,9 +908,14 @@ class _CompletedPurchasesPageState
     }
     if (!mounted) return;
     setState(() {
-      _purchases.removeWhere((p) => ids.contains(p['id']));
       _selectedIds.clear();
     });
+    await _loadPurchases();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Удалено операций: ${ids.length}.')),
+      );
+    }
   }
 
   void _toggleSelected(int id) {
