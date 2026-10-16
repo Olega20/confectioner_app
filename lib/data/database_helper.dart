@@ -205,7 +205,10 @@ class DatabaseHelper {
         name TEXT NOT NULL COLLATE NOCASE UNIQUE,
         payment_method TEXT NOT NULL
           DEFAULT 'Наличный расчёт',
-        delivery_days TEXT NOT NULL DEFAULT ''
+        delivery_days TEXT NOT NULL DEFAULT '',
+        phone TEXT NOT NULL DEFAULT '',
+        preferred_channel TEXT NOT NULL DEFAULT 'Поделиться',
+        message_template TEXT NOT NULL DEFAULT '{items}'
       )
     ''');
 
@@ -215,7 +218,8 @@ class DatabaseHelper {
         name TEXT NOT NULL,
         purchase_enabled INTEGER NOT NULL DEFAULT 0,
         order_enabled INTEGER NOT NULL DEFAULT 0,
-        transfer_enabled INTEGER NOT NULL DEFAULT 0
+        transfer_enabled INTEGER NOT NULL DEFAULT 0,
+        default_unit TEXT NOT NULL DEFAULT 'шт'
       )
     ''');
 
@@ -251,7 +255,7 @@ class DatabaseHelper {
 
     await db.insert(
       'app_info',
-      {'id': 1, 'schema_version': 9},
+      {'id': 1, 'schema_version': 10},
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
