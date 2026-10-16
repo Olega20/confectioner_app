@@ -17,6 +17,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   late DateTime _selectedDate;
   late DateTime _visibleMonth;
   List<Map<String, Object?>> _items = [];
+  final Set<String> _sentRequestKeys = {};
   bool _loading = true;
 
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -30,6 +31,12 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
 
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+
+  String _requestKey(String supplierName) =>
+      '${_dateKey(_selectedDate)}|${supplierName.trim().toLowerCase()}';
+
+  bool _isRequestSent(String supplierName) =>
+      _sentRequestKeys.contains(_requestKey(supplierName));
 
   @override
   void initState() {
@@ -50,9 +57,17 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
         ORDER BY pi.delivery_date, pi.supplier_name COLLATE NOCASE,
                  pi.warehouse_name COLLATE NOCASE, pi.item_order, pi.id
       ''');
+      final sentRows = await db.query('supplier_request_status');
+      final sentKeys = sentRows
+          .map((row) =>
+              '${row['delivery_date']}|${row['supplier_name'].toString().trim().toLowerCase()}')
+          .toSet();
       if (!mounted) return;
       setState(() {
         _items = rows;
+        _sentRequestKeys
+          ..clear()
+          ..addAll(sentKeys);
         _loading = false;
       });
     } catch (e) {
@@ -290,6 +305,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
       return;
     }
     final db = await DatabaseHelper.instance.database;
+    final alreadySent = _isRequestSent(supplierName);
     final suppliers = await db.query('suppliers', where: 'name = ? COLLATE NOCASE', whereArgs: [supplierName], limit: 1);
     final supplier = suppliers.isEmpty ? <String, Object?>{} : suppliers.first;
     final phone = supplier['phone']?.toString().trim() ?? '';
@@ -304,7 +320,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text('Отправить заявку: $supplierName?'),
+        title: Text(alreadySent ? 'Заявка уже отмечена отправленной' : 'Отправить заявку: $supplierName?'),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(
@@ -316,7 +332,11 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                 const SizedBox(height: 12),
                 SelectableText(message),
                 const SizedBox(height: 8),
-                const Text('Сообщение откроется в выбранном приложении. Отправку нужно подтвердить там.'),
+                if (alreadySent) ...[
+                  const SizedBox(height: 8),
+                  const Text('Эта заявка уже отмечена отправленной. Открыть сообщение ещё раз?'),
+                ] else
+                  const Text('Сообщение откроется в выбранном приложении. После отправки вернись сюда и отметь заявку отправленной.'),
               ],
             ),
           ),
@@ -336,7 +356,26 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
         final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
         if (digits.isNotEmpty) target = Uri.https('wa.me', '/$digits', {'text': message});
       } else if (channel == 'Telegram') {
-        target = Uri.https('t.me', '/share/url', {'url': '', 'text': message});
+        final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+        target = digits.isNotEmpty
+            ? Uri(scheme: 'tg', host: 'resolve', queryParameters: {
+                'phone': digits,
+                'text': message,
+              })
+            : Uri(scheme: 'tg', host: 'msg', queryParameters: {'text': message});
+        final launched = await launchUrl(
+          target,
+          mode: LaunchMode.externalApplication,
+        );
+        if (!launched) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Не удалось открыть приложение Telegram. Проверь, что оно установлено.'),
+            ),
+          );
+        }
+        return;
       }
       if (target != null) {
         final launched = await launchUrl(target, mode: LaunchMode.externalApplication);
@@ -346,6 +385,65 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось открыть способ отправки: $e')));
+    }
+  }
+
+  Future<void> _markRequestSent(String supplierName) async {
+    final alreadySent = _isRequestSent(supplierName);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(alreadySent ? 'Обновить отметку?' : 'Отметить заявку отправленной?'),
+        content: Text(
+          alreadySent
+              ? 'Обновить дату и время отметки для заявки «$supplierName»?'
+              : 'Подтверди, что ты сам нажал «Отправить» для заявки «$supplierName».',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Подтвердить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final channelRows = await db.query(
+        'suppliers',
+        columns: ['preferred_channel'],
+        where: 'name = ? COLLATE NOCASE',
+        whereArgs: [supplierName],
+        limit: 1,
+      );
+      final channel = channelRows.isEmpty
+          ? 'Поделиться'
+          : channelRows.first['preferred_channel']?.toString() ?? 'Поделиться';
+      await db.insert(
+        'supplier_request_status',
+        {
+          'delivery_date': _dateKey(_selectedDate),
+          'supplier_name': supplierName,
+          'channel': channel,
+          'sent_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await _loadData();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Заявка «$supplierName» отмечена отправленной.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить отметку: $e')),
+      );
     }
   }
 
@@ -548,7 +646,10 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                               initiallyExpanded: true,
                               leading: Icon(received ? Icons.check_circle : Icons.local_shipping_outlined, color: received ? theme.colorScheme.primary : null),
                               title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
-                              subtitle: Text('${entry.value.length} строк'),
+                              subtitle: Text(
+                                '${entry.value.length} строк'
+                                ${!received && _isRequestSent(entry.key) ? ' • Заявка отправлена' : ''},
+                              ),
                               children: [
                                 if (!received)
                                   Padding(
@@ -569,7 +670,18 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                                         OutlinedButton.icon(
                                           onPressed: () => _sendSupplierRequest(entry.key),
                                           icon: const Icon(Icons.send_outlined),
-                                          label: const Text('Отправить заявку'),
+                                          label: Text(_isRequestSent(entry.key)
+                                              ? 'Отправить ещё раз'
+                                              : 'Отправить заявку'),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed: () => _markRequestSent(entry.key),
+                                          icon: Icon(_isRequestSent(entry.key)
+                                              ? Icons.update
+                                              : Icons.mark_email_read_outlined),
+                                          label: Text(_isRequestSent(entry.key)
+                                              ? 'Обновить отметку'
+                                              : 'Отметить отправленной'),
                                         ),
                                       ],
                                     ),
