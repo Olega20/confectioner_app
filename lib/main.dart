@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'data/database_helper.dart';
 import 'features/catalog/catalog_transfer_page.dart';
 import 'features/products/products_page.dart';
@@ -9,122 +10,38 @@ import 'features/purchases/home_week_calendar.dart';
 import 'features/purchases/purchase_start_page.dart';
 import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
+import 'features/settings/settings_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DatabaseHelper.instance.database;
-  runApp(const ZakupkiApp());
+  final themeController = AppThemeController();
+  await themeController.load();
+  runApp(ZakupkiApp(themeController: themeController));
 }
 
 class ZakupkiApp extends StatelessWidget {
-  const ZakupkiApp({super.key});
+  const ZakupkiApp({super.key, required this.themeController});
 
-  static const _seedColor = Color(0xFF087E78);
-
-  ThemeData _buildTheme(Brightness brightness) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: _seedColor,
-      brightness: brightness,
-    );
-
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: brightness == Brightness.light
-          ? const Color(0xFFF5F7F7)
-          : const Color(0xFF101817),
-      appBarTheme: AppBarTheme(
-        backgroundColor: brightness == Brightness.light
-            ? const Color(0xFFF5F7F7)
-            : const Color(0xFF101817),
-        foregroundColor: colorScheme.onSurface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          color: colorScheme.onSurface,
-          fontSize: 21,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: brightness == Brightness.light
-            ? Colors.white
-            : const Color(0xFF1B2422),
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.55),
-          ),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: brightness == Brightness.light
-            ? Colors.white
-            : const Color(0xFF1B2422),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.outlineVariant),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.6),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
-      ),
-      listTileTheme: const ListTileThemeData(
-        minVerticalPadding: 12,
-        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      ),
-      dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
-      ),
-    );
-  }
+  final AppThemeController themeController;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Закупки',
-        debugShowCheckedModeBanner: false,
-        themeMode: ThemeMode.system,
-        theme: _buildTheme(Brightness.light),
-        darkTheme: _buildTheme(Brightness.dark),
-        home: const HomePage(),
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: themeController,
+        builder: (context, _) => MaterialApp(
+          title: 'LZakup',
+          debugShowCheckedModeBanner: false,
+          themeMode: ThemeMode.light,
+          theme: buildAppTheme(themeController.style),
+          home: HomePage(themeController: themeController),
+        ),
       );
 }
 
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, required this.themeController});
+
+  final AppThemeController themeController;
 
   void openSection(BuildContext context, String title) {
     if (title == 'Закупка' || title == 'Заказ') {
@@ -183,6 +100,15 @@ class HomePage extends StatelessWidget {
 
     if (title == 'Календарь поставок') {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeliveryCalendarPage()));
+      return;
+    }
+
+    if (title == 'Настройки') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsPage(themeController: themeController),
+        ),
+      );
       return;
     }
 
@@ -281,7 +207,7 @@ class HomePage extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 11),
-            const Text('Закупки'),
+            const Text('LZakup'),
           ],
         ),
       ),
@@ -324,25 +250,40 @@ class HomePage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: sections.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    mainAxisExtent: 156,
+                if (themeController.style == AppStyle.soft)
+                  Column(
+                    children: [
+                      for (final section in sections) ...[
+                        _SectionCard(
+                          section: section,
+                          wide: true,
+                          onTap: () => openSection(context, section.title),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  )
+                else
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: sections.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      mainAxisExtent: themeController.style == AppStyle.graphite
+                          ? 144
+                          : 156,
+                    ),
+                    itemBuilder: (context, index) {
+                      final section = sections[index];
+                      return _SectionCard(
+                        section: section,
+                        onTap: () => openSection(context, section.title),
+                      );
+                    },
                   ),
-                  itemBuilder: (context, index) {
-                    final section = sections[index];
-
-                    return _SectionCard(
-                      section: section,
-                      onTap: () => openSection(context, section.title),
-                    );
-                  },
-                ),
               ],
             );
           },
@@ -370,73 +311,111 @@ class _SectionCard extends StatelessWidget {
   const _SectionCard({
     required this.section,
     required this.onTap,
+    this.wide = false,
   });
 
   final _HomeSection section;
   final VoidCallback onTap;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return Card(
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: section.accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
+          padding: EdgeInsets.all(wide ? 13 : 15),
+          child: wide
+              ? Row(
+                  children: [
+                    _SectionIcon(section: section),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            section.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            section.subtitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: Icon(
-                      section.icon,
-                      color: section.accent,
-                      size: 23,
+                    const SizedBox(width: 8),
+                    Icon(Icons.arrow_forward_rounded, color: colors.primary),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        _SectionIcon(section: section),
+                        const Spacer(),
+                        Icon(
+                          Icons.arrow_outward_rounded,
+                          size: 17,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ],
                     ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.arrow_outward_rounded,
-                    size: 17,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-              const Spacer(),
-              Text(
-                section.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  height: 1.15,
+                    const Spacer(),
+                    Text(
+                      section.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      section.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                section.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
   }
 }
+
+class _SectionIcon extends StatelessWidget {
+  const _SectionIcon({required this.section});
+
+  final _HomeSection section;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: section.accent.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(section.icon, color: section.accent, size: 23),
+      );
 
 class PlaceholderPage extends StatelessWidget {
   const PlaceholderPage({super.key, required this.title});
