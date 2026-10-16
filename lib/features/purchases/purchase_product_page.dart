@@ -104,7 +104,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                 ORDER BY p.name COLLATE NOCASE
               ''', [warehouseId])
             : await db.rawQuery('''
-                SELECT p.id, p.name, pw.storage_location_id,
+                SELECT p.id, p.name, p.default_unit, pw.storage_location_id,
                        sl.name AS storage_location_name
                 FROM products p
                 INNER JOIN product_warehouses pw ON pw.product_id = p.id
