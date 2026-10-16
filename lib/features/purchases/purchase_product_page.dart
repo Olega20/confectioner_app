@@ -267,7 +267,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           whereArgs: [existing.first['id']],
         );
       }
-      if (current['product_id'] != null) {
+      if (current['product_id'] != null && widget.operationType != 'Перемещение') {
         await db.update(
           'products',
           {'default_unit': _unit},
