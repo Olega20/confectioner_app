@@ -5,15 +5,17 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/database_helper.dart';
 
 class DeliveryCalendarPage extends StatefulWidget {
-  const DeliveryCalendarPage({super.key});
+  const DeliveryCalendarPage({super.key, this.initialDate});
+
+  final DateTime? initialDate;
 
   @override
   State<DeliveryCalendarPage> createState() => _DeliveryCalendarPageState();
 }
 
 class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
-  DateTime _selectedDate = DateTime.now();
-  DateTime _visibleMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  late DateTime _selectedDate;
+  late DateTime _visibleMonth;
   List<Map<String, Object?>> _items = [];
   bool _loading = true;
 
@@ -32,6 +34,8 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   @override
   void initState() {
     super.initState();
+    _selectedDate = widget.initialDate ?? DateTime.now();
+    _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     _loadData();
   }
 

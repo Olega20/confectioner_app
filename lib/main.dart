@@ -5,6 +5,7 @@ import 'features/catalog/catalog_transfer_page.dart';
 import 'features/products/products_page.dart';
 import 'features/purchases/completed_purchases_page.dart';
 import 'features/purchases/delivery_calendar_page.dart';
+import 'features/purchases/home_week_calendar.dart';
 import 'features/purchases/purchase_start_page.dart';
 import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
@@ -205,7 +206,6 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final sections = <_HomeSection>[
       const _HomeSection(
         title: 'Закупка',
@@ -300,79 +300,7 @@ class HomePage extends StatelessWidget {
                 28,
               ),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isDark
-                          ? const [Color(0xFF164D49), Color(0xFF203A38)]
-                          : const [Color(0xFF087E78), Color(0xFF145D63)],
-                    ),
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: const Text(
-                          'УПРАВЛЕНИЕ ЗАКУПКАМИ',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            letterSpacing: 1.1,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Всё для закупок —\nв одном месте',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 27,
-                          height: 1.12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Товары, склады, поставщики и история операций.',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.86),
-                          fontSize: 14,
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: () => openSection(context, 'Закупка'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: const Color(0xFF075D58),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 14,
-                          ),
-                        ),
-                        icon: const Icon(Icons.add_shopping_cart_rounded),
-                        label: const Text('Начать закупку'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const _DeliverySummaryCard(),
+                const HomeWeekCalendar(),
                 const SizedBox(height: 28),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -420,47 +348,6 @@ class HomePage extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-}
-
-class _DeliverySummaryCard extends StatelessWidget {
-  const _DeliverySummaryCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final date = '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    return FutureBuilder<int>(
-      future: DatabaseHelper.instance.database.then((db) async {
-        final rows = await db.rawQuery('''SELECT COUNT(*) AS total FROM purchase_items pi INNER JOIN purchases p ON p.id = pi.purchase_id WHERE p.status = 'completed' AND pi.delivery_date = ? AND pi.is_received = 0''', [date]);
-        return (rows.first['total'] as int?) ?? 0;
-      }),
-      builder: (context, snapshot) {
-        final count = snapshot.data ?? 0;
-        final theme = Theme.of(context);
-        return Card(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(22),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeliveryCalendarPage())),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Container(width: 48, height: 48, decoration: BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(16)), child: Icon(Icons.calendar_month_rounded, color: theme.colorScheme.onPrimaryContainer)),
-                  const SizedBox(width: 14),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Календарь поставок', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 3),
-                    Text(snapshot.connectionState == ConnectionState.waiting ? 'Загрузка…' : count == 0 ? 'Сегодня поставок не ожидается' : 'Сегодня ожидается строк: $count', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  ])),
-                  const Icon(Icons.chevron_right_rounded),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }
