@@ -17,7 +17,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
@@ -169,6 +169,9 @@ class DatabaseHelper {
           await db.insert('app_info', {'id': 1, 'schema_version': 10},
               conflictAlgorithm: ConflictAlgorithm.replace);
         }
+        if (oldVersion < 11) {
+          await _createSupplierRequestStatusTable(db);
+        }
       },
     );
 
@@ -297,7 +300,20 @@ class DatabaseHelper {
     ''');
   }
 
+  Future<void> _createSupplierRequestStatusTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS supplier_request_status (
+        delivery_date TEXT NOT NULL,
+        supplier_name TEXT NOT NULL COLLATE NOCASE,
+        channel TEXT NOT NULL,
+        sent_at TEXT NOT NULL,
+        PRIMARY KEY (delivery_date, supplier_name)
+      )
+    ''');
+  }
+
   Future<void> _createPurchaseTables(DatabaseExecutor db) async {
+    await _createSupplierRequestStatusTable(db);
     await db.execute('''
       CREATE TABLE IF NOT EXISTS purchases (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
