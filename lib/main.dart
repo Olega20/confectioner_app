@@ -416,6 +416,7 @@ class _SectionIcon extends StatelessWidget {
         ),
         child: Icon(section.icon, color: section.accent, size: 23),
       );
+}
 
 class PlaceholderPage extends StatelessWidget {
   const PlaceholderPage({super.key, required this.title});
