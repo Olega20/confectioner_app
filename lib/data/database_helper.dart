@@ -17,7 +17,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
@@ -126,7 +126,7 @@ class DatabaseHelper {
             await db.execute('ALTER TABLE purchase_items ADD COLUMN is_received INTEGER NOT NULL DEFAULT 0');
           }
           await db.execute('''UPDATE purchase_items SET delivery_date = date((SELECT completed_at FROM purchases WHERE purchases.id = purchase_items.purchase_id), '+1 day') WHERE delivery_date IS NULL AND purchase_id IN (SELECT id FROM purchases WHERE status = 'completed' AND completed_at IS NOT NULL)''');
-          await db.insert('app_info', {'id': 1, 'schema_version': 9}, conflictAlgorithm: ConflictAlgorithm.replace);
+          await db.insert('app_info', {'id': 1, 'schema_version': 10}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
         if (oldVersion < 9) {
           final purchaseWarehouseColumns = await db.rawQuery('PRAGMA table_info(purchase_warehouses)');
@@ -144,6 +144,31 @@ class DatabaseHelper {
             await db.execute("ALTER TABLE purchase_items ADD COLUMN storage_location_name TEXT NOT NULL DEFAULT ''");
           }
           await db.insert('app_info', {'id': 1, 'schema_version': 9}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 10) {
+          final supplierColumns = await db.rawQuery('PRAGMA table_info(suppliers)');
+          if (!supplierColumns.any((column) => column['name'] == 'phone')) {
+            await db.execute("ALTER TABLE suppliers ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+          }
+          if (!supplierColumns.any((column) => column['name'] == 'preferred_channel')) {
+            await db.execute("ALTER TABLE suppliers ADD COLUMN preferred_channel TEXT NOT NULL DEFAULT 'Поделиться'");
+          }
+          if (!supplierColumns.any((column) => column['name'] == 'message_template')) {
+            await db.execute("ALTER TABLE suppliers ADD COLUMN message_template TEXT NOT NULL DEFAULT '{items}'");
+          }
+          final productColumns = await db.rawQuery('PRAGMA table_info(products)');
+          if (!productColumns.any((column) => column['name'] == 'default_unit')) {
+            await db.execute("ALTER TABLE products ADD COLUMN default_unit TEXT NOT NULL DEFAULT 'шт'");
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS custom_units (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE
+            )
+          ''');
+          await db.insert('app_info', {'id': 1, 'schema_version': 10},
+              conflictAlgorithm: ConflictAlgorithm.replace);
+        }
         }
       },
     );
@@ -167,6 +192,12 @@ class DatabaseHelper {
     ''');
 
     await _createStorageLocationsTable(db);
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS custom_units (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE
+      )
+    ''');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS suppliers (
