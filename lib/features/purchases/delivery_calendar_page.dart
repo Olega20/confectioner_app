@@ -121,11 +121,21 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                               shrinkWrap: true,
                               children: [
                                 for (final supplier in filteredSuppliers)
-                                  RadioListTile<int>(
-                                    value: supplier['id'] as int,
-                                    groupValue: selectedId,
+                                  ListTile(
+                                    selected: selectedId == supplier['id'] as int,
+                                    leading: Icon(
+                                      selectedId == supplier['id']
+                                          ? Icons.radio_button_checked
+                                          : Icons.radio_button_off,
+                                    ),
                                     title: Text(supplier['name'].toString()),
-                                    onChanged: (value) => setDialogState(() => selectedId = value),
+                                    onTap: () {
+                                      if (dialogContext.mounted) {
+                                        setDialogState(
+                                          () => selectedId = supplier['id'] as int,
+                                        );
+                                      }
+                                    },
                                   ),
                               ],
                             ),
