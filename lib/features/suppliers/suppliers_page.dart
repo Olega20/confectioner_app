@@ -37,6 +37,8 @@ class _SuppliersPageState extends State<SuppliersPage> {
     });
   }
 
+  static const _messageChannels = ['Поделиться', 'SMS', 'WhatsApp', 'Telegram'];
+
   static const _paymentMethods = [
     'Наличный расчёт',
     'Безналичный расчёт',
@@ -49,6 +51,11 @@ class _SuppliersPageState extends State<SuppliersPage> {
 
     String enteredName =
         supplier == null ? '' : supplier['name'] as String;
+    String enteredPhone = supplier?['phone']?.toString() ?? '';
+    String enteredTemplate = supplier?['message_template']?.toString() ?? '{items}';
+    String selectedChannel = _messageChannels.contains(supplier?['preferred_channel'])
+        ? supplier!['preferred_channel'] as String
+        : _messageChannels.first;
     String selectedPaymentMethod =
         _paymentMethods.contains(supplier?['payment_method'])
             ? supplier!['payment_method'] as String
@@ -92,6 +99,46 @@ class _SuppliersPageState extends State<SuppliersPage> {
                       onSaved: (value) {
                         enteredName = value?.trim() ?? '';
                       },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: enteredPhone,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'Телефон поставщика',
+                        hintText: '+371...',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      onSaved: (value) => enteredPhone = value?.trim() ?? '',
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedChannel,
+                      decoration: const InputDecoration(
+                        labelText: 'Способ отправки по умолчанию',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _messageChannels.map((channel) => DropdownMenuItem(
+                        value: channel,
+                        child: Text(channel),
+                      )).toList(),
+                      onChanged: (value) {
+                        if (value != null) setDialogState(() => selectedChannel = value);
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      initialValue: enteredTemplate,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'Шаблон заявки',
+                        helperText: 'Доступны {supplier}, {items}, {date}.',
+                        border: OutlineInputBorder(),
+                      ),
+                      onSaved: (value) => enteredTemplate =
+                          (value == null || value.trim().isEmpty) ? '{items}' : value.trim(),
                     ),
                     const SizedBox(height: 12),
                     Align(alignment: Alignment.centerLeft, child: Text('Дни доставки (если не заданы — на следующий день после закупки)', style: Theme.of(context).textTheme.bodyMedium)),
@@ -147,7 +194,11 @@ class _SuppliersPageState extends State<SuppliersPage> {
                     Navigator.pop(dialogContext, {
                       'name': enteredName,
                       'payment_method': selectedPaymentMethod,
-                      'delivery_days': (selectedDeliveryDays.toList()..sort()).join(',')});
+                      'delivery_days': (selectedDeliveryDays.toList()..sort()).join(','),
+                      'phone': enteredPhone,
+                      'preferred_channel': selectedChannel,
+                      'message_template': enteredTemplate,
+                    });
                   }
                 },
                 child: const Text('Сохранить'),
@@ -171,6 +222,9 @@ class _SuppliersPageState extends State<SuppliersPage> {
           'name': name,
           'payment_method': paymentMethod,
           'delivery_days': deliveryDays,
+          'phone': result['phone'] ?? '',
+          'preferred_channel': result['preferred_channel'] ?? 'Поделиться',
+          'message_template': result['message_template'] ?? '{items}',
         });
       } else {
         await db.update(
@@ -179,6 +233,9 @@ class _SuppliersPageState extends State<SuppliersPage> {
             'name': name,
             'payment_method': paymentMethod,
             'delivery_days': deliveryDays,
+            'phone': result['phone'] ?? '',
+            'preferred_channel': result['preferred_channel'] ?? 'Поделиться',
+            'message_template': result['message_template'] ?? '{items}',
           },
           where: 'id = ?',
           whereArgs: [supplier['id']],
