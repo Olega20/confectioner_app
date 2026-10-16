@@ -17,6 +17,7 @@ class SettingsPage extends StatelessWidget {
         animation: themeController,
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
             Text(
               'Внешний вид',
@@ -27,7 +28,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Выбери оформление. Оно применяется сразу и сохраняется на этом устройстве.',
+              '10 оформлений — от строгого минимализма до мягких цветных тем. Выбор применяется сразу и сохраняется на этом устройстве.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -39,7 +40,7 @@ class SettingsPage extends StatelessWidget {
                 selected: themeController.style == style,
                 onTap: () => themeController.setStyle(style),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
             ],
             const SizedBox(height: 12),
             Card(
@@ -52,7 +53,7 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Цвета, форма карточек и вид главного меню меняются вместе. Закупки, контакты и отметки отправки заявок остаются без изменений.',
+                        'Оформление меняет цвета, форму карточек, плотность элементов и вид кнопок. Данные закупок, контактов и отметок отправки не затрагиваются.',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
@@ -85,16 +86,38 @@ class _StyleOption extends StatelessWidget {
       AppStyle.graphite => const Color(0xFF27C9B7),
       AppStyle.clean => const Color(0xFF3563E9),
       AppStyle.soft => const Color(0xFFE97845),
+      AppStyle.ocean => const Color(0xFF087EAB),
+      AppStyle.forest => const Color(0xFF397653),
+      AppStyle.sunset => const Color(0xFFD85F45),
+      AppStyle.lavender => const Color(0xFF8B69C6),
+      AppStyle.midnight => const Color(0xFF8DA7FF),
+      AppStyle.mono => const Color(0xFF424750),
+      AppStyle.compact => const Color(0xFF168477),
     };
     final background = switch (style) {
       AppStyle.graphite => const Color(0xFF101720),
       AppStyle.clean => const Color(0xFFF4F6FA),
       AppStyle.soft => const Color(0xFFF8F2E9),
+      AppStyle.ocean => const Color(0xFFEAF4F8),
+      AppStyle.forest => const Color(0xFFEEF4EC),
+      AppStyle.sunset => const Color(0xFFFFF1E9),
+      AppStyle.lavender => const Color(0xFFF4F0FA),
+      AppStyle.midnight => const Color(0xFF0D1020),
+      AppStyle.mono => const Color(0xFFF1F2F3),
+      AppStyle.compact => const Color(0xFFF5F8F7),
+    };
+    final previewCard = switch (style) {
+      AppStyle.graphite => const Color(0xFF1B2633),
+      AppStyle.midnight => const Color(0xFF191E32),
+      _ => Colors.white,
     };
     final radius = switch (style) {
-      AppStyle.graphite => 9.0,
-      AppStyle.clean => 14.0,
+      AppStyle.graphite || AppStyle.midnight => 9.0,
+      AppStyle.clean || AppStyle.forest => 14.0,
       AppStyle.soft => 20.0,
+      AppStyle.ocean => 16.0,
+      AppStyle.sunset || AppStyle.lavender => 19.0,
+      AppStyle.mono || AppStyle.compact => 7.0,
     };
 
     return Card(
@@ -102,13 +125,13 @@ class _StyleOption extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(radius + 4),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
               Container(
-                width: 82,
-                height: 96,
-                padding: const EdgeInsets.all(8),
+                width: 76,
+                height: 88,
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   color: background,
                   borderRadius: BorderRadius.circular(radius),
@@ -116,33 +139,29 @@ class _StyleOption extends StatelessWidget {
                 child: Column(
                   children: [
                     Container(
-                      height: 12,
+                      height: style == AppStyle.compact ? 8 : 11,
                       decoration: BoxDecoration(
                         color: accent,
                         borderRadius: BorderRadius.circular(radius / 2),
                       ),
                     ),
-                    const SizedBox(height: 7),
+                    const SizedBox(height: 6),
                     Expanded(
                       child: Row(
                         children: [
                           Expanded(
                             child: Container(
                               decoration: BoxDecoration(
-                                color: style == AppStyle.graphite
-                                    ? const Color(0xFF1B2633)
-                                    : Colors.white,
+                                color: previewCard,
                                 borderRadius: BorderRadius.circular(radius / 2),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 5),
+                          const SizedBox(width: 4),
                           Expanded(
                             child: Container(
                               decoration: BoxDecoration(
-                                color: style == AppStyle.graphite
-                                    ? const Color(0xFF1B2633)
-                                    : Colors.white,
+                                color: previewCard,
                                 borderRadius: BorderRadius.circular(radius / 2),
                               ),
                             ),
@@ -150,9 +169,9 @@ class _StyleOption extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Container(
-                      height: 7,
+                      height: style == AppStyle.compact ? 5 : 7,
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: 0.65),
                         borderRadius: BorderRadius.circular(radius / 2),
@@ -161,37 +180,39 @@ class _StyleOption extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      style.title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                    Row(
+                      children: [
+                        Icon(style.icon, size: 18, color: colors.primary),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            style.title,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
                           ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
                       style.subtitle,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 7),
                     Row(
                       children: [
-                        for (final color in [
-                          background,
-                          accent,
-                          style == AppStyle.graphite
-                              ? const Color(0xFF1B2633)
-                              : Colors.white,
-                        ]) ...[
+                        for (final color in [background, accent, previewCard]) ...[
                           Container(
-                            width: 16,
-                            height: 16,
+                            width: 14,
+                            height: 14,
                             decoration: BoxDecoration(
                               color: color,
                               shape: BoxShape.circle,
@@ -208,7 +229,7 @@ class _StyleOption extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Icon(
                 selected
                     ? Icons.radio_button_checked_rounded
