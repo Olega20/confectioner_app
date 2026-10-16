@@ -296,6 +296,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
       '${item['product_name']} ${_formatQuantity(item['quantity'])} ${item['unit'] ?? 'шт'}'
     ).join('\n');
     final message = template.replaceAll('{supplier}', supplierName).replaceAll('{items}', itemLines).replaceAll('{date}', _formatDate(_selectedDate));
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
