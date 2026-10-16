@@ -52,7 +52,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
     String enteredName =
         supplier == null ? '' : supplier['name'] as String;
     String enteredPhone = supplier?['phone']?.toString() ?? '';
-    String enteredTemplate = supplier?['message_template']?.toString() ?? '{items}';
+    String enteredTemplate = supplier?['message_template']?.toString() ?? 'Здравствуйте! {items}';
     String selectedChannel = _messageChannels.contains(supplier?['preferred_channel'])
         ? supplier!['preferred_channel'] as String
         : _messageChannels.first;
@@ -224,7 +224,7 @@ class _SuppliersPageState extends State<SuppliersPage> {
           'delivery_days': deliveryDays,
           'phone': result['phone'] ?? '',
           'preferred_channel': result['preferred_channel'] ?? 'Поделиться',
-          'message_template': result['message_template'] ?? '{items}',
+          'message_template': result['message_template'] ?? 'Здравствуйте! {items}',
         });
       } else {
         await db.update(
