@@ -187,6 +187,8 @@ class _HomeWeekCalendarState extends State<HomeWeekCalendar> {
                             _dateKey(weekStart.add(Duration(days: i))),
                         today: todayKey ==
                             _dateKey(weekStart.add(Duration(days: i))),
+                        compactLayout: compactLayout,
+                        spaciousLayout: spaciousLayout,
                         onTap: () =>
                             _selectDate(weekStart.add(Duration(days: i))),
                       ),
@@ -362,6 +364,8 @@ class _WeekDayCell extends StatelessWidget {
     required this.count,
     required this.selected,
     required this.today,
+    required this.compactLayout,
+    required this.spaciousLayout,
     required this.onTap,
   });
 
@@ -370,6 +374,8 @@ class _WeekDayCell extends StatelessWidget {
   final int count;
   final bool selected;
   final bool today;
+  final bool compactLayout;
+  final bool spaciousLayout;
   final VoidCallback onTap;
 
   @override
