@@ -143,5 +143,46 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+    testWidgets('rejects zero quantity without writing a purchase item',
+        (tester) async {
+      final fixture = await createFixture();
+      addTearDown(fixture.helper.close);
+
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '0'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Введи корректное количество больше нуля.'),
+        findsOneWidget,
+      );
+      expect(await fixture.db.query('purchase_items'), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('saves a decimal quantity and the selected unit',
+        (tester) async {
+      final fixture = await createFixture();
+      addTearDown(fixture.helper.close);
+
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+
+      for (final key in ['1', '2', '.', '5']) {
+        await tester.tap(find.widgetWithText(FilledButton, key));
+      }
+      await tester.tap(find.widgetWithText(ChoiceChip, 'кг'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
+      await tester.pumpAndSettle();
+
+      final items = await fixture.db.query('purchase_items');
+      expect(items, hasLength(1));
+      expect(items.single['quantity'], 12.5);
+      expect(items.single['unit'], 'кг');
+      expect(tester.takeException(), isNull);
+    });
+
   });
 }
