@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest check running for a branch.
+concurrency:
+  group: flutter-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze-and-test:
     runs-on: ubuntu-latest
