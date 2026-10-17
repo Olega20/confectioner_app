@@ -109,8 +109,7 @@ void main() {
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       debugPrint('custom-unit test: first frame pumped');
-      await pumpAndSettleSafely(tester);
-      debugPrint('custom-unit test: screen settled');
+      debugPrint('custom-unit test: screen rendered');
       expect(find.text('Тестовый товар'), findsOneWidget);
 
       await openAddUnitDialog(tester);
