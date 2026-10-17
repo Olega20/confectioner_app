@@ -28,7 +28,7 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '10 оформлений — от строгого минимализма до мягких цветных тем. Выбор применяется сразу и сохраняется на этом устройстве.',
+              '4 архитектуры интерфейса и 10 стилей. Выбор меняет компоновку главной, плотность списков, размеры элементов и формы карточек; оформление применяется сразу и сохраняется на устройстве.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
@@ -53,7 +53,7 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Оформление меняет цвета, форму карточек, плотность элементов и вид кнопок. Данные закупок, контактов и отметок отправки не затрагиваются.',
+                        'Каждая архитектура задаёт собственную компоновку, а входящие в неё стили меняют палитру, формы, плотность и размеры элементов. Данные закупок, контактов и отметок отправки не затрагиваются.',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
@@ -198,6 +198,14 @@ class _StyleOption extends StatelessWidget {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Архитектура: ${style.architectureTitle}',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
                     const SizedBox(height: 4),
                     Text(
