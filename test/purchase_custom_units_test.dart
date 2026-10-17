@@ -4,6 +4,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:zakupki_app/data/database_helper.dart';
 import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
 
+Future<void> pumpAndSettleSafely(WidgetTester tester) async {
+  // A looping animation must fail this test quickly instead of hanging CI.
+  await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -13,7 +18,7 @@ void main() {
   Future<({DatabaseHelper helper, Database db, int warehouseId})>
       createFixture() async {
     final helper =
-        DatabaseHelper.forTesting(databasePath: inMemoryDatabasePath);
+        DatabaseHelper.forTesting(databasePath: ':memory:');
     final db = await helper.database;
     final warehouseId =
         await db.insert('warehouses', {'name': 'Тестовый склад'});
@@ -59,14 +64,14 @@ void main() {
 
   Future<void> openAddUnitDialog(WidgetTester tester) async {
     await tester.tap(find.widgetWithText(ActionChip, 'Добавить'));
-    await tester.pumpAndSettle();
+    await pumpAndSettleSafely(tester);
     expect(find.text('Добавить единицу измерения'), findsOneWidget);
   }
 
   Future<void> confirmAddUnit(WidgetTester tester, String unit) async {
     await tester.enterText(find.byType(TextField).last, unit);
     await tester.tap(find.widgetWithText(FilledButton, 'Добавить'));
-    await tester.pumpAndSettle();
+    await pumpAndSettleSafely(tester);
   }
 
   group('PurchaseProductPage custom units', () {
@@ -76,7 +81,7 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       expect(find.text('Тестовый товар'), findsOneWidget);
 
       await openAddUnitDialog(tester);
@@ -96,16 +101,16 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Добавить'));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       expect(find.text('Добавить единицу измерения'), findsOneWidget);
       expect(await fixture.db.query('custom_units'), isEmpty);
 
       await tester.tap(find.widgetWithText(TextButton, 'Отмена'));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
 
       expect(find.text('Добавить единицу измерения'), findsNothing);
       expect(await fixture.db.query('custom_units'), isEmpty);
@@ -119,7 +124,7 @@ void main() {
       await fixture.db.insert('custom_units', {'name': 'Короб'});
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'короб');
 
@@ -136,14 +141,14 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'поддон');
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
 
       expect(find.text('поддон'), findsOneWidget);
       expect(
@@ -158,10 +163,10 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
       await tester.tap(find.widgetWithText(FilledButton, '0'));
       await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
 
       expect(
         find.text('Введи корректное количество больше нуля.'),
@@ -177,14 +182,14 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
 
       for (final key in ['1', '2', '.', '5']) {
         await tester.tap(find.widgetWithText(FilledButton, key));
       }
       await tester.tap(find.widgetWithText(ChoiceChip, 'кг'));
       await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
-      await tester.pumpAndSettle();
+      await pumpAndSettleSafely(tester);
 
       final items = await fixture.db.query('purchase_items');
       expect(items, hasLength(1));
