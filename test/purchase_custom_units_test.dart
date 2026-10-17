@@ -7,7 +7,7 @@ import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
 Future<void> pumpAndSettleSafely(WidgetTester tester) async {
   // Avoid pumpAndSettle's long default timeout when a looping animation exists.
   var idleFrames = 0;
-  for (var i = 0; i < 50; i++) {
+  for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 100));
     if (tester.binding.hasScheduledFrame) {
       idleFrames = 0;
@@ -16,7 +16,7 @@ Future<void> pumpAndSettleSafely(WidgetTester tester) async {
       if (idleFrames >= 2) return;
     }
   }
-  fail('Widget tree did not settle within 5 simulated seconds.');
+  fail('Widget tree did not settle within 1 simulated second.');
 }
 
 void main() {
@@ -83,6 +83,8 @@ void main() {
       // Let the SQLite-backed initState chain finish in real async time.
       await Future<void>.delayed(const Duration(milliseconds: 250));
     });
+    // Render the result without waiting for a possibly looping progress spinner.
+    await tester.pump();
   }
 
   Future<void> openAddUnitDialog(WidgetTester tester) async {
@@ -132,7 +134,6 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Добавить'));
@@ -155,7 +156,6 @@ void main() {
       await fixture.db.insert('custom_units', {'name': 'Короб'});
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'короб');
 
@@ -172,14 +172,12 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'поддон');
 
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpAndSettleSafely(tester);
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await pumpAndSettleSafely(tester);
 
       expect(find.text('поддон'), findsOneWidget);
       expect(
@@ -194,7 +192,6 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await pumpAndSettleSafely(tester);
       await tester.tap(find.widgetWithText(FilledButton, '0'));
       await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
       await pumpAndSettleSafely(tester);
@@ -213,7 +210,6 @@ void main() {
       addTearDown(fixture.helper.close);
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await pumpAndSettleSafely(tester);
 
       for (final key in ['1', '2', '.', '5']) {
         await tester.tap(find.widgetWithText(FilledButton, key));
