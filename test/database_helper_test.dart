@@ -65,8 +65,8 @@ void main() {
     test('warehouse names are unique regardless of letter case', () async {
       await db.insert('warehouses', {'name': 'Склад А'});
 
-      expect(
-        () => db.insert('warehouses', {'name': 'склад а'}),
+      await expectLater(
+        db.insert('warehouses', {'name': 'склад а'}),
         throwsA(isA<DatabaseException>()),
       );
     });
@@ -74,8 +74,8 @@ void main() {
     test('supplier names are unique regardless of letter case', () async {
       await db.insert('suppliers', {'name': 'Поставщик А'});
 
-      expect(
-        () => db.insert('suppliers', {'name': 'поставщик а'}),
+      await expectLater(
+        db.insert('suppliers', {'name': 'поставщик а'}),
         throwsA(isA<DatabaseException>()),
       );
     });
@@ -109,8 +109,8 @@ void main() {
       });
 
       expect(await db.query('storage_locations'), hasLength(2));
-      expect(
-        () => db.insert('storage_locations', {
+      await expectLater(
+        db.insert('storage_locations', {
           'warehouse_id': firstWarehouse,
           'name': 'стеллаж',
         }),
@@ -130,8 +130,8 @@ void main() {
         'warehouse_id': warehouseId,
       });
 
-      expect(
-        () => db.insert('product_warehouses', {
+      await expectLater(
+        db.insert('product_warehouses', {
           'product_id': productId,
           'warehouse_id': warehouseId,
         }),
