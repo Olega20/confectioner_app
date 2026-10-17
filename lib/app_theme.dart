@@ -109,6 +109,22 @@ class AppThemeController extends ChangeNotifier {
   }
 }
 
+class AppLayoutTheme extends ThemeExtension<AppLayoutTheme> {
+  const AppLayoutTheme({required this.architecture});
+
+  final AppArchitecture architecture;
+
+  @override
+  AppLayoutTheme copyWith({AppArchitecture? architecture}) =>
+      AppLayoutTheme(architecture: architecture ?? this.architecture);
+
+  @override
+  AppLayoutTheme lerp(ThemeExtension<AppLayoutTheme>? other, double t) {
+    if (other is! AppLayoutTheme) return this;
+    return t < 0.5 ? this : other;
+  }
+}
+
 ThemeData buildAppTheme(AppStyle style) {
   final architecture = style.architecture;
   final isDark = style == AppStyle.graphite || style == AppStyle.midnight;
@@ -173,6 +189,9 @@ ThemeData buildAppTheme(AppStyle style) {
     useMaterial3: true,
     brightness: isDark ? Brightness.dark : Brightness.light,
     colorScheme: colorScheme,
+    extensions: <ThemeExtension<dynamic>>[
+      AppLayoutTheme(architecture: architecture),
+    ],
     scaffoldBackgroundColor: background,
     appBarTheme: AppBarTheme(
       backgroundColor: background,
