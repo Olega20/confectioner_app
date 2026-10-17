@@ -5,8 +5,18 @@ import 'package:zakupki_app/data/database_helper.dart';
 import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
 
 Future<void> pumpAndSettleSafely(WidgetTester tester) async {
-  // A looping animation must fail this test quickly instead of hanging CI.
-  await tester.pumpAndSettle(timeout: const Duration(seconds: 3));
+  // Avoid pumpAndSettle's long default timeout when a looping animation exists.
+  var idleFrames = 0;
+  for (var i = 0; i < 50; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    if (tester.binding.hasScheduledFrame) {
+      idleFrames = 0;
+    } else {
+      idleFrames++;
+      if (idleFrames >= 2) return;
+    }
+  }
+  throw TestFailure('Widget tree did not settle within 5 simulated seconds.');
 }
 
 void main() {
