@@ -80,6 +80,8 @@ void main() {
     // SQLite FFI needs real async time while initState loads the screen data.
     await tester.runAsync(() async {
       await tester.pumpWidget(buildScreen(helper, warehouseId));
+      // Let the SQLite-backed initState chain finish in real async time.
+      await Future<void>.delayed(const Duration(milliseconds: 250));
     });
   }
 
