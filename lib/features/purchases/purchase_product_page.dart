@@ -116,10 +116,10 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                 INNER JOIN product_warehouses pw ON pw.product_id = p.id
                 LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
                 WHERE pw.warehouse_id = ?
-                  AND pw.storage_location_id IS ?
+                  AND ${locationId == null ? 'pw.storage_location_id IS NULL' : 'pw.storage_location_id = ?'}
                   AND $flag = 1
                 ORDER BY p.name COLLATE NOCASE
-              ''', [warehouseId, locationId]);
+              ''', locationId == null ? [warehouseId] : [warehouseId, locationId]);
 
         for (final product in products) {
           final productLocationId = product['storage_location_id'];
@@ -226,14 +226,18 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
     final db = await _databaseHelper.database;
 
+    final locationId = current['storage_location_id'];
+    final locationCondition = locationId == null
+        ? 'storage_location_id IS NULL'
+        : 'storage_location_id = ?';
     final existing = await db.query(
       'purchase_items',
-      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND storage_location_id IS ?',
+      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND $locationCondition',
       whereArgs: [
         _purchaseId,
         current['warehouse_id'],
         current['product_id'],
-        current['storage_location_id'],
+        if (locationId != null) locationId,
       ],
       limit: 1,
     );
@@ -304,14 +308,18 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     final current = _items[_index];
     final db = await _databaseHelper.database;
 
+    final locationId = current['storage_location_id'];
+    final locationCondition = locationId == null
+        ? 'storage_location_id IS NULL'
+        : 'storage_location_id = ?';
     final rows = await db.query(
       'purchase_items',
-      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND storage_location_id IS ?',
+      where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND $locationCondition',
       whereArgs: [
         _purchaseId,
         current['warehouse_id'],
         current['product_id'],
-        current['storage_location_id'],
+        if (locationId != null) locationId,
       ],
       limit: 1,
     );
