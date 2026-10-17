@@ -371,11 +371,20 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     final normalized = unit.trim();
     final db = await _databaseHelper.database;
     try {
-      await db.insert(
-        'custom_units',
-        {'name': normalized},
-        conflictAlgorithm: ConflictAlgorithm.ignore,
+      // SQLite's built-in NOCASE collation only folds ASCII characters.
+      // Compare in Dart as well so Cyrillic unit names are deduplicated.
+      final existingRows = await db.query('custom_units');
+      final alreadyExists = existingRows.any(
+        (row) =>
+            row['name'].toString().toLowerCase() == normalized.toLowerCase(),
       );
+      if (!alreadyExists) {
+        await db.insert(
+          'custom_units',
+          {'name': normalized},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
       final rows = await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
       if (!mounted) return;
       setState(() {
