@@ -24,6 +24,11 @@ class DatabaseHelper {
     _database = await openDatabase(
       path,
       version: 12,
+      onConfigure: (db) async {
+        // SQLite disables foreign-key enforcement by default. Enable it for
+        // every connection so ON DELETE CASCADE/SET NULL work consistently.
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: (db, version) async {
         await _createTables(db);
         await _createPurchaseTables(db);
