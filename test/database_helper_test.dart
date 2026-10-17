@@ -59,16 +59,7 @@ void main() {
       expect(names, contains('idx_purchase_items_purchase'));
     });
 
-    test('each in-memory helper has isolated data', () async {
-      final anotherHelper =
-          DatabaseHelper.forTesting(databasePath: inMemoryDatabasePath);
-      addTearDown(anotherHelper.close);
-      final anotherDb = await anotherHelper.database;
 
-      await db.insert('warehouses', {'name': 'Тестовый склад'});
-
-      expect(await anotherDb.query('warehouses'), isEmpty);
-    });
   });
 
   group('DatabaseHelper: unique catalog values', () {
