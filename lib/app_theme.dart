@@ -3,6 +3,8 @@ import 'package:sqflite/sqflite.dart';
 
 import 'data/database_helper.dart';
 
+enum AppArchitecture { operational, cards, dashboard, expressive }
+
 enum AppStyle {
   graphite,
   clean,
@@ -17,6 +19,20 @@ enum AppStyle {
 }
 
 extension AppStyleDetails on AppStyle {
+  AppArchitecture get architecture => switch (this) {
+        AppStyle.graphite || AppStyle.compact || AppStyle.mono => AppArchitecture.operational,
+        AppStyle.clean || AppStyle.soft || AppStyle.lavender => AppArchitecture.cards,
+        AppStyle.ocean || AppStyle.forest => AppArchitecture.dashboard,
+        AppStyle.sunset || AppStyle.midnight => AppArchitecture.expressive,
+      };
+
+  String get architectureTitle => switch (architecture) {
+        AppArchitecture.operational => 'Рабочая',
+        AppArchitecture.cards => 'Карточная',
+        AppArchitecture.dashboard => 'Панель управления',
+        AppArchitecture.expressive => 'Визуальная',
+      };
+
   String get title => switch (this) {
         AppStyle.graphite => 'Graphite',
         AppStyle.clean => 'Clean',
@@ -94,8 +110,12 @@ class AppThemeController extends ChangeNotifier {
 }
 
 ThemeData buildAppTheme(AppStyle style) {
+  final architecture = style.architecture;
   final isDark = style == AppStyle.graphite || style == AppStyle.midnight;
-  final isCompact = style == AppStyle.compact || style == AppStyle.graphite;
+  final isCompact = architecture == AppArchitecture.operational;
+  final isSpacious = architecture == AppArchitecture.cards;
+  final isDashboard = architecture == AppArchitecture.dashboard;
+  final isExpressive = architecture == AppArchitecture.expressive;
   final seed = switch (style) {
     AppStyle.graphite => const Color(0xFF27C9B7),
     AppStyle.clean => const Color(0xFF3563E9),
@@ -162,14 +182,14 @@ ThemeData buildAppTheme(AppStyle style) {
       centerTitle: style == AppStyle.soft || style == AppStyle.sunset,
       titleTextStyle: TextStyle(
         color: colorScheme.onSurface,
-        fontSize: isCompact ? 20 : 22,
+        fontSize: isCompact ? 19 : (isExpressive ? 24 : 22),
         fontWeight: FontWeight.w800,
         letterSpacing: -0.4,
       ),
     ),
     cardTheme: CardThemeData(
       color: cardColor,
-      elevation: style == AppStyle.soft || style == AppStyle.sunset ? 1 : 0,
+      elevation: isSpacious || isExpressive ? 2 : (isDashboard ? 1 : 0),
       shadowColor: seed.withValues(alpha: 0.08),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -185,8 +205,8 @@ ThemeData buildAppTheme(AppStyle style) {
       fillColor: cardColor,
       isDense: isCompact,
       contentPadding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 12 : 14,
-        vertical: isCompact ? 8 : 10,
+        horizontal: isCompact ? 10 : (isSpacious ? 17 : 14),
+        vertical: isCompact ? 7 : (isSpacious ? 14 : 10),
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(radius * 0.75),
@@ -203,20 +223,36 @@ ThemeData buildAppTheme(AppStyle style) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: Size(44, isCompact ? 42 : 46),
-        padding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 16, vertical: 8),
+        minimumSize: Size(44, isCompact ? 36 : (isSpacious ? 50 : (isExpressive ? 48 : 44))),
+        padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : (isSpacious ? 20 : 16), vertical: isCompact ? 6 : 8),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(style == AppStyle.soft ? 22 : radius * 0.8),
+          borderRadius: BorderRadius.circular(isCompact ? 7 : (isExpressive ? radius : (isSpacious ? radius * 1.1 : radius * 0.8))),
         ),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
       ),
     ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(40, isCompact ? 34 : (isSpacious ? 48 : 42)),
+        padding: EdgeInsets.symmetric(horizontal: isCompact ? 9 : 14, vertical: isCompact ? 5 : 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(isCompact ? 7 : radius * 0.8)),
+        textStyle: TextStyle(fontSize: isCompact ? 12 : 13, fontWeight: FontWeight.w700),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: Size(40, isCompact ? 32 : 40),
+        padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 12, vertical: isCompact ? 4 : 8),
+      ),
+    ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(isExpressive ? radius + 3 : radius)),
     ),
     listTileTheme: ListTileThemeData(
-      minVerticalPadding: isCompact ? 6 : (style == AppStyle.soft ? 16 : 10),
-      contentPadding: EdgeInsets.symmetric(horizontal: isCompact ? 12 : 16, vertical: isCompact ? 0 : 2),
+      dense: isCompact,
+      minVerticalPadding: isCompact ? 4 : (isSpacious ? 16 : (isDashboard ? 9 : 11)),
+      contentPadding: EdgeInsets.symmetric(horizontal: isCompact ? 9 : (isSpacious ? 18 : 16), vertical: isCompact ? 0 : (isSpacious ? 5 : 2)),
+      visualDensity: isCompact ? VisualDensity.compact : (isSpacious ? VisualDensity.comfortable : VisualDensity.standard),
     ),
     dialogTheme: DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius + 4)),
