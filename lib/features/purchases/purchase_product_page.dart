@@ -10,16 +10,21 @@ class PurchaseProductPage extends StatefulWidget {
     super.key,
     required this.operationType,
     required this.warehouses,
+    this.databaseHelper,
   });
 
   final String operationType;
   final List<Map<String, Object?>> warehouses;
+  final DatabaseHelper? databaseHelper;
 
   @override
   State<PurchaseProductPage> createState() => _PurchaseProductPageState();
 }
 
 class _PurchaseProductPageState extends State<PurchaseProductPage> {
+  DatabaseHelper get _databaseHelper =>
+      widget.databaseHelper ?? DatabaseHelper.instance;
+
   List<Map<String, Object?>> _items = [];
   bool _loading = true;
   bool _saving = false;
@@ -46,7 +51,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   Future<void> _loadItems() async {
     try {
-      final db = await DatabaseHelper.instance.database;
+      final db = await _databaseHelper.database;
       final customUnitRows = await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
       _units = [..._units, ...customUnitRows.map((row) => row['name'].toString()).where((name) => !_units.contains(name))];
       final now = DateTime.now().toIso8601String();
@@ -155,7 +160,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   Future<String?> _getPrimarySupplierName(
     Map<String, Object?> current,
   ) async {
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
 
     final productId = current['product_id'];
     final warehouseId = current['warehouse_id'];
@@ -219,7 +224,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       return false;
     }
 
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
 
     final existing = await db.query(
       'purchase_items',
@@ -297,7 +302,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     if (_items.isEmpty || _purchaseId == null) return;
 
     final current = _items[_index];
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
 
     final rows = await db.query(
       'purchase_items',
@@ -364,7 +369,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     controller.dispose();
     if (unit == null || unit.trim().isEmpty || !mounted) return;
     final normalized = unit.trim();
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
     try {
       await db.insert(
         'custom_units',
@@ -430,7 +435,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         setState(() => _index++);
         await _loadQuantityForCurrentItem();
       } else {
-        final db = await DatabaseHelper.instance.database;
+        final db = await _databaseHelper.database;
 
         await db.update(
           'purchases',
@@ -568,7 +573,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       final saved = await _saveCurrentItem();
       if (!saved || !mounted) return;
 
-      final db = await DatabaseHelper.instance.database;
+      final db = await _databaseHelper.database;
       final savedItems = await db.query(
         'purchase_items',
         where: 'purchase_id = ?',
