@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:zakupki_app/data/database_helper.dart';
 import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
