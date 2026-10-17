@@ -12,7 +12,7 @@ void main() {
   });
 
   setUp(() async {
-    helper = DatabaseHelper.forTesting(databasePath: inMemoryDatabasePath);
+    helper = DatabaseHelper.forTesting(databasePath: ':memory:');
     db = await helper.database;
   });
 
@@ -46,6 +46,11 @@ void main() {
           'app_settings',
         ]),
       );
+    });
+
+    test('enables SQLite foreign key enforcement on every connection', () async {
+      final rows = await db.rawQuery('PRAGMA foreign_keys');
+      expect(rows.single['foreign_keys'], 1);
     });
 
     test('creates purchase indexes', () async {
