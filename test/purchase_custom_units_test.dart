@@ -55,6 +55,17 @@ void main() {
     return (helper: helper, db: db, warehouseId: warehouseId);
   }
 
+  Future<void> pumpPurchaseScreen(
+    WidgetTester tester,
+    DatabaseHelper helper,
+    int warehouseId,
+  ) async {
+    // SQLite FFI needs real async time while initState loads the screen data.
+    await tester.runAsync(() async {
+      await tester.pumpWidget(buildScreen(helper, warehouseId));
+    });
+  }
+
   Widget buildScreen(DatabaseHelper helper, int warehouseId) {
     return MaterialApp(
       home: PurchaseProductPage(
@@ -92,7 +103,7 @@ void main() {
       addTearDown(fixture.helper.close);
       debugPrint('custom-unit test: fixture ready');
 
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       debugPrint('custom-unit test: first frame pumped');
       await pumpAndSettleSafely(tester);
       debugPrint('custom-unit test: screen settled');
@@ -118,7 +129,7 @@ void main() {
       final fixture = await createFixture();
       addTearDown(fixture.helper.close);
 
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
 
@@ -141,7 +152,7 @@ void main() {
       addTearDown(fixture.helper.close);
       await fixture.db.insert('custom_units', {'name': 'Короб'});
 
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'короб');
@@ -158,14 +169,14 @@ void main() {
       final fixture = await createFixture();
       addTearDown(fixture.helper.close);
 
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await pumpAndSettleSafely(tester);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'поддон');
 
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpAndSettleSafely(tester);
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await pumpAndSettleSafely(tester);
 
       expect(find.text('поддон'), findsOneWidget);
@@ -180,7 +191,7 @@ void main() {
       final fixture = await createFixture();
       addTearDown(fixture.helper.close);
 
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await pumpAndSettleSafely(tester);
       await tester.tap(find.widgetWithText(FilledButton, '0'));
       await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
@@ -199,7 +210,7 @@ void main() {
       final fixture = await createFixture();
       addTearDown(fixture.helper.close);
 
-      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await pumpAndSettleSafely(tester);
 
       for (final key in ['1', '2', '.', '5']) {
