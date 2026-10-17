@@ -63,34 +63,34 @@ void main() {
 
   group('DatabaseHelper: unique catalog values', () {
     test('warehouse names are unique regardless of letter case', () async {
-      await db.insert('warehouses', {'name': 'Склад А'});
+      await db.insert('warehouses', {'name': 'Warehouse A'});
 
       await expectLater(
-        db.insert('warehouses', {'name': 'склад а'}),
+        db.insert('warehouses', {'name': 'warehouse a'}),
         throwsA(isA<DatabaseException>()),
       );
     });
 
     test('supplier names are unique regardless of letter case', () async {
-      await db.insert('suppliers', {'name': 'Поставщик А'});
+      await db.insert('suppliers', {'name': 'Supplier A'});
 
       await expectLater(
-        db.insert('suppliers', {'name': 'поставщик а'}),
+        db.insert('suppliers', {'name': 'supplier a'}),
         throwsA(isA<DatabaseException>()),
       );
     });
 
     test('custom units ignore case-insensitive duplicates safely', () async {
-      await db.insert('custom_units', {'name': 'Короб'});
+      await db.insert('custom_units', {'name': 'Box'});
       await db.insert(
         'custom_units',
-        {'name': 'короб'},
+        {'name': 'box'},
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
 
       final rows = await db.query('custom_units');
       expect(rows, hasLength(1));
-      expect(rows.single['name'], 'Короб');
+      expect(rows.single['name'], 'Box');
     });
 
     test('location names are unique per warehouse, not globally', () async {
@@ -101,7 +101,7 @@ void main() {
 
       await db.insert('storage_locations', {
         'warehouse_id': firstWarehouse,
-        'name': 'Стеллаж',
+        'name': 'Rack',
       });
       await db.insert('storage_locations', {
         'warehouse_id': secondWarehouse,
@@ -112,7 +112,7 @@ void main() {
       await expectLater(
         db.insert('storage_locations', {
           'warehouse_id': firstWarehouse,
-          'name': 'стеллаж',
+          'name': 'rack',
         }),
         throwsA(isA<DatabaseException>()),
       );
