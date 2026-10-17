@@ -12,7 +12,7 @@ void main() {
       ZakupkiApp(themeController: AppThemeController()),
     );
 
-    expect(find.text('Закупки'), findsOneWidget);
+    expect(find.text('LZakup'), findsOneWidget);
     expect(find.text('Эта неделя'), findsOneWidget);
     expect(find.text('Начать закупку'), findsNothing);
     expect(find.text('Рабочие разделы'), findsOneWidget);
