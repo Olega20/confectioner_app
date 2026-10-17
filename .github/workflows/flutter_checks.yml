@@ -32,5 +32,7 @@ jobs:
         run: flutter pub get
       - name: Analyze Dart code
         run: flutter analyze
-      - name: Run automated tests
-        run: timeout 180s flutter test --reporter expanded --timeout 20s
+      - name: Run core automated tests
+        run: timeout 45s flutter test test/widget_test.dart test/database_helper_test.dart test/app_theme_test.dart --reporter expanded --timeout 20s
+      - name: Run purchase widget tests
+        run: timeout 60s flutter test test/purchase_custom_units_test.dart --reporter expanded --timeout 20s
