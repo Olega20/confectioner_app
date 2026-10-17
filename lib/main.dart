@@ -304,7 +304,7 @@ class HomePage extends StatelessWidget {
                     children: [
                       for (final section in sections)
                         SizedBox(
-                          width: (constraints.maxWidth - 12) / 2,
+                          width: (constraints.maxWidth - horizontalPadding * 2 - 12) / 2,
                           height: 178,
                           child: _SectionCard(
                             section: section,
