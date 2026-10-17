@@ -132,6 +132,7 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final architecture = themeController.style.architecture;
     final sections = <_HomeSection>[
       const _HomeSection(
         title: 'Закупка',
@@ -250,7 +251,21 @@ class HomePage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (themeController.style == AppStyle.soft || themeController.style == AppStyle.sunset)
+                if (architecture == AppArchitecture.operational)
+                  Column(
+                    children: [
+                      for (final section in sections) ...[
+                        _SectionCard(
+                          section: section,
+                          wide: true,
+                          dense: true,
+                          onTap: () => openSection(context, section.title),
+                        ),
+                        const SizedBox(height: 6),
+                      ],
+                    ],
+                  )
+                else if (architecture == AppArchitecture.cards)
                   Column(
                     children: [
                       for (final section in sections) ...[
@@ -259,11 +274,11 @@ class HomePage extends StatelessWidget {
                           wide: true,
                           onTap: () => openSection(context, section.title),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                       ],
                     ],
                   )
-                else
+                else if (architecture == AppArchitecture.dashboard)
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -272,9 +287,7 @@ class HomePage extends StatelessWidget {
                       crossAxisCount: columns,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
-                      mainAxisExtent: themeController.style == AppStyle.compact
-                          ? 132
-                          : (themeController.style == AppStyle.graphite ? 144 : 156),
+                      mainAxisExtent: 158,
                     ),
                     itemBuilder: (context, index) {
                       final section = sections[index];
@@ -283,6 +296,22 @@ class HomePage extends StatelessWidget {
                         onTap: () => openSection(context, section.title),
                       );
                     },
+                  )
+                else
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final section in sections)
+                        SizedBox(
+                          width: (constraints.maxWidth - 12) / 2,
+                          height: 178,
+                          child: _SectionCard(
+                            section: section,
+                            onTap: () => openSection(context, section.title),
+                          ),
+                        ),
+                    ],
                   ),
               ],
             );
@@ -312,11 +341,13 @@ class _SectionCard extends StatelessWidget {
     required this.section,
     required this.onTap,
     this.wide = false,
+    this.dense = false,
   });
 
   final _HomeSection section;
   final VoidCallback onTap;
   final bool wide;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -327,12 +358,12 @@ class _SectionCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.all(wide ? 13 : 15),
+          padding: EdgeInsets.all(dense ? 8 : (wide ? 17 : 15)),
           child: wide
               ? Row(
                   children: [
                     _SectionIcon(section: section),
-                    const SizedBox(width: 14),
+                    SizedBox(width: dense ? 9 : 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
