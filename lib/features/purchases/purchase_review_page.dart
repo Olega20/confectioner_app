@@ -9,16 +9,21 @@ class PurchaseReviewPage extends StatefulWidget {
     super.key,
     required this.purchaseId,
     required this.operationType,
+    this.databaseHelper,
   });
 
   final int purchaseId;
   final String operationType;
+  final DatabaseHelper? databaseHelper;
 
   @override
   State<PurchaseReviewPage> createState() => _PurchaseReviewPageState();
 }
 
 class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
+  DatabaseHelper get _databaseHelper =>
+      widget.databaseHelper ?? DatabaseHelper.instance;
+
   bool _loading = true;
   bool _finishing = false;
   List<Map<String, Object?>> _items = [];
@@ -31,7 +36,7 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
 
   Future<void> _loadItems() async {
     try {
-      final db = await DatabaseHelper.instance.database;
+      final db = await _databaseHelper.database;
       final rows = await db.query(
         'purchase_items',
         where: 'purchase_id = ? AND quantity > 0',
@@ -70,7 +75,7 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
     setState(() => _finishing = true);
 
     try {
-      final db = await DatabaseHelper.instance.database;
+      final db = await _databaseHelper.database;
       final completedAt = DateTime.now();
       final now = completedAt.toIso8601String();
       final items = await db.query(
