@@ -3,17 +3,23 @@ import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
 class DatabaseHelper {
-  DatabaseHelper._();
+  DatabaseHelper._() : _databasePathOverride = null;
+
+  /// Creates an isolated database helper for automated tests.
+  /// The caller supplies a test-only path (for example, an in-memory SQLite DB).
+  DatabaseHelper.forTesting({required String databasePath})
+      : _databasePathOverride = databasePath;
 
   static final DatabaseHelper instance = DatabaseHelper._();
 
+  final String? _databasePathOverride;
   Database? _database;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
 
-    final databasePath = await getDatabasesPath();
-    final path = join(databasePath, 'zakupki.db');
+    final path = _databasePathOverride ??
+        join(await getDatabasesPath(), 'zakupki.db');
 
     _database = await openDatabase(
       path,
@@ -180,6 +186,13 @@ class DatabaseHelper {
     );
 
     return _database!;
+  }
+
+  /// Closes this helper's connection. Intended for isolated test instances.
+  Future<void> close() async {
+    final openedDatabase = _database;
+    _database = null;
+    if (openedDatabase != null) await openedDatabase.close();
   }
 
   Future<void> _createTables(DatabaseExecutor db) async {
