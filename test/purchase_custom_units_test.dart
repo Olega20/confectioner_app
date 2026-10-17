@@ -55,17 +55,6 @@ void main() {
     return (helper: helper, db: db, warehouseId: warehouseId);
   }
 
-  Future<void> pumpPurchaseScreen(
-    WidgetTester tester,
-    DatabaseHelper helper,
-    int warehouseId,
-  ) async {
-    // SQLite FFI needs real async time while initState loads the screen data.
-    await tester.runAsync(() async {
-      await tester.pumpWidget(buildScreen(helper, warehouseId));
-    });
-  }
-
   Widget buildScreen(DatabaseHelper helper, int warehouseId) {
     return MaterialApp(
       home: PurchaseProductPage(
@@ -81,6 +70,17 @@ void main() {
         ],
       ),
     );
+  }
+
+  Future<void> pumpPurchaseScreen(
+    WidgetTester tester,
+    DatabaseHelper helper,
+    int warehouseId,
+  ) async {
+    // SQLite FFI needs real async time while initState loads the screen data.
+    await tester.runAsync(() async {
+      await tester.pumpWidget(buildScreen(helper, warehouseId));
+    });
   }
 
   Future<void> openAddUnitDialog(WidgetTester tester) async {
