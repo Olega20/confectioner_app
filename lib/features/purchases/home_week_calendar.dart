@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app_theme.dart';
 import '../../data/database_helper.dart';
 import 'delivery_calendar_page.dart';
 
@@ -88,6 +89,10 @@ class _HomeWeekCalendarState extends State<HomeWeekCalendar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final architecture = theme.extension<AppLayoutTheme>()?.architecture ?? AppArchitecture.cards;
+    final compactLayout = architecture == AppArchitecture.operational;
+    final spaciousLayout = architecture == AppArchitecture.cards;
+    final expressiveLayout = architecture == AppArchitecture.expressive;
     final today = DateTime.now();
     final todayKey = _dateKey(today);
     final weekStart = _startOfWeek(today);
@@ -99,7 +104,12 @@ class _HomeWeekCalendarState extends State<HomeWeekCalendar> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        padding: EdgeInsets.fromLTRB(
+          compactLayout ? 8 : (spaciousLayout ? 19 : 14),
+          compactLayout ? 7 : (spaciousLayout ? 18 : 12),
+          compactLayout ? 8 : (spaciousLayout ? 19 : 14),
+          compactLayout ? 8 : (spaciousLayout ? 18 : 14),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -207,11 +217,11 @@ class _HomeWeekCalendarState extends State<HomeWeekCalendar> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: cellCount,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 7,
-                  mainAxisSpacing: 4,
-                  crossAxisSpacing: 4,
-                  childAspectRatio: 0.82,
+                  mainAxisSpacing: compactLayout ? 2 : (spaciousLayout ? 6 : 4),
+                  crossAxisSpacing: compactLayout ? 2 : (spaciousLayout ? 6 : 4),
+                  childAspectRatio: compactLayout ? 1.05 : (expressiveLayout ? 0.72 : 0.82),
                 ),
                 itemBuilder: (context, index) {
                   final dayNumber = index - firstWeekday + 1;
@@ -231,12 +241,12 @@ class _HomeWeekCalendarState extends State<HomeWeekCalendar> {
                   final markerColor =
                       overdue ? colors.error : colors.primary;
                   return InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(compactLayout ? 7 : (expressiveLayout ? 18 : 12)),
                     onTap: () => _selectDate(date),
                     child: Container(
                       decoration: BoxDecoration(
                         color: selected ? colors.primaryContainer : null,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(compactLayout ? 7 : (expressiveLayout ? 18 : 12)),
                         border: Border.all(
                           color: selected
                               ? colors.primary
@@ -378,7 +388,7 @@ class _WeekDayCell extends StatelessWidget {
         borderRadius: BorderRadius.circular(13),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
+          padding: EdgeInsets.symmetric(vertical: compactLayout ? 5 : (spaciousLayout ? 12 : 9)),
           decoration: BoxDecoration(
             color: selected ? colors.primaryContainer : null,
             borderRadius: BorderRadius.circular(13),
