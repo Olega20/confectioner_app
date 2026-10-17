@@ -82,9 +82,9 @@ void main() {
       await tester.pumpWidget(buildScreen(helper, warehouseId));
       // Let the SQLite-backed initState chain finish in real async time.
       await Future<void>.delayed(const Duration(milliseconds: 250));
+      // Pump the loaded state before leaving the real async zone.
+      await tester.pump();
     });
-    // Render the result without waiting for a possibly looping progress spinner.
-    await tester.pump();
   }
 
   Future<void> openAddUnitDialog(WidgetTester tester) async {
