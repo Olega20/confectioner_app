@@ -27,6 +27,16 @@ void main() {
       'warehouse_id': warehouseId,
       'storage_location_id': null,
     });
+    final secondProductId = await db.insert('products', {
+      'name': 'Второй тестовый товар',
+      'purchase_enabled': 1,
+      'default_unit': 'шт',
+    });
+    await db.insert('product_warehouses', {
+      'product_id': secondProductId,
+      'warehouse_id': warehouseId,
+      'storage_location_id': null,
+    });
     return (helper: helper, db: db, warehouseId: warehouseId);
   }
 
