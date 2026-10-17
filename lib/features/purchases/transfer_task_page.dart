@@ -95,14 +95,17 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
     }
     try {
       final db = await DatabaseHelper.instance.database;
+      final locationCondition = _locationId == null
+          ? 'pw.storage_location_id IS NULL'
+          : 'pw.storage_location_id = ?';
       final rows = await db.rawQuery('''
         SELECT p.id, p.name, pw.storage_location_id, sl.name AS storage_location_name
         FROM products p
         INNER JOIN product_warehouses pw ON pw.product_id = p.id
         LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
-        WHERE pw.warehouse_id = ? AND pw.storage_location_id IS ? AND p.transfer_enabled = 1
+        WHERE pw.warehouse_id = ? AND $locationCondition AND p.transfer_enabled = 1
         ORDER BY p.name COLLATE NOCASE
-      ''', [id, _locationId]);
+      ''', _locationId == null ? [id] : [id, _locationId]);
       if (!mounted) return;
       setState(() {
         _products = rows;
@@ -133,14 +136,17 @@ class _TransferTaskPageState extends State<TransferTaskPage> {
     });
     try {
       final db = await DatabaseHelper.instance.database;
+      final locationCondition = id == null
+          ? 'pw.storage_location_id IS NULL'
+          : 'pw.storage_location_id = ?';
       final rows = await db.rawQuery('''
         SELECT p.id, p.name, pw.storage_location_id, sl.name AS storage_location_name
         FROM products p
         INNER JOIN product_warehouses pw ON pw.product_id = p.id
         LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
-        WHERE pw.warehouse_id = ? AND pw.storage_location_id IS ? AND p.transfer_enabled = 1
+        WHERE pw.warehouse_id = ? AND $locationCondition AND p.transfer_enabled = 1
         ORDER BY p.name COLLATE NOCASE
-      ''', [_warehouseId, id]);
+      ''', id == null ? [_warehouseId] : [_warehouseId, id]);
       if (!mounted) return;
       setState(() {
         _products = rows;
