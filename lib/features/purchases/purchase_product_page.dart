@@ -40,7 +40,12 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   @override
   void initState() {
     super.initState();
-    _loadItems();
+    // Render the initial loading frame before starting database I/O. This keeps
+    // the first frame independent from SQLite/plugin scheduling and makes the
+    // loading state responsive on slower devices as well as in widget tests.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadItems();
+    });
   }
 
   @override
