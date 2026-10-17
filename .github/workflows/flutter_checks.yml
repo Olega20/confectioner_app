@@ -28,4 +28,4 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze
       - name: Run automated tests
-        run: flutter test --timeout 60s
+        run: timeout 120s flutter test --reporter expanded --timeout 60s
