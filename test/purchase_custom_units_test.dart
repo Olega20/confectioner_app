@@ -87,21 +87,29 @@ void main() {
   group('PurchaseProductPage custom units', () {
     testWidgets('adds a unit without throwing and stores it in SQLite',
         (tester) async {
+      print('custom-unit test: create fixture');
       final fixture = await createFixture();
       addTearDown(fixture.helper.close);
+      print('custom-unit test: fixture ready');
 
       await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      print('custom-unit test: first frame pumped');
       await pumpAndSettleSafely(tester);
+      print('custom-unit test: screen settled');
       expect(find.text('Тестовый товар'), findsOneWidget);
 
       await openAddUnitDialog(tester);
+      print('custom-unit test: add-unit dialog opened');
       await confirmAddUnit(tester, 'коробка');
+      print('custom-unit test: add-unit dialog submitted');
 
       expect(find.text('коробка'), findsOneWidget);
+      print('custom-unit test: querying saved unit');
       expect(
         (await fixture.db.query('custom_units')).map((row) => row['name']),
         contains('коробка'),
       );
+      print('custom-unit test: saved unit verified');
       expect(tester.takeException(), isNull);
     });
 
