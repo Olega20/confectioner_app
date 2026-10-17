@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app_theme.dart';
 import '../../data/database_helper.dart';
 
 class DeliveryCalendarPage extends StatefulWidget {
@@ -488,6 +489,10 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final architecture = theme.extension<AppLayoutTheme>()?.architecture ?? AppArchitecture.cards;
+    final compactLayout = architecture == AppArchitecture.operational;
+    final spaciousLayout = architecture == AppArchitecture.cards;
+    final expressiveLayout = architecture == AppArchitecture.expressive;
     final today = DateTime.now();
     final todayKey = _dateKey(today);
     final todayCount = _items.where((item) => item['delivery_date'] == todayKey && item['is_received'] != 1).length;
@@ -512,12 +517,16 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
               children: [
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(compactLayout ? 9 : (spaciousLayout ? 20 : 16)),
                     child: Column(
                       children: [
                         Row(
                           children: [
-                            IconButton(onPressed: () => _changeMonth(-1), icon: const Icon(Icons.chevron_left)),
+                            IconButton(
+                              visualDensity: compactLayout ? VisualDensity.compact : VisualDensity.standard,
+                              onPressed: () => _changeMonth(-1),
+                              icon: const Icon(Icons.chevron_left),
+                            ),
                             Expanded(
                               child: Text(
                                 '${_months[_visibleMonth.month - 1]} ${_visibleMonth.year}',
@@ -525,7 +534,11 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                                 style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                               ),
                             ),
-                            IconButton(onPressed: () => _changeMonth(1), icon: const Icon(Icons.chevron_right)),
+                            IconButton(
+                              visualDensity: compactLayout ? VisualDensity.compact : VisualDensity.standard,
+                              onPressed: () => _changeMonth(1),
+                              icon: const Icon(Icons.chevron_right),
+                            ),
                           ],
                         ),
                         Row(
@@ -534,12 +547,17 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                               Expanded(child: Center(child: Text(day, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)))),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        SizedBox(height: compactLayout ? 4 : 8),
                         GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: cellCount,
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisSpacing: 4, crossAxisSpacing: 4),
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            mainAxisSpacing: compactLayout ? 2 : (spaciousLayout ? 6 : 4),
+                            crossAxisSpacing: compactLayout ? 2 : (spaciousLayout ? 6 : 4),
+                            mainAxisExtent: compactLayout ? 32 : (expressiveLayout ? 42 : 36),
+                          ),
                           itemBuilder: (context, index) {
                             final dayNumber = index - firstWeekday + 1;
                             if (dayNumber < 1 || dayNumber > daysInMonth) return const SizedBox.shrink();
@@ -551,12 +569,12 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                             final overdue = date.isBefore(DateTime(today.year, today.month, today.day)) && count > 0;
                             final color = overdue ? theme.colorScheme.error : theme.colorScheme.primary;
                             return InkWell(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(compactLayout ? 7 : (expressiveLayout ? 18 : 12)),
                               onTap: () => setState(() => _selectedDate = date),
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: selected ? theme.colorScheme.primaryContainer : null,
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(compactLayout ? 7 : (expressiveLayout ? 18 : 12)),
                                   border: Border.all(color: selected ? theme.colorScheme.primary : isToday ? theme.colorScheme.outline : Colors.transparent),
                                 ),
                                 child: Column(
@@ -596,13 +614,13 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: compactLayout ? 6 : (spaciousLayout ? 16 : 12)),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.all(compactLayout ? 9 : (spaciousLayout ? 20 : 16)),
                     child: Row(
                       children: [
-                        Icon(Icons.event_available_outlined, color: theme.colorScheme.primary, size: 28),
+                        Icon(Icons.event_available_outlined, color: theme.colorScheme.primary, size: expressiveLayout ? 32 : 28),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
