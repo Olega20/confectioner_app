@@ -1,0 +1,147 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:zakupki_app/data/database_helper.dart';
+import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  Future<({DatabaseHelper helper, Database db, int warehouseId})>
+      createFixture() async {
+    final helper =
+        DatabaseHelper.forTesting(databasePath: inMemoryDatabasePath);
+    final db = await helper.database;
+    final warehouseId =
+        await db.insert('warehouses', {'name': 'Тестовый склад'});
+    final productId = await db.insert('products', {
+      'name': 'Тестовый товар',
+      'purchase_enabled': 1,
+      'default_unit': 'шт',
+    });
+    await db.insert('product_warehouses', {
+      'product_id': productId,
+      'warehouse_id': warehouseId,
+      'storage_location_id': null,
+    });
+    return (helper: helper, db: db, warehouseId: warehouseId);
+  }
+
+  Widget buildScreen(DatabaseHelper helper, int warehouseId) {
+    return MaterialApp(
+      home: PurchaseProductPage(
+        operationType: 'Закупка',
+        databaseHelper: helper,
+        warehouses: [
+          {
+            'warehouse_id': warehouseId,
+            'warehouse_name': 'Тестовый склад',
+            'storage_location_id': null,
+            'storage_location_name': '',
+          },
+        ],
+      ),
+    );
+  }
+
+  Future<void> openAddUnitDialog(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(ActionChip, 'Добавить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Добавить единицу измерения'), findsOneWidget);
+  }
+
+  Future<void> confirmAddUnit(WidgetTester tester, String unit) async {
+    await tester.enterText(find.byType(TextField).last, unit);
+    await tester.tap(find.widgetWithText(FilledButton, 'Добавить'));
+    await tester.pumpAndSettle();
+  }
+
+  group('PurchaseProductPage custom units', () {
+    testWidgets('adds a unit without throwing and stores it in SQLite',
+        (tester) async {
+      final fixture = await createFixture();
+      addTearDown(fixture.helper.close);
+
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+      expect(find.text('Тестовый товар'), findsOneWidget);
+
+      await openAddUnitDialog(tester);
+      await confirmAddUnit(tester, 'коробка');
+
+      expect(find.text('коробка'), findsOneWidget);
+      expect(
+        (await fixture.db.query('custom_units')).map((row) => row['name']),
+        contains('коробка'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('does not save an empty unit and can cancel the dialog',
+        (tester) async {
+      final fixture = await createFixture();
+      addTearDown(fixture.helper.close);
+
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+      await openAddUnitDialog(tester);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Добавить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Добавить единицу измерения'), findsOneWidget);
+      expect(await fixture.db.query('custom_units'), isEmpty);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Отмена'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Добавить единицу измерения'), findsNothing);
+      expect(await fixture.db.query('custom_units'), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('adding a duplicate with different case does not create an error',
+        (tester) async {
+      final fixture = await createFixture();
+      addTearDown(fixture.helper.close);
+      await fixture.db.insert('custom_units', {'name': 'Короб'});
+
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+      await openAddUnitDialog(tester);
+      await confirmAddUnit(tester, 'короб');
+
+      final rows = await fixture.db.query('custom_units');
+      expect(rows, hasLength(1));
+      expect(rows.single['name'], 'Короб');
+      expect(find.text('Короб'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a saved custom unit is available when a new purchase is opened',
+        (tester) async {
+      final fixture = await createFixture();
+      addTearDown(fixture.helper.close);
+
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+      await openAddUnitDialog(tester);
+      await confirmAddUnit(tester, 'поддон');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(buildScreen(fixture.helper, fixture.warehouseId));
+      await tester.pumpAndSettle();
+
+      expect(find.text('поддон'), findsOneWidget);
+      expect(
+        (await fixture.db.query('custom_units')).map((row) => row['name']),
+        contains('поддон'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
