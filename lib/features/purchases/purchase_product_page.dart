@@ -237,7 +237,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         _purchaseId,
         current['warehouse_id'],
         current['product_id'],
-        if (locationId != null) locationId,
+        ?locationId,
       ],
       limit: 1,
     );
@@ -319,7 +319,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         _purchaseId,
         current['warehouse_id'],
         current['product_id'],
-        if (locationId != null) locationId,
+        ?locationId,
       ],
       limit: 1,
     );
