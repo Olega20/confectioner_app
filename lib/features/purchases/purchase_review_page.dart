@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/database_helper.dart';
+import 'delivery_schedule.dart';
 
 class PurchaseReviewPage extends StatefulWidget {
   const PurchaseReviewPage({
@@ -52,16 +53,7 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
     }
   }
 
-  DateTime _nextDeliveryDate(DateTime completedAt, String schedule) {
-    final days = schedule.split(',').map((value) => int.tryParse(value.trim())).whereType<int>().where((day) => day >= 1 && day <= 7).toSet();
-    var candidate = DateTime(completedAt.year, completedAt.month, completedAt.day).add(const Duration(days: 1));
-    if (days.isEmpty) return candidate;
-    for (var i = 0; i < 7; i++) {
-      if (days.contains(candidate.weekday)) return candidate;
-      candidate = candidate.add(const Duration(days: 1));
-    }
-    return candidate;
-  }
+
 
   Future<void> _complete() async {
     if (_finishing) return;
@@ -104,7 +96,7 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
           }
           final deliveryDate = widget.operationType == 'Закупка'
               ? DateTime(completedAt.year, completedAt.month, completedAt.day)
-              : _nextDeliveryDate(completedAt, schedule);
+              : nextDeliveryDate(completedAt, schedule);
           await db.update(
             'purchase_items',
             {
