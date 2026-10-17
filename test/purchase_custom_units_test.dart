@@ -16,7 +16,7 @@ Future<void> pumpAndSettleSafely(WidgetTester tester) async {
       if (idleFrames >= 2) return;
     }
   }
-  throw TestFailure('Widget tree did not settle within 5 simulated seconds.');
+  fail('Widget tree did not settle within 5 simulated seconds.');
 }
 
 void main() {
