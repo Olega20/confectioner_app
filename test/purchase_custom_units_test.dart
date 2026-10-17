@@ -78,13 +78,15 @@ void main() {
     int warehouseId,
   ) async {
     // SQLite FFI needs real async time while initState loads the screen data.
-    await tester.runAsync(() async {
-      await tester.pumpWidget(buildScreen(helper, warehouseId));
-      // Let the SQLite-backed initState chain finish in real async time.
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      // Pump the loaded state before leaving the real async zone.
-      await tester.pump();
-    });
+    // Build the widget under the test binding first; initState starts the
+    // SQLite work asynchronously.
+    await tester.pumpWidget(buildScreen(helper, warehouseId));
+    // SQLite FFI uses real asynchronous work, so let it complete outside
+    // fake-async time, then render the resulting state.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    );
+    await tester.pump();
   }
 
   Future<void> openAddUnitDialog(WidgetTester tester) async {
