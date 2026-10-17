@@ -77,16 +77,16 @@ void main() {
     DatabaseHelper helper,
     int warehouseId,
   ) async {
-    // SQLite FFI needs real async time while initState loads the screen data.
-    // Build the widget under the test binding first; initState starts the
-    // SQLite work asynchronously.
-    // Start the first frame without awaiting it: awaiting pumpWidget here
-    // can starve SQLite FFI's real async completion under FakeAsync.
-    final firstFrame = tester.pumpWidget(buildScreen(helper, warehouseId));
+    // Always finish the widget binding operation before entering runAsync.
+    // Leaving pumpWidget pending while runAsync starts can deadlock the test
+    // binding's serialized test execution.
+    await tester.pumpWidget(buildScreen(helper, warehouseId));
+
+    // SQLite FFI uses real asynchronous work that FakeAsync cannot advance.
+    // Give those operations real event-loop time, then render their result.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 250)),
     );
-    await firstFrame;
     await tester.pump();
   }
 
