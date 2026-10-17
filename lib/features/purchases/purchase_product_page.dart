@@ -455,6 +455,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
             builder: (_) => PurchaseReviewPage(
               purchaseId: purchaseId,
               operationType: widget.operationType,
+              databaseHelper: _databaseHelper,
             ),
           ),
         );
