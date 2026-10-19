@@ -317,7 +317,6 @@ class _CompletedPurchasesPageState
       );
 
       if (shouldEdit == true && mounted) {
-        final db = await DatabaseHelper.instance.database;
         await Navigator.of(context).push<void>(
           MaterialPageRoute<void>(
             builder: (_) => PurchaseProductPage(
