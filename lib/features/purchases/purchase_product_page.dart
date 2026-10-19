@@ -552,12 +552,21 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         );
         // Products can use a custom unit as their default. Reset those
         // defaults while preserving historical purchase_items.unit values.
-        await txn.update(
+        final products = await txn.query(
           'products',
-          {'default_unit': 'шт'},
-          where: 'lower(default_unit) = lower(?)',
-          whereArgs: [name],
+          columns: ['id', 'default_unit'],
         );
+        for (final product in products) {
+          if (product['default_unit']?.toString().toLowerCase() ==
+              name.toLowerCase()) {
+            await txn.update(
+              'products',
+              {'default_unit': 'шт'},
+              where: 'id = ?',
+              whereArgs: [product['id']],
+            );
+          }
+        }
       });
       final remaining = await db.query(
         'custom_units',
