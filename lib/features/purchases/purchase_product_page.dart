@@ -426,6 +426,106 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     }
   }
 
+  Future<void> _manageCustomUnits() async {
+    final db = await _databaseHelper.database;
+    final rows = await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
+    if (!mounted) return;
+    if (rows.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Нет пользовательских единиц для удаления.')),
+      );
+      return;
+    }
+
+    final selectedId = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Единицы измерения'),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final row in rows)
+                ListTile(
+                  title: Text(row['name'].toString()),
+                  trailing: IconButton(
+                    tooltip: 'Удалить единицу',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => Navigator.pop(
+                      dialogContext,
+                      row['id'] as int,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Готово'),
+          ),
+        ],
+      ),
+    );
+    if (selectedId == null || !mounted) return;
+
+    final row = rows.firstWhere((unit) => unit['id'] == selectedId);
+    final name = row['name'].toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить единицу измерения?'),
+        content: Text(
+          '«$name» исчезнет из списка выбора. Уже сохранённые позиции и история не изменятся.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await db.delete(
+        'custom_units',
+        where: 'id = ?',
+        whereArgs: [selectedId],
+      );
+      final remaining = await db.query(
+        'custom_units',
+        orderBy: 'name COLLATE NOCASE',
+      );
+      if (!mounted) return;
+      setState(() {
+        _units = [
+          'шт', 'кг', 'упак', 'пак',
+          ...remaining
+              .map((unit) => unit['name'].toString())
+              .where((unit) => !['шт', 'кг', 'упак', 'пак'].contains(unit)),
+        ];
+        if (!_units.contains(_unit)) _unit = 'шт';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Единица «$name» удалена из списка.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось удалить единицу: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _selectItem(int index) async {
     if (_saving || index < 0 || index >= _items.length) return;
 
@@ -816,6 +916,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                                   avatar: const Icon(Icons.add, size: 18),
                                   label: const Text('Добавить'),
                                   onPressed: _saving ? null : _addCustomUnit,
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(Icons.tune, size: 18),
+                                  label: const Text('Управлять'),
+                                  onPressed: _saving ? null : _manageCustomUnits,
                                 ),
                               ],
                             ),
