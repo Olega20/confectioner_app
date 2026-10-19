@@ -36,7 +36,6 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   final TextEditingController _quantityController =
       TextEditingController();
-  final Map<int, GlobalKey> _catalogItemKeys = {};
 
   List<String> _units = ['шт', 'кг', 'упак', 'пак'];
 
@@ -782,6 +781,18 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       if (!mounted) return;
       setState(() => _saving = false);
 
+      final catalogScrollController = ScrollController();
+      final visibleWarehouseIds = <int>{};
+      var precedingWarehouseHeaders = 0;
+      for (var i = 0; i <= _index && i < _items.length; i++) {
+        final warehouseId = _items[i]['warehouse_id'] as int;
+        if (visibleWarehouseIds.add(warehouseId)) {
+          precedingWarehouseHeaders++;
+        }
+      }
+      final estimatedCurrentOffset =
+          (_index * 72.0) + (precedingWarehouseHeaders * 52.0);
+
       final selectedIndex = await showModalBottomSheet<int>(
         context: context,
         isScrollControlled: true,
@@ -789,6 +800,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           child: SizedBox(
             height: MediaQuery.of(sheetContext).size.height * 0.8,
             child: ListView(
+              controller: catalogScrollController,
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
                 for (final warehouseId in warehouseGroups.keys) ...[
@@ -817,22 +829,18 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                               '${savedItem['quantity']} ${savedItem['unit'] ?? 'шт'}';
                         }
 
-                        final itemKey =
-                            _catalogItemKeys.putIfAbsent(i, () => GlobalKey());
                         if (i == _index) {
                           WidgetsBinding.instance.addPostFrameCallback((_) {
-                            final itemContext = itemKey.currentContext;
-                            if (itemContext != null) {
-                              Scrollable.ensureVisible(
-                                itemContext,
-                                alignment: 0.35,
-                                duration: Duration.zero,
+                            if (catalogScrollController.hasClients) {
+                              final maxOffset = catalogScrollController
+                                  .position.maxScrollExtent;
+                              catalogScrollController.jumpTo(
+                                estimatedCurrentOffset.clamp(0.0, maxOffset),
                               );
                             }
                           });
                         }
                         return ListTile(
-                          key: itemKey,
                           contentPadding: const EdgeInsets.only(
                             left: 28,
                             right: 16,
@@ -852,6 +860,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         ),
       );
 
+      catalogScrollController.dispose();
       if (selectedIndex != null && mounted) {
         await _selectItem(selectedIndex);
       }
