@@ -544,11 +544,21 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     if (confirmed != true || !mounted) return;
 
     try {
-      await db.delete(
-        'custom_units',
-        where: 'id = ?',
-        whereArgs: [selectedId],
-      );
+      await db.transaction((txn) async {
+        await txn.delete(
+          'custom_units',
+          where: 'id = ?',
+          whereArgs: [selectedId],
+        );
+        // Products can use a custom unit as their default. Reset those
+        // defaults while preserving historical purchase_items.unit values.
+        await txn.update(
+          'products',
+          {'default_unit': 'шт'},
+          where: 'lower(default_unit) = lower(?)',
+          whereArgs: [name],
+        );
+      });
       final remaining = await db.query(
         'custom_units',
         orderBy: 'name COLLATE NOCASE',
