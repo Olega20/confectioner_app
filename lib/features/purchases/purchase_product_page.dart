@@ -796,11 +796,21 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       final selectedIndex = await showModalBottomSheet<int>(
         context: context,
         isScrollControlled: true,
-        builder: (sheetContext) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(sheetContext).size.height * 0.8,
-            child: ListView(
-              controller: catalogScrollController,
+        builder: (sheetContext) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (catalogScrollController.hasClients) {
+              final maxOffset =
+                  catalogScrollController.position.maxScrollExtent;
+              catalogScrollController.jumpTo(
+                estimatedCurrentOffset.clamp(0.0, maxOffset).toDouble(),
+              );
+            }
+          });
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.8,
+              child: ListView(
+                controller: catalogScrollController,
               padding: const EdgeInsets.symmetric(vertical: 8),
               children: [
                 for (final warehouseId in warehouseGroups.keys) ...[
@@ -829,17 +839,6 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                               '${savedItem['quantity']} ${savedItem['unit'] ?? 'шт'}';
                         }
 
-                        if (i == _index) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (catalogScrollController.hasClients) {
-                              final maxOffset = catalogScrollController
-                                  .position.maxScrollExtent;
-                              catalogScrollController.jumpTo(
-                                estimatedCurrentOffset.clamp(0.0, maxOffset),
-                              );
-                            }
-                          });
-                        }
                         return ListTile(
                           contentPadding: const EdgeInsets.only(
                             left: 28,
@@ -854,10 +853,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                       },
                     ),
                 ],
-              ],
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       );
 
       catalogScrollController.dispose();
