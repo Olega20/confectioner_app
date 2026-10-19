@@ -7,6 +7,7 @@ import 'package:flutter/material.dart' hide Border, BorderStyle;
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/database_helper.dart';
+import 'purchase_product_page.dart';
 
 class CompletedPurchasesPage extends StatefulWidget {
   const CompletedPurchasesPage({super.key});
@@ -248,7 +249,7 @@ class _CompletedPurchasesPageState
 
       if (!mounted) return;
 
-      await showModalBottomSheet<void>(
+      final shouldEdit = await showModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
         builder: (sheetContext) => SafeArea(
@@ -296,11 +297,38 @@ class _CompletedPurchasesPageState
                           ],
                         ),
                 ),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Редактировать операцию'),
+                        onPressed: () => Navigator.of(sheetContext).pop(true),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
         ),
       );
+
+      if (shouldEdit == true && mounted) {
+        final db = await DatabaseHelper.instance.database;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => PurchaseProductPage(
+              operationType: purchase['operation_type']?.toString() ?? 'Закупка',
+              warehouses: const [],
+              existingPurchaseId: id,
+            ),
+          ),
+        );
+        if (mounted) await _loadPurchases();
+      }
     } catch (e) {
       if (!mounted) return;
 
