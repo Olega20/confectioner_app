@@ -122,8 +122,9 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           final navigator = Navigator.of(context);
+          final messenger = ScaffoldMessenger.of(context);
           if (navigator.canPop()) navigator.pop();
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             const SnackBar(content: Text('Нет подходящих товаров')),
           );
         });
