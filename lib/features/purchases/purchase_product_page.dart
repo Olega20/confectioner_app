@@ -34,6 +34,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   final TextEditingController _quantityController =
       TextEditingController();
+  final Map<int, GlobalKey> _catalogItemKeys = {};
 
   List<String> _units = ['шт', 'кг', 'упак', 'пак'];
 
@@ -766,7 +767,22 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                               '${savedItem['quantity']} ${savedItem['unit'] ?? 'шт'}';
                         }
 
+                        final itemKey =
+                            _catalogItemKeys.putIfAbsent(i, () => GlobalKey());
+                        if (i == _index) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            final itemContext = itemKey.currentContext;
+                            if (itemContext != null) {
+                              Scrollable.ensureVisible(
+                                itemContext,
+                                alignment: 0.35,
+                                duration: Duration.zero,
+                              );
+                            }
+                          });
+                        }
                         return ListTile(
+                          key: itemKey,
                           contentPadding: const EdgeInsets.only(
                             left: 28,
                             right: 16,
