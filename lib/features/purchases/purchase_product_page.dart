@@ -1,4 +1,6 @@
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -12,12 +14,14 @@ class PurchaseProductPage extends StatefulWidget {
     required this.warehouses,
     this.databaseHelper,
     this.existingPurchaseId,
+    this.initialDeliveryDate,
   });
 
   final String operationType;
   final List<Map<String, Object?>> warehouses;
   final DatabaseHelper? databaseHelper;
   final int? existingPurchaseId;
+  final DateTime? initialDeliveryDate;
 
   @override
   State<PurchaseProductPage> createState() => _PurchaseProductPageState();
@@ -33,6 +37,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   int _index = 0;
   int? _purchaseId;
   String _unit = 'шт';
+  Timer? _autoSaveTimer;
 
   final TextEditingController _quantityController =
       TextEditingController();
@@ -52,6 +57,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   @override
   void dispose() {
+    _autoSaveTimer?.cancel();
     _quantityController.dispose();
     super.dispose();
   }
@@ -75,36 +81,126 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           whereArgs: [widget.existingPurchaseId],
           limit: 1,
         );
+        if (purchaseRows.isEmpty) {
+          if (mounted) setState(() => _loading = false);
+          return;
+        }
+        final purchase = purchaseRows.first;
         final savedItems = await db.rawQuery('''
-          SELECT pi.product_id, pi.product_name, p.default_unit,
-                 pi.warehouse_id, pi.warehouse_name,
-                 pi.storage_location_id, pi.storage_location_name
+          SELECT pi.*, p.default_unit
           FROM purchase_items pi
           LEFT JOIN products p ON p.id = pi.product_id
           WHERE pi.purchase_id = ?
           ORDER BY pi.warehouse_name COLLATE NOCASE, pi.item_order, pi.id
         ''', [widget.existingPurchaseId]);
 
-        if (!mounted) return;
-        if (purchaseRows.isEmpty || savedItems.isEmpty) {
-          setState(() => _loading = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Не удалось открыть операцию для редактирования.')),
+        List<Map<String, Object?>> itemsToLoad;
+        var resumeIndex = 0;
+        if (purchase['status'] == 'draft') {
+          final operationType = purchase['operation_type']?.toString() ?? widget.operationType;
+          final flag = switch (operationType) {
+            'Закупка' => 'p.purchase_enabled',
+            'Перемещение' => 'p.transfer_enabled',
+            _ => 'p.order_enabled',
+          };
+          final selectedWarehouses = await db.query(
+            'purchase_warehouses',
+            where: 'purchase_id = ?',
+            whereArgs: [widget.existingPurchaseId],
+            orderBy: 'warehouse_order',
           );
-          return;
-        }
-        setState(() {
-          _purchaseId = widget.existingPurchaseId;
-          _items = savedItems.map((row) => <String, Object?>{
+          itemsToLoad = [];
+          final includedKeys = <String>{};
+          String itemKey(Object? warehouseId, Object? productId, Object? locationId) =>
+              '${warehouseId}_${productId}_${locationId ?? 'none'}';
+
+          for (final warehouse in selectedWarehouses) {
+            final warehouseId = warehouse['warehouse_id'] as int;
+            final locationId = warehouse['storage_location_id'];
+            final products = operationType == 'Перемещение'
+                ? await db.rawQuery('''
+                    SELECT p.id AS product_id, p.name AS product_name, p.default_unit,
+                           pw.storage_location_id, sl.name AS storage_location_name
+                    FROM products p
+                    INNER JOIN product_warehouses pw ON pw.product_id = p.id
+                    LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
+                    WHERE pw.warehouse_id = ? AND $flag = 1
+                    ORDER BY p.name COLLATE NOCASE
+                  ''', [warehouseId])
+                : await db.rawQuery('''
+                    SELECT p.id AS product_id, p.name AS product_name, p.default_unit,
+                           pw.storage_location_id, sl.name AS storage_location_name
+                    FROM products p
+                    INNER JOIN product_warehouses pw ON pw.product_id = p.id
+                    LEFT JOIN storage_locations sl ON sl.id = pw.storage_location_id
+                    WHERE pw.warehouse_id = ?
+                      AND ${locationId == null ? 'pw.storage_location_id IS NULL' : 'pw.storage_location_id = ?'}
+                      AND $flag = 1
+                    ORDER BY p.name COLLATE NOCASE
+                  ''', locationId == null ? [warehouseId] : [warehouseId, locationId]);
+
+            for (final product in products) {
+              final key = itemKey(warehouseId, product['product_id'], product['storage_location_id']);
+              final saved = savedItems.where((row) =>
+                itemKey(row['warehouse_id'], row['product_id'], row['storage_location_id']) == key
+              ).toList();
+              // A zero-quantity row is a deliberate "removed from this operation" marker.
+              if (saved.any((row) => (row['quantity'] as num?) == 0)) continue;
+              includedKeys.add(key);
+              itemsToLoad.add({
+                'product_id': product['product_id'],
+                'product_name': product['product_name'],
+                'default_unit': product['default_unit']?.toString() ?? 'шт',
+                'warehouse_id': warehouseId,
+                'warehouse_name': warehouse['warehouse_name'],
+                'storage_location_id': product['storage_location_id'],
+                'storage_location_name': product['storage_location_name']?.toString() ?? '',
+              });
+            }
+          }
+
+          // Keep previously saved lines even if their catalog product or warehouse
+          // link was removed since the draft was created.
+          for (final row in savedItems) {
+            if ((row['quantity'] as num?) == 0) continue;
+            final key = itemKey(row['warehouse_id'], row['product_id'], row['storage_location_id']);
+            if (includedKeys.add(key)) {
+              itemsToLoad.add({
+                'product_id': row['product_id'],
+                'product_name': row['product_name'],
+                'default_unit': row['default_unit']?.toString() ?? row['unit']?.toString() ?? 'шт',
+                'warehouse_id': row['warehouse_id'],
+                'warehouse_name': row['warehouse_name'],
+                'storage_location_id': row['storage_location_id'],
+                'storage_location_name': row['storage_location_name']?.toString() ?? '',
+              });
+            }
+          }
+          resumeIndex = (purchase['current_product_index'] as int? ?? 0);
+        } else {
+          itemsToLoad = savedItems.map((row) => <String, Object?>{
             'product_id': row['product_id'],
             'product_name': row['product_name'],
-            'default_unit': row['default_unit']?.toString() ?? 'шт',
+            'default_unit': row['default_unit']?.toString() ?? row['unit']?.toString() ?? 'шт',
             'warehouse_id': row['warehouse_id'],
             'warehouse_name': row['warehouse_name'],
             'storage_location_id': row['storage_location_id'],
             'storage_location_name': row['storage_location_name']?.toString() ?? '',
           }).toList();
-          _index = 0;
+        }
+
+        if (!mounted) return;
+        if (itemsToLoad.isEmpty) {
+          setState(() => _loading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('В этой операции не осталось товаров для продолжения.')),
+          );
+          return;
+        }
+        setState(() {
+          _purchaseId = widget.existingPurchaseId;
+          _items = itemsToLoad;
+          _index = resumeIndex.clamp(0, itemsToLoad.length - 1).toInt();
           _loading = false;
         });
         await _loadQuantityForCurrentItem();
@@ -367,6 +463,8 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
     final current = _items[_index];
     final db = await _databaseHelper.database;
+    await db.update('purchases', {'current_product_index': _index},
+        where: 'id = ?', whereArgs: [_purchaseId]);
 
     final locationId = current['storage_location_id'];
     final locationCondition = locationId == null
@@ -466,6 +564,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           orElse: () => _unit,
         );
       });
+      _scheduleAutoSave();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -596,6 +695,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   Future<void> _selectItem(int index) async {
     if (_saving || index < 0 || index >= _items.length) return;
+    _autoSaveTimer?.cancel();
 
     setState(() => _saving = true);
 
@@ -620,6 +720,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   Future<void> _next() async {
     if (_items.isEmpty || _purchaseId == null || _saving) return;
+    _autoSaveTimer?.cancel();
 
     setState(() => _saving = true);
 
@@ -653,6 +754,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
               operationType: widget.operationType,
               databaseHelper: _databaseHelper,
               editingCompleted: widget.existingPurchaseId != null,
+              initialDeliveryDate: widget.initialDeliveryDate,
             ),
           ),
         );
@@ -695,6 +797,30 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     if (index >= 0) await _selectItem(index);
   }
 
+  void _scheduleAutoSave() {
+    _autoSaveTimer?.cancel();
+    _autoSaveTimer = Timer(const Duration(milliseconds: 300), () async {
+      if (!mounted || _saving) return;
+      final text = _quantityController.text.trim();
+      if (text.isNotEmpty) {
+        final value = double.tryParse(text.replaceAll(',', '.'));
+        if (value == null || value <= 0) return;
+      }
+      setState(() => _saving = true);
+      try {
+        await _saveCurrentItem();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Не удалось автоматически сохранить: $e')),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+    });
+  }
+
   void _pressKey(String key) {
     if (_saving) return;
 
@@ -719,10 +845,134 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         selection: TextSelection.collapsed(offset: updatedText.length),
       );
     });
+    _scheduleAutoSave();
+  }
+
+  Future<void> _manageOperationItems() async {
+    if (_saving || _items.isEmpty || _purchaseId == null) return;
+    _autoSaveTimer?.cancel();
+    final saved = await _saveCurrentItem();
+    if (!saved || !mounted) return;
+
+    final result = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Товары в операции'),
+        content: SizedBox(
+          width: 460,
+          height: 420,
+          child: ListView.builder(
+            itemCount: _items.length,
+            itemBuilder: (context, index) {
+              final item = _items[index];
+              final location = item['storage_location_name']?.toString() ?? '';
+              return ListTile(
+                title: Text(item['product_name']?.toString() ?? 'Товар'),
+                subtitle: Text('${item['warehouse_name'] ?? 'Без склада'}${location.isEmpty ? '' : ' • $location'}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Редактировать количество',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => Navigator.pop(dialogContext, index),
+                    ),
+                    IconButton(
+                      tooltip: 'Убрать товар из операции',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => Navigator.pop(dialogContext, -index - 1),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Закрыть'))],
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result >= 0) {
+      await _selectItem(result);
+    } else {
+      await _removeOperationItem(-result - 1);
+    }
+  }
+
+  Future<void> _removeOperationItem(int index) async {
+    if (index < 0 || index >= _items.length || _items.length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В операции должен остаться хотя бы один товар.')),
+      );
+      return;
+    }
+    final item = _items[index];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Убрать товар из операции?'),
+        content: Text('«${item['product_name']}» не будет включён в эту операцию. В каталоге товар останется.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Убрать')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _purchaseId == null) return;
+    _autoSaveTimer?.cancel();
+    final db = await _databaseHelper.database;
+    final locationId = item['storage_location_id'];
+    final locationCondition = locationId == null ? 'storage_location_id IS NULL' : 'storage_location_id = ?';
+    final args = <Object?>[_purchaseId, item['warehouse_id'], item['product_id'], ?locationId];
+    await db.transaction((txn) async {
+      final purchaseRows = await txn.query(
+        'purchases',
+        columns: ['status'],
+        where: 'id = ?',
+        whereArgs: [_purchaseId],
+        limit: 1,
+      );
+      final isCompleted = purchaseRows.isNotEmpty && purchaseRows.first['status'] == 'completed';
+      final existing = await txn.query('purchase_items',
+        where: 'purchase_id = ? AND warehouse_id = ? AND product_id = ? AND $locationCondition',
+        whereArgs: args, limit: 1);
+      if (isCompleted) {
+        if (existing.isNotEmpty) {
+          await txn.delete('purchase_items', where: 'id = ?', whereArgs: [existing.first['id']]);
+        }
+      } else if (existing.isEmpty) {
+        await txn.insert('purchase_items', {
+          'purchase_id': _purchaseId,
+          'product_id': item['product_id'],
+          'warehouse_id': item['warehouse_id'],
+          'product_name': item['product_name'],
+          'warehouse_name': item['warehouse_name'],
+          'storage_location_id': item['storage_location_id'],
+          'storage_location_name': item['storage_location_name'] ?? '',
+          'supplier_name': null,
+          'quantity': 0,
+          'unit': item['default_unit']?.toString() ?? 'шт',
+          'item_order': index,
+          'is_received': 0,
+        });
+      } else {
+        await txn.update('purchase_items', {'quantity': 0, 'item_order': index},
+          where: 'id = ?', whereArgs: [existing.first['id']]);
+      }
+      await txn.update('purchases', {'updated_at': DateTime.now().toIso8601String()},
+        where: 'id = ?', whereArgs: [_purchaseId]);
+    });
+    setState(() {
+      _items.removeAt(index);
+      if (_index > index) _index--;
+      if (_index >= _items.length) _index = _items.length - 1;
+    });
+    await _loadQuantityForCurrentItem();
   }
 
   Future<void> _confirmExit() async {
     if (_saving) return;
+    _autoSaveTimer?.cancel();
 
     final shouldExit = await showDialog<bool>(
       context: context,
@@ -752,6 +1002,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       final saved = await _saveCurrentItem();
       if (!saved || !mounted) return;
 
+      _autoSaveTimer?.cancel();
       Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -764,6 +1015,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
 
   Future<void> _openCatalog() async {
     if (_purchaseId == null || _saving) return;
+    _autoSaveTimer?.cancel();
 
     try {
       setState(() => _saving = true);
@@ -921,6 +1173,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           title: Text(widget.operationType),
           actions: [
             IconButton(
+              tooltip: 'Редактировать или убрать товар',
+              icon: const Icon(Icons.edit_note),
+              onPressed: _items.isEmpty || _saving ? null : _manageOperationItems,
+            ),
+            IconButton(
               tooltip: 'Каталог',
               icon: const Icon(Icons.list_alt),
               onPressed: _items.isEmpty || _saving ? null : _openCatalog,
@@ -1002,9 +1259,10 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                                     selected: _unit == unit,
                                     onSelected: _saving
                                         ? null
-                                        : (_) => setState(
-                                              () => _unit = unit,
-                                            ),
+                                        : (_) {
+                                              setState(() => _unit = unit);
+                                              _scheduleAutoSave();
+                                            },
                                   ),
                                 ActionChip(
                                   avatar: const Icon(Icons.add, size: 18),

@@ -11,12 +11,14 @@ class PurchaseReviewPage extends StatefulWidget {
     required this.operationType,
     this.databaseHelper,
     this.editingCompleted = false,
+    this.initialDeliveryDate,
   });
 
   final int purchaseId;
   final String operationType;
   final DatabaseHelper? databaseHelper;
   final bool editingCompleted;
+  final DateTime? initialDeliveryDate;
 
   @override
   State<PurchaseReviewPage> createState() => _PurchaseReviewPageState();
@@ -80,6 +82,17 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
       final db = await _databaseHelper.database;
       final completedAt = DateTime.now();
       final now = completedAt.toIso8601String();
+      final purchaseRows = await db.query(
+        'purchases',
+        columns: ['requested_delivery_date'],
+        where: 'id = ?',
+        whereArgs: [widget.purchaseId],
+        limit: 1,
+      );
+      final storedDate = purchaseRows.isEmpty
+          ? null
+          : DateTime.tryParse(purchaseRows.first['requested_delivery_date']?.toString() ?? '');
+      final requestedDeliveryDate = widget.initialDeliveryDate ?? storedDate;
       final items = await db.query(
         'purchase_items',
         where: 'purchase_id = ? AND quantity > 0',
@@ -104,9 +117,10 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
               schedule = supplierRows.first['delivery_days']?.toString() ?? '';
             }
           }
-          final deliveryDate = widget.operationType == 'Закупка'
-              ? DateTime(completedAt.year, completedAt.month, completedAt.day)
-              : nextDeliveryDate(completedAt, schedule);
+          final deliveryDate = requestedDeliveryDate ??
+              (widget.operationType == 'Закупка'
+                  ? DateTime(completedAt.year, completedAt.month, completedAt.day)
+                  : nextDeliveryDate(completedAt, schedule));
           await db.update(
             'purchase_items',
             {
@@ -118,6 +132,14 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
           );
         }
       }
+
+      // Draft-only zero-quantity rows mark products deliberately skipped.
+      // They are no longer needed once the operation is completed.
+      await db.delete(
+        'purchase_items',
+        where: 'purchase_id = ? AND (quantity IS NULL OR quantity <= 0)',
+        whereArgs: [widget.purchaseId],
+      );
 
       await db.update(
         'purchases',

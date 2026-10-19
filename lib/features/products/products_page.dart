@@ -153,6 +153,183 @@ class _ProductsPageState extends State<ProductsPage> {
     await _loadData();
   }
 
+  Future<void> _editProductLocations(Map<String, Object?> product) async {
+    final db = await DatabaseHelper.instance.database;
+    final productId = product['id'] as int;
+    final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
+    final locations = await db.query('storage_locations', orderBy: 'name COLLATE NOCASE');
+    final existing = await db.query(
+      'product_warehouses',
+      where: 'product_id = ?',
+      whereArgs: [productId],
+      orderBy: 'warehouse_id',
+    );
+    final assignments = existing.map((row) => _ProductLocationDraft(
+      warehouseId: row['warehouse_id'] as int,
+      storageLocationId: row['storage_location_id'] as int?,
+    )).toList();
+    if (assignments.isEmpty) assignments.add(_ProductLocationDraft());
+
+    if (!mounted) return;
+    final shouldSave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Склады и места: ${product['name']}'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final assignment in assignments)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: DropdownButtonFormField<int>(
+                              key: ValueKey('warehouse-${identityHashCode(assignment)}-${assignment.warehouseId}'),
+                              initialValue: assignment.warehouseId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Склад',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: warehouses.where((warehouse) {
+                                final id = warehouse['id'] as int;
+                                return !assignments.any((other) =>
+                                  !identical(other, assignment) && other.warehouseId == id);
+                              }).map((warehouse) => DropdownMenuItem<int>(
+                                value: warehouse['id'] as int,
+                                child: Text(warehouse['name'].toString(), overflow: TextOverflow.ellipsis),
+                              )).toList(),
+                              onChanged: (value) => setDialogState(() {
+                                assignment.warehouseId = value;
+                                assignment.storageLocationId = null;
+                              }),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 5,
+                            child: DropdownButtonFormField<int?>(
+                              key: ValueKey('location-${identityHashCode(assignment)}-${assignment.warehouseId}-${assignment.storageLocationId}'),
+                              initialValue: assignment.storageLocationId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Место хранения',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: [
+                                const DropdownMenuItem<int?>(value: null, child: Text('Весь склад')),
+                                ...locations.where((location) =>
+                                  location['warehouse_id'] == assignment.warehouseId
+                                ).map((location) => DropdownMenuItem<int?>(
+                                  value: location['id'] as int,
+                                  child: Text(location['name'].toString(), overflow: TextOverflow.ellipsis),
+                                )),
+                              ],
+                              onChanged: assignment.warehouseId == null
+                                  ? null
+                                  : (value) => setDialogState(() => assignment.storageLocationId = value),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Убрать привязку',
+                            onPressed: assignments.length <= 1 ? null : () => setDialogState(() => assignments.remove(assignment)),
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: warehouses.length <= assignments.where((row) => row.warehouseId != null).map((row) => row.warehouseId).toSet().length
+                          ? null
+                          : () => setDialogState(() => assignments.add(_ProductLocationDraft())),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Добавить склад'),
+                    ),
+                  ),
+                  if (warehouses.isEmpty)
+                    const Text('Сначала добавьте склад в справочнике.'),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Сохранить')),
+          ],
+        ),
+      ),
+    );
+
+    if (shouldSave != true || !mounted) return;
+    final selected = assignments.where((row) => row.warehouseId != null).toList();
+    final selectedWarehouseIds = selected.map((row) => row.warehouseId!).toSet();
+    if (selectedWarehouseIds.length != selected.length) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Каждый склад можно указать только один раз.')),
+      );
+      return;
+    }
+    for (final assignment in selected) {
+      if (assignment.storageLocationId != null &&
+          !locations.any((location) =>
+            location['id'] == assignment.storageLocationId &&
+            location['warehouse_id'] == assignment.warehouseId)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Место хранения не относится к выбранному складу.')),
+        );
+        return;
+      }
+    }
+
+    await db.transaction((txn) async {
+      final oldRows = await txn.query(
+        'product_warehouses',
+        where: 'product_id = ?',
+        whereArgs: [productId],
+      );
+      for (final old in oldRows) {
+        final warehouseId = old['warehouse_id'] as int;
+        final updated = selected.where((row) => row.warehouseId == warehouseId).toList();
+        if (updated.isEmpty) {
+          await txn.delete(
+            'product_warehouses',
+            where: 'product_id = ? AND warehouse_id = ?',
+            whereArgs: [productId, warehouseId],
+          );
+        } else {
+          await txn.update(
+            'product_warehouses',
+            {'storage_location_id': updated.first.storageLocationId},
+            where: 'product_id = ? AND warehouse_id = ?',
+            whereArgs: [productId, warehouseId],
+          );
+        }
+      }
+      for (final assignment in selected) {
+        if (!oldRows.any((row) => row['warehouse_id'] == assignment.warehouseId)) {
+          await txn.insert('product_warehouses', {
+            'product_id': productId,
+            'warehouse_id': assignment.warehouseId,
+            'storage_location_id': assignment.storageLocationId,
+          });
+        }
+      }
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Склады и места хранения сохранены.')),
+      );
+    }
+  }
+
   Future<void> _deleteProduct(Map<String, Object?> product) async {
     final id = product['id'] as int;
     final name = product['name'] as String;
@@ -315,6 +492,8 @@ class _ProductsPageState extends State<ProductsPage> {
                                 onSelected: (value) {
                                   if (value == 'edit') {
                                     _editProduct(product: product);
+                                  } else if (value == 'locations') {
+                                    _editProductLocations(product);
                                   } else if (value == 'delete') {
                                     _deleteProduct(product);
                                   }
@@ -323,6 +502,10 @@ class _ProductsPageState extends State<ProductsPage> {
                                   PopupMenuItem(
                                     value: 'edit',
                                     child: Text('Редактировать'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'locations',
+                                    child: Text('Склад и место хранения'),
                                   ),
                                   PopupMenuItem(
                                     value: 'delete',
@@ -573,4 +756,11 @@ class _ProductFormResult {
     required this.primarySupplierId,
     required this.backupSupplierIds,
   });
+}
+
+class _ProductLocationDraft {
+  int? warehouseId;
+  int? storageLocationId;
+
+  _ProductLocationDraft({this.warehouseId, this.storageLocationId});
 }

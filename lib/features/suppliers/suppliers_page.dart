@@ -1,7 +1,11 @@
 
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/database_helper.dart';
+import 'supplier_import_export_service.dart';
 
 class SuppliersPage extends StatefulWidget {
   const SuppliersPage({super.key});
@@ -335,6 +339,52 @@ class _SuppliersPageState extends State<SuppliersPage> {
     await _loadSuppliers();
   }
 
+  Future<void> _exportSuppliers() async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final bytes = await SupplierImportExportService().exportExcel(db);
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Сохранить список поставщиков',
+        fileName: 'Поставщики.xlsx',
+        type: FileType.custom,
+        allowedExtensions: ['xlsx'],
+        bytes: Uint8List.fromList(bytes),
+      );
+      if (savedPath == null || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Файл поставщиков сохранён: $savedPath')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось экспортировать поставщиков: $e')),
+      );
+    }
+  }
+
+  Future<void> _importSuppliers() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['xlsx'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final db = await DatabaseHelper.instance.database;
+      final count = await SupplierImportExportService().importExcel(db, picked.files.single);
+      await _loadSuppliers();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Импортировано поставщиков: $count. Существующие записи обновлены по ID или названию.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось импортировать поставщиков: $e')),
+      );
+    }
+  }
+
   void _toggleSelected(int id) {
     setState(() { if (!_selectedIds.add(id)) _selectedIds.remove(id); });
   }
@@ -345,6 +395,10 @@ class _SuppliersPageState extends State<SuppliersPage> {
       appBar: AppBar(
         title: Text(_selectedIds.isEmpty ? 'Список поставщиков' : 'Выбрано: ${_selectedIds.length}'),
         actions: [
+          if (_selectedIds.isEmpty) ...[
+            IconButton(tooltip: 'Импорт поставщиков из Excel', icon: const Icon(Icons.file_upload_outlined), onPressed: _importSuppliers),
+            IconButton(tooltip: 'Экспорт поставщиков в Excel', icon: const Icon(Icons.file_download_outlined), onPressed: _exportSuppliers),
+          ],
           if (_selectedIds.isNotEmpty) ...[
             IconButton(tooltip: 'Выбрать всех', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selectedIds.addAll(_suppliers.map((s) => s['id'] as int)))),
             IconButton(tooltip: 'Удалить выбранных', icon: const Icon(Icons.delete_outline), onPressed: _deleteSelected),

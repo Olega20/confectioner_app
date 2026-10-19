@@ -8,10 +8,12 @@ class PurchaseStartPage extends StatefulWidget {
     super.key,
     required this.operationType,
     this.databaseHelper,
+    this.initialDeliveryDate,
   });
 
   final String operationType;
   final DatabaseHelper? databaseHelper;
+  final DateTime? initialDeliveryDate;
 
   @override
   State<PurchaseStartPage> createState() => _PurchaseStartPageState();
@@ -20,6 +22,7 @@ class PurchaseStartPage extends StatefulWidget {
 class _PurchaseStartPageState extends State<PurchaseStartPage> {
   List<Map<String, Object?>> _warehouses = [];
   List<Map<String, Object?>> _locations = [];
+  List<Map<String, Object?>> _drafts = [];
   final Set<String> _selectedKeys = {};
   bool _loading = true;
 
@@ -59,6 +62,12 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
     try {
       final db = await _databaseHelper.database;
       final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
+      final drafts = await db.query(
+        'purchases',
+        where: 'status = ? AND operation_type = ?',
+        whereArgs: ['draft', widget.operationType],
+        orderBy: 'updated_at DESC',
+      );
       final rows = <Map<String, Object?>>[];
       for (final warehouse in warehouses) {
         final warehouseId = warehouse['id'] as int;
@@ -90,6 +99,7 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
       setState(() {
         _warehouses = warehouses;
         _locations = rows;
+        _drafts = drafts;
         _loading = false;
       });
     } catch (e) {
@@ -99,6 +109,19 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
         SnackBar(content: Text('Не удалось загрузить места хранения: $e')),
       );
     }
+  }
+
+  Future<void> _resumeDraft(int purchaseId) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) => PurchaseProductPage(
+        operationType: widget.operationType,
+        warehouses: const [],
+        databaseHelper: widget.databaseHelper,
+        existingPurchaseId: purchaseId,
+        initialDeliveryDate: widget.initialDeliveryDate,
+      ),
+    ));
+    if (mounted) await _loadLocations();
   }
 
   Future<void> _continue() async {
@@ -174,6 +197,7 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
           warehouses: selected,
           operationType: widget.operationType,
           databaseHelper: widget.databaseHelper,
+          initialDeliveryDate: widget.initialDeliveryDate,
         ),
       ));
     } catch (e) {
@@ -226,6 +250,40 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
                         ],
                       ),
                     ),
+                    if (_drafts.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Черновики — можно продолжить', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              height: 86,
+                              child: ListView(
+                                scrollDirection: Axis.horizontal,
+                                children: [
+                                  for (final draft in _drafts)
+                                    SizedBox(
+                                      width: 280,
+                                      child: Card(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        child: ListTile(
+                                          dense: true,
+                                          leading: const Icon(Icons.restore),
+                                          title: Text(widget.operationType),
+                                          subtitle: Text('Обновлено: ${draft['updated_at'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                          trailing: const Icon(Icons.play_arrow),
+                                          onTap: () => _resumeDraft(draft['id'] as int),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     Expanded(
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),

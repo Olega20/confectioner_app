@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 12,
+      version: 14,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -33,6 +33,7 @@ class DatabaseHelper {
         await _createTables(db);
         await _createPurchaseTables(db);
         await _createAppSettingsTable(db);
+        await db.insert('app_info', {'id': 1, 'schema_version': 14}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -186,6 +187,52 @@ class DatabaseHelper {
         }
         if (oldVersion < 12) {
           await _createAppSettingsTable(db);
+        }
+        if (oldVersion < 13) {
+          final purchaseColumns = await db.rawQuery('PRAGMA table_info(purchases)');
+          if (!purchaseColumns.any((column) => column['name'] == 'requested_delivery_date')) {
+            await db.execute('ALTER TABLE purchases ADD COLUMN requested_delivery_date TEXT');
+          }
+        }
+        if (oldVersion < 14) {
+          // A purchase can select multiple storage locations within one physical
+          // warehouse. The previous primary key (purchase_id, warehouse_id)
+          // prevented saving that valid selection.
+          await db.execute('''
+            CREATE TABLE purchase_warehouses_new (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              purchase_id INTEGER NOT NULL,
+              warehouse_id INTEGER NOT NULL,
+              warehouse_name TEXT NOT NULL,
+              warehouse_order INTEGER NOT NULL,
+              storage_location_id INTEGER,
+              storage_location_name TEXT NOT NULL DEFAULT '',
+              FOREIGN KEY (purchase_id) REFERENCES purchases(id)
+                ON DELETE CASCADE
+            )
+          ''');
+          await db.execute('''
+            INSERT INTO purchase_warehouses_new (
+              purchase_id, warehouse_id, warehouse_name, warehouse_order,
+              storage_location_id, storage_location_name
+            )
+            SELECT purchase_id, warehouse_id, warehouse_name, warehouse_order,
+                   storage_location_id, storage_location_name
+            FROM purchase_warehouses
+          ''');
+          await db.execute('DROP TABLE purchase_warehouses');
+          await db.execute('ALTER TABLE purchase_warehouses_new RENAME TO purchase_warehouses');
+          await db.execute('''
+            CREATE UNIQUE INDEX idx_purchase_warehouses_location_selection
+            ON purchase_warehouses(purchase_id, warehouse_id, storage_location_id)
+            WHERE storage_location_id IS NOT NULL
+          ''');
+          await db.execute('''
+            CREATE UNIQUE INDEX idx_purchase_warehouses_whole_selection
+            ON purchase_warehouses(purchase_id, warehouse_id)
+            WHERE storage_location_id IS NULL
+          ''');
+          await db.insert('app_info', {'id': 1, 'schema_version': 14}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -354,22 +401,33 @@ class DatabaseHelper {
         completed_at TEXT,
         current_warehouse_index INTEGER NOT NULL DEFAULT 0,
         current_product_index INTEGER NOT NULL DEFAULT 0,
-        operation_type TEXT NOT NULL DEFAULT 'Закупка'
+        operation_type TEXT NOT NULL DEFAULT 'Закупка',
+        requested_delivery_date TEXT
       )
     ''');
 
     await db.execute('''
       CREATE TABLE IF NOT EXISTS purchase_warehouses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
         purchase_id INTEGER NOT NULL,
         warehouse_id INTEGER NOT NULL,
         warehouse_name TEXT NOT NULL,
         warehouse_order INTEGER NOT NULL,
         storage_location_id INTEGER,
         storage_location_name TEXT NOT NULL DEFAULT '',
-        PRIMARY KEY (purchase_id, warehouse_id),
         FOREIGN KEY (purchase_id) REFERENCES purchases(id)
           ON DELETE CASCADE
       )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_warehouses_location_selection
+      ON purchase_warehouses(purchase_id, warehouse_id, storage_location_id)
+      WHERE storage_location_id IS NOT NULL
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_warehouses_whole_selection
+      ON purchase_warehouses(purchase_id, warehouse_id)
+      WHERE storage_location_id IS NULL
     ''');
 
     await db.execute('''

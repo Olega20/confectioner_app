@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app_theme.dart';
 import '../../data/database_helper.dart';
+import 'purchase_start_page.dart';
 
 class DeliveryCalendarPage extends StatefulWidget {
   const DeliveryCalendarPage({super.key, this.initialDate});
@@ -46,6 +47,29 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     _selectedDate = widget.initialDate ?? DateTime.now();
     _visibleMonth = DateTime(_selectedDate.year, _selectedDate.month);
     _loadData();
+  }
+
+  Future<void> _addOperationForSelectedDate() async {
+    final operationType = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Добавить операцию на ${_formatDate(_selectedDate)}'),
+        content: const Text('Что нужно добавить?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
+          OutlinedButton(onPressed: () => Navigator.pop(dialogContext, 'Заказ'), child: const Text('Заказ')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, 'Закупка'), child: const Text('Закупка')),
+        ],
+      ),
+    );
+    if (operationType == null || !mounted) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) => PurchaseStartPage(
+        operationType: operationType,
+        initialDeliveryDate: _selectedDate,
+      ),
+    ));
+    if (mounted) await _loadData();
   }
 
   Future<void> _loadData() async {
@@ -346,10 +370,29 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     final phone = supplier['phone']?.toString().trim() ?? '';
     final channel = supplier['preferred_channel']?.toString() ?? 'Поделиться';
     final rawTemplate = supplier['message_template']?.toString() ?? '';
-    final template = rawTemplate.trim().isEmpty ? '{items}' : rawTemplate;
-    final itemLines = items.map((item) =>
-      '${item['product_name']} ${_formatQuantity(item['quantity'])} ${item['unit'] ?? 'шт'}'
-    ).join('\n');
+    final template = rawTemplate.trim().isEmpty ? 'Здравствуйте! {items}' : rawTemplate;
+
+    // Группируем строки по складу, чтобы поставщик видел отдельное место доставки
+    // для каждой группы. Заголовок склада показываем даже при одном складе.
+    final itemsByWarehouse = <String, List<Map<String, Object?>>>{};
+    for (final item in items) {
+      final rawWarehouse = item['warehouse_name']?.toString().trim() ?? '';
+      final warehouseName = rawWarehouse.isEmpty ? 'Склад не указан' : rawWarehouse;
+      final warehouseKey = warehouseName.toLowerCase();
+      itemsByWarehouse.putIfAbsent(warehouseKey, () => <Map<String, Object?>>[]);
+      itemsByWarehouse[warehouseKey]!.add(item);
+    }
+
+    final warehouseBlocks = <String>[];
+    for (final warehouseItems in itemsByWarehouse.values) {
+      final rawWarehouse = warehouseItems.first['warehouse_name']?.toString().trim() ?? '';
+      final warehouseName = rawWarehouse.isEmpty ? 'Склад не указан' : rawWarehouse;
+      final productLines = warehouseItems.map((item) =>
+        '${item['product_name']} ${_formatQuantity(item['quantity'])} ${item['unit'] ?? 'шт'}'
+      ).join('\n');
+      warehouseBlocks.add('"$warehouseName"\n\n$productLines');
+    }
+    final itemLines = 'Заявка на\n\n${warehouseBlocks.join('\n\n')}';
     final message = template.replaceAll('{supplier}', supplierName).replaceAll('{items}', itemLines).replaceAll('{date}', _formatDate(_selectedDate));
     if (!mounted) return;
     final confirmed = await showDialog<bool>(
@@ -542,7 +585,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     final cellCount = ((firstWeekday + daysInMonth + 6) ~/ 7) * 7;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Календарь поставок'), actions: [IconButton(tooltip: 'Заявки поставщикам', icon: const Icon(Icons.send_outlined), onPressed: _loading ? null : _showRequestList)]),
+      appBar: AppBar(title: const Text('Календарь поставок'), actions: [IconButton(tooltip: 'Добавить закупку или заказ на выбранную дату', icon: const Icon(Icons.add_shopping_cart), onPressed: _loading ? null : _addOperationForSelectedDate), IconButton(tooltip: 'Заявки поставщикам', icon: const Icon(Icons.send_outlined), onPressed: _loading ? null : _showRequestList)]),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
