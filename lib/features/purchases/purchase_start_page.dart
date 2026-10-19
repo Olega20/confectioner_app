@@ -4,9 +4,14 @@ import '../../data/database_helper.dart';
 import 'purchase_product_page.dart';
 
 class PurchaseStartPage extends StatefulWidget {
-  const PurchaseStartPage({super.key, required this.operationType});
+  const PurchaseStartPage({
+    super.key,
+    required this.operationType,
+    this.databaseHelper,
+  });
 
   final String operationType;
+  final DatabaseHelper? databaseHelper;
 
   @override
   State<PurchaseStartPage> createState() => _PurchaseStartPageState();
@@ -17,6 +22,9 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
   List<Map<String, Object?>> _locations = [];
   final Set<String> _selectedKeys = {};
   bool _loading = true;
+
+  DatabaseHelper get _databaseHelper =>
+      widget.databaseHelper ?? DatabaseHelper.instance;
 
   bool get _isTransfer => widget.operationType == 'Перемещение';
 
@@ -49,7 +57,7 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
 
   Future<void> _loadLocations() async {
     try {
-      final db = await DatabaseHelper.instance.database;
+      final db = await _databaseHelper.database;
       final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
       final rows = <Map<String, Object?>>[];
       for (final warehouse in warehouses) {
@@ -93,7 +101,7 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
     }
   }
 
-  void _continue() {
+  Future<void> _continue() async {
     if (_selectedKeys.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -104,6 +112,7 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
       );
       return;
     }
+
     final selected = _isTransfer
         ? _warehouses
             .map((warehouse) => <String, Object?>{
@@ -116,12 +125,63 @@ class _PurchaseStartPageState extends State<PurchaseStartPage> {
             .toList()
         : _locations.where((row) => _selectedKeys.contains(_key(row))).toList();
 
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PurchaseProductPage(
-        warehouses: selected,
-        operationType: widget.operationType,
-      ),
-    ));
+    // Validate the chosen warehouse/location and operation category before
+    // pushing the purchase screen. An empty product list must never create an
+    // unfinishable draft purchase.
+    try {
+      final db = await _databaseHelper.database;
+      final flag = switch (widget.operationType) {
+        'Закупка' => 'p.purchase_enabled',
+        'Перемещение' => 'p.transfer_enabled',
+        _ => 'p.order_enabled',
+      };
+
+      var hasMatchingProducts = false;
+      for (final row in selected) {
+        final warehouseId = row['warehouse_id'] as int;
+        final locationId = row['storage_location_id'];
+        final rows = _isTransfer
+            ? await db.rawQuery(
+                'SELECT 1 FROM products p '
+                'INNER JOIN product_warehouses pw ON pw.product_id = p.id '
+                'WHERE pw.warehouse_id = ? AND $flag = 1 LIMIT 1',
+                [warehouseId],
+              )
+            : await db.rawQuery(
+                'SELECT 1 FROM products p '
+                'INNER JOIN product_warehouses pw ON pw.product_id = p.id '
+                'WHERE pw.warehouse_id = ? '
+                'AND ${locationId == null ? 'pw.storage_location_id IS NULL' : 'pw.storage_location_id = ?'} '
+                'AND $flag = 1 LIMIT 1',
+                locationId == null ? [warehouseId] : [warehouseId, locationId],
+              );
+        if (rows.isNotEmpty) {
+          hasMatchingProducts = true;
+          break;
+        }
+      }
+
+      if (!mounted) return;
+      if (!hasMatchingProducts) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Нет подходящих товаров')),
+        );
+        return;
+      }
+
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PurchaseProductPage(
+          warehouses: selected,
+          operationType: widget.operationType,
+          databaseHelper: widget.databaseHelper,
+        ),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось проверить товары: $e')),
+      );
+    }
   }
 
   @override
