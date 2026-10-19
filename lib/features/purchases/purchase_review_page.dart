@@ -10,11 +10,13 @@ class PurchaseReviewPage extends StatefulWidget {
     required this.purchaseId,
     required this.operationType,
     this.databaseHelper,
+    this.editingCompleted = false,
   });
 
   final int purchaseId;
   final String operationType;
   final DatabaseHelper? databaseHelper;
+  final bool editingCompleted;
 
   @override
   State<PurchaseReviewPage> createState() => _PurchaseReviewPageState();
@@ -85,6 +87,9 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
       );
       if (widget.operationType != 'Перемещение') {
         for (final item in items) {
+          if (widget.editingCompleted && item['is_received'] == 1) {
+            continue;
+          }
           final supplierName = item['supplier_name']?.toString().trim() ?? '';
           var schedule = '';
           if (supplierName.isNotEmpty) {
@@ -106,7 +111,7 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
             'purchase_items',
             {
               'delivery_date': '${deliveryDate.year.toString().padLeft(4, '0')}-${deliveryDate.month.toString().padLeft(2, '0')}-${deliveryDate.day.toString().padLeft(2, '0')}',
-              'is_received': 0,
+              if (!widget.editingCompleted) 'is_received': 0,
             },
             where: 'id = ?',
             whereArgs: [item['id']],
@@ -121,8 +126,10 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
           'completed_at': now,
           'updated_at': now,
         },
-        where: 'id = ? AND status = ?',
-        whereArgs: [widget.purchaseId, 'draft'],
+        where: widget.editingCompleted ? 'id = ?' : 'id = ? AND status = ?',
+        whereArgs: widget.editingCompleted
+            ? [widget.purchaseId]
+            : [widget.purchaseId, 'draft'],
       );
 
       if (!mounted) return;
