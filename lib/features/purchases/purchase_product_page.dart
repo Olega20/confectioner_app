@@ -57,39 +57,14 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   Future<void> _loadItems() async {
     try {
       final db = await _databaseHelper.database;
-      final customUnitRows = await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
-      _units = [..._units, ...customUnitRows.map((row) => row['name'].toString()).where((name) => !_units.contains(name))];
-      final now = DateTime.now().toIso8601String();
-
-      final purchaseId = await db.insert('purchases', {
-        'status': 'draft',
-        'operation_type': widget.operationType,
-        'created_at': now,
-        'updated_at': now,
-        'current_warehouse_index': 0,
-        'current_product_index': 0,
-      });
-
-      for (var i = 0; i < widget.warehouses.length; i++) {
-        final warehouse = widget.warehouses[i];
-
-        final existingWarehouse = await db.query(
-          'purchase_warehouses',
-          where: 'purchase_id = ? AND warehouse_id = ?',
-          whereArgs: [purchaseId, warehouse['warehouse_id']],
-          limit: 1,
-        );
-        if (existingWarehouse.isEmpty) {
-          await db.insert('purchase_warehouses', {
-            'purchase_id': purchaseId,
-            'warehouse_id': warehouse['warehouse_id'],
-            'warehouse_name': warehouse['warehouse_name'],
-            'warehouse_order': i,
-            'storage_location_id': warehouse['storage_location_id'],
-            'storage_location_name': warehouse['storage_location_name'] ?? '',
-          });
-        }
-      }
+      final customUnitRows =
+          await db.query('custom_units', orderBy: 'name COLLATE NOCASE');
+      _units = [
+        ..._units,
+        ...customUnitRows
+            .map((row) => row['name'].toString())
+            .where((name) => !_units.contains(name)),
+      ];
 
       final flag = switch (widget.operationType) {
         'Закупка' => 'p.purchase_enabled',
@@ -97,8 +72,9 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         _ => 'p.order_enabled',
       };
 
+      // Load the eligible products first. Do not create a draft purchase or
+      // its warehouse links until we know this operation has something to do.
       final result = <Map<String, Object?>>[];
-
       for (final warehouse in widget.warehouses) {
         final warehouseId = warehouse['warehouse_id'] as int;
         final locationId = warehouse['storage_location_id'];
@@ -127,35 +103,64 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
               ''', locationId == null ? [warehouseId] : [warehouseId, locationId]);
 
         for (final product in products) {
-          final productLocationId = product['storage_location_id'];
           result.add({
             'product_id': product['id'],
             'product_name': product['name'],
             'default_unit': product['default_unit']?.toString() ?? 'шт',
             'warehouse_id': warehouseId,
             'warehouse_name': warehouse['warehouse_name'],
-            'storage_location_id': productLocationId,
-            'storage_location_name': product['storage_location_name']?.toString() ?? '',
+            'storage_location_id': product['storage_location_id'],
+            'storage_location_name':
+                product['storage_location_name']?.toString() ?? '',
           });
         }
       }
 
       if (!mounted) return;
+      if (result.isEmpty) {
+        setState(() => _loading = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final navigator = Navigator.of(context);
+          if (navigator.canPop()) navigator.pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Нет подходящих товаров')),
+          );
+        });
+        return;
+      }
+
+      final now = DateTime.now().toIso8601String();
+      final purchaseId = await db.insert('purchases', {
+        'status': 'draft',
+        'operation_type': widget.operationType,
+        'created_at': now,
+        'updated_at': now,
+        'current_warehouse_index': 0,
+        'current_product_index': 0,
+      });
+
+      for (var i = 0; i < widget.warehouses.length; i++) {
+        final warehouse = widget.warehouses[i];
+        await db.insert('purchase_warehouses', {
+          'purchase_id': purchaseId,
+          'warehouse_id': warehouse['warehouse_id'],
+          'warehouse_name': warehouse['warehouse_name'],
+          'warehouse_order': i,
+          'storage_location_id': warehouse['storage_location_id'],
+          'storage_location_name': warehouse['storage_location_name'] ?? '',
+        });
+      }
 
       setState(() {
         _purchaseId = purchaseId;
         _items = result;
         _loading = false;
       });
-
-      if (result.isNotEmpty) {
-        await _loadQuantityForCurrentItem();
-      }
+      await _loadQuantityForCurrentItem();
     } catch (e) {
       if (!mounted) return;
-
       setState(() => _loading = false);
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось загрузить товары: $e')),
       );
