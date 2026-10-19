@@ -1,6 +1,5 @@
 ﻿allprojects {
     repositories {
-        maven { url = uri("D:/FlutterDownloads/maven") }
         google()
         mavenCentral()
     }
