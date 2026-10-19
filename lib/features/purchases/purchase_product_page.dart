@@ -811,48 +811,48 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
               height: MediaQuery.of(sheetContext).size.height * 0.8,
               child: ListView(
                 controller: catalogScrollController,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              children: [
-                for (final warehouseId in warehouseGroups.keys) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      (warehouseNames[warehouseId] ?? '').toUpperCase(),
-                      style: Theme.of(sheetContext)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  for (final warehouseId in warehouseGroups.keys) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        (warehouseNames[warehouseId] ?? '').toUpperCase(),
+                        style: Theme.of(sheetContext)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
-                  ),
-                  for (final i in warehouseGroups[warehouseId]!)
-                    Builder(
-                      builder: (context) {
-                        final product = _items[i];
-                        final key =
-                            '${product['warehouse_id']}_${product['product_id']}';
-                        final savedItem = savedByKey[key];
+                    for (final i in warehouseGroups[warehouseId]!)
+                      Builder(
+                        builder: (context) {
+                          final product = _items[i];
+                          final key =
+                              '${product['warehouse_id']}_${product['product_id']}';
+                          final savedItem = savedByKey[key];
 
-                        String quantityText = 'Не указано';
-                        if (savedItem != null &&
-                            savedItem['quantity'] != null) {
-                          quantityText =
-                              '${savedItem['quantity']} ${savedItem['unit'] ?? 'шт'}';
-                        }
+                          String quantityText = 'Не указано';
+                          if (savedItem != null &&
+                              savedItem['quantity'] != null) {
+                            quantityText =
+                                '${savedItem['quantity']} ${savedItem['unit'] ?? 'шт'}';
+                          }
 
-                        return ListTile(
-                          contentPadding: const EdgeInsets.only(
-                            left: 28,
-                            right: 16,
-                          ),
-                          title: Text(
-                            product['product_name'] as String,
-                          ),
-                          trailing: Text(quantityText),
-                          onTap: () => Navigator.pop(sheetContext, i),
-                        );
-                      },
-                    ),
-                ],
+                          return ListTile(
+                            contentPadding: const EdgeInsets.only(
+                              left: 28,
+                              right: 16,
+                            ),
+                            title: Text(
+                              product['product_name'] as String,
+                            ),
+                            trailing: Text(quantityText),
+                            onTap: () => Navigator.pop(sheetContext, i),
+                          );
+                        },
+                      ),
+                  ],
                 ],
               ),
             ),
