@@ -185,12 +185,45 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     if (selected == null || !mounted) return;
     try {
       final supplier = suppliers.firstWhere((row) => row['id'] == selected);
-      final changed = await db.update(
-        'purchase_items',
-        {'supplier_name': supplier['name']},
-        where: 'id = ? AND is_received = 0',
-        whereArgs: [item['id']],
-      );
+      final newSupplierName = supplier['name'].toString();
+      final oldSupplierName = item['supplier_name']?.toString() ?? '';
+      final deliveryDate = item['delivery_date']?.toString();
+      final purchaseId = item['purchase_id'];
+
+      // Update the actual purchase line, not just the calendar's in-memory
+      // grouping. Exports and supplier requests are generated from these rows.
+      final changed = await db.transaction((txn) async {
+        final count = await txn.update(
+          'purchase_items',
+          {'supplier_name': newSupplierName},
+          where: 'id = ? AND is_received = 0',
+          whereArgs: [item['id']],
+        );
+        if (count > 0 && purchaseId != null) {
+          await txn.update(
+            'purchases',
+            {'updated_at': DateTime.now().toIso8601String()},
+            where: 'id = ?',
+            whereArgs: [purchaseId],
+          );
+          // A previously prepared/sent-request marker for the new supplier
+          // must not suppress preparing the changed request for this date.
+          if (deliveryDate != null) {
+            await txn.delete(
+              'supplier_request_status',
+              where: 'delivery_date = ? AND lower(trim(supplier_name)) = lower(trim(?))',
+              whereArgs: [deliveryDate, newSupplierName],
+            );
+          }
+        }
+        return count;
+      });
+      if (oldSupplierName.trim().toLowerCase() !=
+          newSupplierName.trim().toLowerCase()) {
+        _sentRequestKeys.remove(
+          '${deliveryDate ?? _dateKey(_selectedDate)}|${newSupplierName.trim().toLowerCase()}',
+        );
+      }
       await _loadData();
       if (mounted && changed == 0) {
         ScaffoldMessenger.of(context).showSnackBar(
