@@ -11,11 +11,13 @@ class PurchaseProductPage extends StatefulWidget {
     required this.operationType,
     required this.warehouses,
     this.databaseHelper,
+    this.existingPurchaseId,
   });
 
   final String operationType;
   final List<Map<String, Object?>> warehouses;
   final DatabaseHelper? databaseHelper;
+  final int? existingPurchaseId;
 
   @override
   State<PurchaseProductPage> createState() => _PurchaseProductPageState();
@@ -66,6 +68,49 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
             .map((row) => row['name'].toString())
             .where((name) => !_units.contains(name)),
       ];
+
+      if (widget.existingPurchaseId != null) {
+        final purchaseRows = await db.query(
+          'purchases',
+          where: 'id = ?',
+          whereArgs: [widget.existingPurchaseId],
+          limit: 1,
+        );
+        final savedItems = await db.rawQuery('''
+          SELECT pi.product_id, pi.product_name, p.default_unit,
+                 pi.warehouse_id, pi.warehouse_name,
+                 pi.storage_location_id, pi.storage_location_name
+          FROM purchase_items pi
+          LEFT JOIN products p ON p.id = pi.product_id
+          WHERE pi.purchase_id = ?
+          ORDER BY pi.warehouse_name COLLATE NOCASE, pi.item_order, pi.id
+        ''', [widget.existingPurchaseId]);
+
+        if (!mounted) return;
+        if (purchaseRows.isEmpty || savedItems.isEmpty) {
+          setState(() => _loading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Не удалось открыть операцию для редактирования.')),
+          );
+          return;
+        }
+        setState(() {
+          _purchaseId = widget.existingPurchaseId;
+          _items = savedItems.map((row) => <String, Object?>{
+            'product_id': row['product_id'],
+            'product_name': row['product_name'],
+            'default_unit': row['default_unit']?.toString() ?? 'шт',
+            'warehouse_id': row['warehouse_id'],
+            'warehouse_name': row['warehouse_name'],
+            'storage_location_id': row['storage_location_id'],
+            'storage_location_name': row['storage_location_name']?.toString() ?? '',
+          }).toList();
+          _index = 0;
+          _loading = false;
+        });
+        await _loadQuantityForCurrentItem();
+        return;
+      }
 
       final flag = switch (widget.operationType) {
         'Закупка' => 'p.purchase_enabled',
@@ -263,7 +308,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
         );
       }
     } else {
-      final supplierName = await _getPrimarySupplierName(current);
+      final supplierName = widget.existingPurchaseId != null &&
+              existing.isNotEmpty &&
+              (existing.first['supplier_name']?.toString().trim().isNotEmpty ?? false)
+          ? existing.first['supplier_name']?.toString()
+          : await _getPrimarySupplierName(current);
 
       final itemData = <String, Object?>{
         'purchase_id': _purchaseId,
@@ -585,6 +634,7 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
               purchaseId: purchaseId,
               operationType: widget.operationType,
               databaseHelper: _databaseHelper,
+              editingCompleted: widget.existingPurchaseId != null,
             ),
           ),
         );
