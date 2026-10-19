@@ -11,7 +11,6 @@
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
-        maven { url = uri("D:/FlutterDownloads/maven") }
         google()
         mavenCentral()
         gradlePluginPortal()
