@@ -534,6 +534,11 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       );
       if (!mounted) return;
       setState(() {});
+      // Удаление строк может сдвинуть текущий индекс; при частичной ошибке
+      // перечитываем количество для фактически выбранной позиции.
+      if (failed > 0 && _items.isNotEmpty) {
+        await _loadCurrentQuantity();
+      }
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
