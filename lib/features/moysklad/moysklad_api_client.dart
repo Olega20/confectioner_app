@@ -173,4 +173,49 @@ class MoySkladApiClient {
       client.close(force: true);
     }
   }
+
+  Future<void> deleteInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl/entity/inventory/$inventoryId/positions/$positionId',
+      );
+      final request = await client.deleteUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось удалить позицию инвентаризации (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при удалении позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при удалении позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
 }
