@@ -195,8 +195,8 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
   Future<bool> _saveCurrent() async {
     if (_items.isEmpty) return false;
     final text = _quantityController.text.trim();
-    // Пустое поле в инвентаризации означает фактический остаток 0.
-    final quantity = text.isEmpty ? 0.0 : double.tryParse(text.replaceAll(',', '.'));
+    // Пустое поле остаётся незаполненным до финального решения пользователя.
+    final quantity = text.isEmpty ? null : double.tryParse(text.replaceAll(',', '.'));
     final db = await DatabaseHelper.instance.database;
     final current = _items[_index];
     if (text.isNotEmpty && (quantity == null || !quantity.isFinite || quantity < 0)) {
@@ -221,7 +221,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       'inventory_items',
       {
         'entered_quantity': quantity,
-        'is_entered': 1,
+        'is_entered': text.isEmpty ? 0 : 1,
         'sync_status': 'pending',
         'sync_error': null,
         'updated_at': DateTime.now().toIso8601String(),
@@ -230,7 +230,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       whereArgs: [widget.inventoryId, current['position_id']],
     );
     current['entered_quantity'] = quantity;
-    current['is_entered'] = 1;
+    current['is_entered'] = text.isEmpty ? 0 : 1;
     current['sync_status'] = 'pending';
     await db.update(
       'inventory_sessions',
@@ -317,27 +317,130 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         orderBy: 'item_order, id',
       );
       if (!mounted) return;
-      // Все оставшиеся незаполненными позиции будут отправлены с нулевым остатком.
+      // Пустые поля остаются пустыми до выбора пользователя в финальном списке.
       final missingRows = rows.where((row) => row['is_entered'] != 1).toList();
-      final confirmed = await showDialog<bool>(
+      final deleteIds = await showDialog<Set<String>>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Отправить инвентаризацию?'),
-          content: Text(
-            'В МойСклад будут отправлены количества для ${rows.length} позиций документа «${widget.inventoryName}». '
-            'Незаполненных позиций: ${missingRows.length}; для них будет отправлено количество 0.',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Отправить')),
-          ],
-        ),
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          final selectedForDeletion = <String>{};
+          return StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Пустые строки инвентаризации'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: MediaQuery.of(context).size.height * 0.55,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Пустых строк: ${missingRows.length}. Отметь те, которые нужно удалить из документа МойСклад. Остальные будут отправлены с количеством 0.',
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: missingRows.isEmpty
+                          ? const Center(child: Text('Пустых строк нет.'))
+                          : ListView.builder(
+                              itemCount: missingRows.length,
+                              itemBuilder: (context, index) {
+                                final row = missingRows[index];
+                                final positionId = row['position_id']?.toString() ?? '';
+                                return CheckboxListTile(
+                                  value: selectedForDeletion.contains(positionId),
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                  title: Text(row['product_name']?.toString() ?? 'Номенклатура'),
+                                  subtitle: Text(
+                                    '${row['unit'] ?? ''} · не заполнено',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onChanged: positionId.isEmpty
+                                      ? null
+                                      : (checked) => setDialogState(() {
+                                          if (checked == true) {
+                                            selectedForDeletion.add(positionId);
+                                          } else {
+                                            selectedForDeletion.remove(positionId);
+                                          }
+                                        }),
+                                );
+                              },
+                            ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Отмечено для удаления: ${selectedForDeletion.length}'),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(
+                    dialogContext,
+                    Set<String>.from(selectedForDeletion),
+                  ),
+                  child: const Text('Продолжить'),
+                ),
+              ],
+            ),
+          );
+        },
       );
-      if (confirmed != true || !mounted) return;
+      if (deleteIds == null || !mounted) return;
 
+      final deleteFailedIds = <String>{};
+      var deleted = 0;
+      var failed = 0;
+
+      // Сначала удаляем отмеченные позиции в самом МойСклад. При ошибке не
+      // превращаем такую позицию в ноль: это было бы неожиданным действием.
       for (final row in missingRows) {
         final positionId = row['position_id']?.toString() ?? '';
-        if (positionId.isEmpty) continue;
+        if (!deleteIds.contains(positionId)) continue;
+        try {
+          await _api.deleteInventoryPosition(
+            inventoryId: widget.inventoryId,
+            positionId: positionId,
+          );
+          await db.delete(
+            'inventory_items',
+            where: 'inventory_id = ? AND position_id = ?',
+            whereArgs: [widget.inventoryId, positionId],
+          );
+          _items.removeWhere(
+            (item) => item['position_id']?.toString() == positionId,
+          );
+          deleted++;
+        } catch (error) {
+          failed++;
+          deleteFailedIds.add(positionId);
+          await db.update(
+            'inventory_items',
+            {'sync_status': 'error', 'sync_error': error.toString()},
+            where: 'inventory_id = ? AND position_id = ?',
+            whereArgs: [widget.inventoryId, positionId],
+          );
+          final localIndex = _items.indexWhere(
+            (item) => item['position_id']?.toString() == positionId,
+          );
+          if (localIndex >= 0) {
+            _items[localIndex]['sync_status'] = 'error';
+            _items[localIndex]['sync_error'] = error.toString();
+          }
+        }
+      }
+
+      // Все незаполненные и не отмеченные для удаления позиции считаем нулевыми.
+      for (final row in missingRows) {
+        final positionId = row['position_id']?.toString() ?? '';
+        if (positionId.isEmpty ||
+            deleteIds.contains(positionId) ||
+            deleteFailedIds.contains(positionId)) {
+          continue;
+        }
         await db.update(
           'inventory_items',
           {
@@ -360,15 +463,15 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           _items[localIndex]['sync_error'] = null;
         }
       }
-      final rowsToSend = await db.query(
+
+      final rowsToSend = (await db.query(
         'inventory_items',
         where: 'inventory_id = ?',
         whereArgs: [widget.inventoryId],
         orderBy: 'item_order, id',
-      );
+      )).where((row) => !deleteFailedIds.contains(row['position_id']?.toString())).toList();
 
       var success = 0;
-      var failed = 0;
       final pendingRows = rowsToSend.where((row) => row['sync_status'] != 'sent').toList();
       for (final row in pendingRows) {
         final positionId = row['position_id']?.toString() ?? '';
@@ -429,7 +532,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(failed == 0 ? 'Отправлено' : 'Отправлено не полностью'),
-          content: Text('Успешно: $success. Ошибок: $failed. ${failed == 0 ? '' : 'Неудачные позиции отмечены и могут быть отправлены повторно.'}'),
+          content: Text('Обновлено позиций: $success. Удалено строк: $deleted. Ошибок: $failed. ${failed == 0 ? '' : 'Неудачные позиции отмечены и могут быть отправлены повторно.'}'),
           actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('ОК'))],
         ),
       );
