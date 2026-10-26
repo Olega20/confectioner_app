@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 14,
+      version: 15,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -33,7 +33,8 @@ class DatabaseHelper {
         await _createTables(db);
         await _createPurchaseTables(db);
         await _createAppSettingsTable(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 14}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _createInventoryTables(db);
+        await db.insert('app_info', {'id': 1, 'schema_version': 15}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -233,6 +234,10 @@ class DatabaseHelper {
             WHERE storage_location_id IS NULL
           ''');
           await db.insert('app_info', {'id': 1, 'schema_version': 14}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 15) {
+          await _createInventoryTables(db);
+          await db.insert('app_info', {'id': 1, 'schema_version': 15}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -461,4 +466,40 @@ class DatabaseHelper {
       ON purchase_items(purchase_id, item_order)
     ''');
   }
+
+  Future<void> _createInventoryTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_sessions (
+        inventory_id TEXT PRIMARY KEY,
+        inventory_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft',
+        current_index INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS inventory_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        inventory_id TEXT NOT NULL,
+        position_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT 'шт',
+        calculated_quantity REAL,
+        entered_quantity REAL,
+        is_entered INTEGER NOT NULL DEFAULT 0,
+        sync_status TEXT NOT NULL DEFAULT 'pending',
+        sync_error TEXT,
+        item_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        UNIQUE(inventory_id, position_id),
+        FOREIGN KEY (inventory_id) REFERENCES inventory_sessions(inventory_id)
+          ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_inventory_items_session
+      ON inventory_items(inventory_id, item_order, id)
+    ''');
+  }
+
 }

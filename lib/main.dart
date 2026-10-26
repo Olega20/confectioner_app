@@ -11,6 +11,7 @@ import 'features/purchases/purchase_start_page.dart';
 import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
+import 'features/moysklad/inventory_list_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +50,13 @@ class HomePage extends StatelessWidget {
         MaterialPageRoute<void>(
           builder: (_) => PurchaseStartPage(operationType: title),
         ),
+      );
+      return;
+    }
+
+    if (title == 'Инвентаризация') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const InventoryListPage()),
       );
       return;
     }
@@ -145,6 +153,12 @@ class HomePage extends StatelessWidget {
         subtitle: 'Подготовить заказ',
         icon: Icons.assignment_outlined,
         accent: Color(0xFF5274C8),
+      ),
+      const _HomeSection(
+        title: 'Инвентаризация',
+        subtitle: 'Сверить фактические остатки с МойСклад',
+        icon: Icons.fact_check_outlined,
+        accent: Color(0xFF3F7C59),
       ),
       const _HomeSection(
         title: 'Перемещение',

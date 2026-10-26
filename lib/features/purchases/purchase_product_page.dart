@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../data/database_helper.dart';
 import 'purchase_review_page.dart';
+import 'quantity_keyboard.dart';
 
 class PurchaseProductPage extends StatefulWidget {
   const PurchaseProductPage({
@@ -821,33 +822,6 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
     });
   }
 
-  void _pressKey(String key) {
-    if (_saving) return;
-
-    final text = _quantityController.text;
-    String updatedText = text;
-
-    if (key == '⌫') {
-      if (text.isNotEmpty) {
-        updatedText = text.substring(0, text.length - 1);
-      }
-    } else if (key == '.') {
-      if (!text.contains('.')) {
-        updatedText = text.isEmpty ? '0.' : '$text.';
-      }
-    } else {
-      updatedText = '$text$key';
-    }
-
-    setState(() {
-      _quantityController.value = TextEditingValue(
-        text: updatedText,
-        selection: TextSelection.collapsed(offset: updatedText.length),
-      );
-    });
-    _scheduleAutoSave();
-  }
-
   Future<void> _manageOperationItems() async {
     if (_saving || _items.isEmpty || _purchaseId == null) return;
     _autoSaveTimer?.cancel();
@@ -1199,6 +1173,10 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                   )
                 : Column(
                     children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                         child: InputDecorator(
@@ -1230,12 +1208,27 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                         padding: const EdgeInsets.all(16),
                         child: Column(
                           children: [
-                            Text(
-                              current['product_name'] as String,
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineMedium,
+                            SizedBox(
+                              height: 68,
+                              child: Center(
+                                child: Text(
+                                  current['product_name']?.toString() ?? '',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                    fontSize: (current['product_name']?.toString().length ?? 0) > 150
+                                        ? 11
+                                        : (current['product_name']?.toString().length ?? 0) > 100
+                                            ? 13
+                                            : (current['product_name']?.toString().length ?? 0) > 70
+                                                ? 16
+                                                : (current['product_name']?.toString().length ?? 0) > 40
+                                                    ? 19
+                                                    : 24,
+                                  ),
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 20),
                             TextField(
@@ -1279,35 +1272,15 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                           ],
                         ),
                       ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                          ),
-                          child: GridView.count(
-                            crossAxisCount: 3,
-                            childAspectRatio: 1.7,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                            children: [
-                              for (final key in [
-                                '7', '8', '9',
-                                '4', '5', '6',
-                                '1', '2', '3',
-                                '0', '.', '⌫',
-                              ])
-                                FilledButton.tonal(
-                                  onPressed: _saving
-                                      ? null
-                                      : () => _pressKey(key),
-                                  child: Text(
-                                    key,
-                                    style: const TextStyle(fontSize: 24),
-                                  ),
-                                ),
                             ],
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 4),
+                      QuantityKeyboard(
+                        controller: _quantityController,
+                        enabled: !_saving,
+                        onChanged: _scheduleAutoSave,
                       ),
                       SafeArea(
                         child: Padding(
