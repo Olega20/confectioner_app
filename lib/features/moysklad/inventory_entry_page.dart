@@ -189,7 +189,8 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
   Future<bool> _saveCurrent() async {
     if (_items.isEmpty) return false;
     final text = _quantityController.text.trim();
-    final quantity = text.isEmpty ? null : double.tryParse(text.replaceAll(',', '.'));
+    // Пустое поле в инвентаризации означает фактический остаток 0.
+    final quantity = text.isEmpty ? 0.0 : double.tryParse(text.replaceAll(',', '.'));
     final db = await DatabaseHelper.instance.database;
     final current = _items[_index];
     if (text.isNotEmpty && (quantity == null || !quantity.isFinite || quantity < 0)) {
@@ -214,7 +215,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       'inventory_items',
       {
         'entered_quantity': quantity,
-        'is_entered': text.isEmpty ? 0 : 1,
+        'is_entered': 1,
         'sync_status': 'pending',
         'sync_error': null,
         'updated_at': DateTime.now().toIso8601String(),
@@ -223,7 +224,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       whereArgs: [widget.inventoryId, current['position_id']],
     );
     current['entered_quantity'] = quantity;
-    current['is_entered'] = text.isEmpty ? 0 : 1;
+    current['is_entered'] = 1;
     current['sync_status'] = 'pending';
     await db.update(
       'inventory_sessions',
@@ -310,18 +311,47 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         orderBy: 'item_order, id',
       );
       if (!mounted) return;
-      final missing = rows.where((row) => row['is_entered'] != 1).length;
-      if (missing > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Заполни все позиции. Осталось: $missing.')),
+      // Все оставшиеся незаполненными позиции считаем нулевым остатком.
+      final missingRows = rows.where((row) => row['is_entered'] != 1).toList();
+      for (final row in missingRows) {
+        final positionId = row['position_id']?.toString() ?? '';
+        if (positionId.isEmpty) continue;
+        await db.update(
+          'inventory_items',
+          {
+            'entered_quantity': 0,
+            'is_entered': 1,
+            'sync_status': 'pending',
+            'sync_error': null,
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          where: 'inventory_id = ? AND position_id = ?',
+          whereArgs: [widget.inventoryId, positionId],
         );
-        return;
+        final localIndex = _items.indexWhere(
+          (item) => item['position_id']?.toString() == positionId,
+        );
+        if (localIndex >= 0) {
+          _items[localIndex]['entered_quantity'] = 0;
+          _items[localIndex]['is_entered'] = 1;
+          _items[localIndex]['sync_status'] = 'pending';
+          _items[localIndex]['sync_error'] = null;
+        }
       }
+      final rowsToSend = await db.query(
+        'inventory_items',
+        where: 'inventory_id = ?',
+        whereArgs: [widget.inventoryId],
+        orderBy: 'item_order, id',
+      );
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Отправить инвентаризацию?'),
-          content: Text('В МойСклад будут отправлены количества для ${rows.length} позиций документа «${widget.inventoryName}».'),
+          content: Text(
+            'В МойСклад будут отправлены количества для ${rowsToSend.length} позиций документа «${widget.inventoryName}». '
+            'Все незаполненные позиции будут отправлены с количеством 0.',
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Отправить')),
@@ -332,7 +362,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
 
       var success = 0;
       var failed = 0;
-      final pendingRows = rows.where((row) => row['sync_status'] != 'sent').toList();
+      final pendingRows = rowsToSend.where((row) => row['sync_status'] != 'sent').toList();
       for (final row in pendingRows) {
         final positionId = row['position_id']?.toString() ?? '';
         final quantity = (row['entered_quantity'] as num?)?.toDouble();
