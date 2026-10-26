@@ -433,6 +433,12 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         }
       }
 
+      if (_items.isEmpty) {
+        _index = 0;
+      } else {
+        _index = _index.clamp(0, _items.length - 1).toInt();
+      }
+
       // Все незаполненные и не отмеченные для удаления позиции считаем нулевыми.
       for (final row in missingRows) {
         final positionId = row['position_id']?.toString() ?? '';
