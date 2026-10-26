@@ -116,7 +116,7 @@ class MoySkladApiClient {
     final rows = <Map<String, dynamic>>[];
     while (true) {
       final response = await _request(
-        '/entity/inventory/$inventoryId/positions?limit=$pageSize&offset=$offset&expand=assortment,uom',
+        '/entity/inventory/$inventoryId/positions?limit=$pageSize&offset=$offset&expand=assortment,assortment.uom,uom',
       );
       final page = (response['rows'] as List? ?? const [])
           .whereType<Map>()
