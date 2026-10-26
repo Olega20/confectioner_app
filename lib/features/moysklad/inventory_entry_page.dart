@@ -75,7 +75,19 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           final productName = assortment?['name']?.toString() ??
               row['name']?.toString() ??
               'Номенклатура';
-          final unit = (row['uom'] as Map?)?['name']?.toString() ?? 'шт';
+          final positionUom = row['uom'];
+          final assortmentUom = (row['assortment'] as Map?)?['uom'];
+          final positionUomName = positionUom is Map
+              ? positionUom['name']?.toString().trim()
+              : null;
+          final assortmentUomName = assortmentUom is Map
+              ? assortmentUom['name']?.toString().trim()
+              : null;
+          final unit = positionUomName != null && positionUomName.isNotEmpty
+              ? positionUomName
+              : assortmentUomName != null && assortmentUomName.isNotEmpty
+                  ? assortmentUomName
+                  : 'Ед. изм. не указана';
           final calculated = (row['calculatedQuantity'] as num?)?.toDouble();
           await txn.insert(
             'inventory_items',
@@ -149,7 +161,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         : (sessions.first['current_index'] as int? ?? 0);
     if (!mounted) return;
     setState(() {
-      _items = rows;
+      _items = rows.map((row) => Map<String, Object?>.from(row)).toList();
       _index = rows.isEmpty ? 0 : savedIndex.clamp(0, rows.length - 1).toInt();
       _loading = false;
       if (_items.isEmpty) _loadError = 'В документе нет позиций для ввода.';
