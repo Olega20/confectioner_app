@@ -1,21 +1,10 @@
 # zakupki_app
 
-A new Flutter project.
-
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Flutter-приложение LZakup для закупок и складских операций.
 
 ## Документация проекта
 
-- [Интеграция с МойСклад: инвентаризация, склады, ячейки и план синхронизации](docs/MOY_SKLAD_SYNC.md)
+- [Интеграция с МойСклад: текущее поведение и план синхронизации](docs/MOY_SKLAD_SYNC.md)
+- [Рабочее место сотрудника цеха: требования, архитектурные границы и план разработки](docs/PRODUCTION_WORKPLACE.md)
+
+> Рабочее место сотрудника цеха сначала разрабатывается как изолированный модуль внутри LZakup для тестирования и обкатки. После проверки модуль планируется перенести в отдельное приложение. Перед изменениями закупок или складской логики обязательно учитывайте границы нового модуля и обновляйте его документацию при изменении решений.
