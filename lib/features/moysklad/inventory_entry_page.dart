@@ -52,6 +52,18 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
     return parts.isEmpty ? '' : parts.last;
   }
 
+  String? _unitName(Object? value) {
+    if (value is String) {
+      final name = value.trim();
+      return name.isEmpty ? null : name;
+    }
+    if (value is Map) {
+      final name = value['name']?.toString().trim();
+      if (name != null && name.isNotEmpty) return name;
+    }
+    return null;
+  }
+
   Future<void> _loadItems() async {
     try {
       final db = await DatabaseHelper.instance.database;
@@ -75,19 +87,13 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           final productName = assortment?['name']?.toString() ??
               row['name']?.toString() ??
               'Номенклатура';
-          final positionUom = row['uom'];
-          final assortmentUom = (row['assortment'] as Map?)?['uom'];
-          final positionUomName = positionUom is Map
-              ? positionUom['name']?.toString().trim()
-              : null;
-          final assortmentUomName = assortmentUom is Map
-              ? assortmentUom['name']?.toString().trim()
-              : null;
-          final unit = positionUomName != null && positionUomName.isNotEmpty
-              ? positionUomName
-              : assortmentUomName != null && assortmentUomName.isNotEmpty
-                  ? assortmentUomName
-                  : 'Ед. изм. не указана';
+          // В ответах API единица может прийти строкой или раскрытым объектом.
+          final positionUomName = _unitName(row['uom']);
+          final assortmentUomName =
+              _unitName((row['assortment'] as Map?)?['uom']);
+          final unit = positionUomName ??
+              assortmentUomName ??
+              'Ед. изм. не указана';
           final calculated = (row['calculatedQuantity'] as num?)?.toDouble();
           await txn.insert(
             'inventory_items',
