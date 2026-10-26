@@ -311,8 +311,24 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         orderBy: 'item_order, id',
       );
       if (!mounted) return;
-      // Все оставшиеся незаполненными позиции считаем нулевым остатком.
+      // Все оставшиеся незаполненными позиции будут отправлены с нулевым остатком.
       final missingRows = rows.where((row) => row['is_entered'] != 1).toList();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Отправить инвентаризацию?'),
+          content: Text(
+            'В МойСклад будут отправлены количества для ${rows.length} позиций документа «${widget.inventoryName}». '
+            'Незаполненных позиций: ${missingRows.length}; для них будет отправлено количество 0.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Отправить')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+
       for (final row in missingRows) {
         final positionId = row['position_id']?.toString() ?? '';
         if (positionId.isEmpty) continue;
@@ -344,21 +360,6 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         whereArgs: [widget.inventoryId],
         orderBy: 'item_order, id',
       );
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Отправить инвентаризацию?'),
-          content: Text(
-            'В МойСклад будут отправлены количества для ${rowsToSend.length} позиций документа «${widget.inventoryName}». '
-            'Все незаполненные позиции будут отправлены с количеством 0.',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Отправить')),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
 
       var success = 0;
       var failed = 0;
