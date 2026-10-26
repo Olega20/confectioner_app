@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app_theme.dart';
 import '../../data/database_helper.dart';
 import 'purchase_start_page.dart';
+import 'supplier_picker_dialog.dart';
 
 class DeliveryCalendarPage extends StatefulWidget {
   const DeliveryCalendarPage({super.key, this.initialDate});
@@ -128,84 +129,10 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
       );
       return;
     }
-    final searchController = TextEditingController();
     final selected = await showDialog<int>(
       context: context,
-      builder: (dialogContext) {
-        int? selectedId;
-        String search = '';
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final filteredSuppliers = suppliers.where((supplier) {
-              final name = supplier['name']?.toString() ?? '';
-              return name.toLowerCase().contains(search.trim().toLowerCase());
-            }).toList();
-            return AlertDialog(
-              title: const Text('Поменять поставщика'),
-              content: SizedBox(
-                width: 420,
-                height: 360,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: searchController,
-                      autofocus: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Поиск поставщика',
-                        prefixIcon: Icon(Icons.search),
-                      ),
-                      onChanged: (value) => setDialogState(() => search = value),
-                    ),
-                    const SizedBox(height: 12),
-                    Flexible(
-                      child: filteredSuppliers.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text('Поставщики не найдены.'),
-                            )
-                          : ListView(
-                              shrinkWrap: true,
-                              children: [
-                                for (final supplier in filteredSuppliers)
-                                  ListTile(
-                                    selected: selectedId == (supplier['id'] as int),
-                                    leading: Icon(
-                                      selectedId == supplier['id']
-                                          ? Icons.radio_button_checked
-                                          : Icons.radio_button_off,
-                                    ),
-                                    title: Text(supplier['name'].toString()),
-                                    onTap: () {
-                                      if (dialogContext.mounted) {
-                                        setDialogState(
-                                          () => selectedId = supplier['id'] as int,
-                                        );
-                                      }
-                                    },
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Отмена'),
-                ),
-                FilledButton(
-                  onPressed: selectedId == null ? null : () => Navigator.pop(dialogContext, selectedId),
-                  child: const Text('Сохранить'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => SupplierPickerDialog(suppliers: suppliers),
     );
-    searchController.dispose();
     if (selected == null || !mounted) return;
     try {
       final supplier = suppliers.firstWhere((row) => row['id'] == selected);

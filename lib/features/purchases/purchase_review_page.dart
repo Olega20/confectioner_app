@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/database_helper.dart';
+import '../products/products_page.dart';
 import 'delivery_schedule.dart';
 
 class PurchaseReviewPage extends StatefulWidget {
@@ -63,6 +64,111 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
   }
 
 
+
+  Future<void> _editPurchaseLine(Map<String, Object?> item) async {
+    var productName = item['product_name']?.toString() ?? '';
+    var quantityText = item['quantity']?.toString() ?? '';
+    var unit = item['unit']?.toString() ?? 'шт';
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Редактировать товар в закупке'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: productName,
+                  decoration: const InputDecoration(labelText: 'Название в этой закупке'),
+                  onChanged: (value) => productName = value,
+                ),
+                TextFormField(
+                  initialValue: quantityText,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Количество'),
+                  onChanged: (value) => quantityText = value,
+                ),
+                TextFormField(
+                  initialValue: unit,
+                  decoration: const InputDecoration(labelText: 'Единица измерения'),
+                  onChanged: (value) => unit = value,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Изменения применяются к строке этой закупки. Для изменения карточки товара в справочнике используй отдельное действие.',
+                  style: Theme.of(dialogContext).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved != true || !mounted) return;
+    final parsedQuantity = double.tryParse(quantityText.trim().replaceAll(',', '.'));
+    final normalizedName = productName.trim();
+    final normalizedUnit = unit.trim();
+    if (normalizedName.isEmpty || normalizedUnit.isEmpty ||
+        parsedQuantity == null || parsedQuantity <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Укажи название, единицу измерения и положительное количество.')),
+      );
+      return;
+    }
+
+    try {
+      final db = await _databaseHelper.database;
+      await db.update(
+        'purchase_items',
+        {
+          'product_name': normalizedName,
+          'quantity': parsedQuantity,
+          'unit': normalizedUnit,
+        },
+        where: 'id = ? AND purchase_id = ?',
+        whereArgs: [item['id'], widget.purchaseId],
+      );
+      await _loadItems();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Строка закупки обновлена.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось изменить строку закупки: $e')),
+      );
+    }
+  }
+
+  Future<void> _editCatalogProduct(Map<String, Object?> item) async {
+    final productId = item['product_id'] as int?;
+    if (productId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Эта строка не связана с карточкой товара в справочнике.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProductsPage(initialProductId: productId),
+      ),
+    );
+  }
 
   Future<void> _complete() async {
     if (_finishing) return;
@@ -258,10 +364,49 @@ class _PurchaseReviewPageState extends State<PurchaseReviewPage> {
                                       '${_formatQuantity(item['quantity'])} ${item['unit'] ?? 'шт'}',
                                     ].join(' • '),
                                   ),
-                                  trailing: const Icon(Icons.edit_outlined),
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: 'Редактировать товар',
+                                    icon: const Icon(Icons.edit_outlined),
+                                    onSelected: (action) {
+                                      if (action == 'quantity') {
+                                        final index = item['item_order'] as int? ?? -1;
+                                        Navigator.of(context).pop(index);
+                                      } else if (action == 'line') {
+                                        _editPurchaseLine(item);
+                                      } else if (action == 'catalog') {
+                                        _editCatalogProduct(item);
+                                      }
+                                    },
+                                    itemBuilder: (context) => [
+                                      const PopupMenuItem(
+                                        value: 'quantity',
+                                        child: ListTile(
+                                          leading: Icon(Icons.exposure),
+                                          title: Text('Изменить количество'),
+                                          contentPadding: EdgeInsets.zero,
+                                        ),
+                                      ),
+                                      const PopupMenuItem(
+                                        value: 'line',
+                                        child: ListTile(
+                                          leading: Icon(Icons.edit_note),
+                                          title: Text('Редактировать строку закупки'),
+                                          contentPadding: EdgeInsets.zero,
+                                        ),
+                                      ),
+                                      if (item['product_id'] != null)
+                                        const PopupMenuItem(
+                                          value: 'catalog',
+                                          child: ListTile(
+                                            leading: Icon(Icons.inventory_2_outlined),
+                                            title: Text('Редактировать карточку товара'),
+                                            contentPadding: EdgeInsets.zero,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                   onTap: () {
-                                    final index =
-                                        item['item_order'] as int? ?? -1;
+                                    final index = item['item_order'] as int? ?? -1;
                                     Navigator.of(context).pop(index);
                                   },
                                 ),

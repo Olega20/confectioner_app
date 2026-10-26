@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../data/database_helper.dart';
 
 class ProductsPage extends StatefulWidget {
-  const ProductsPage({super.key});
+  const ProductsPage({super.key, this.initialProductId});
+
+  final int? initialProductId;
 
   @override
   State<ProductsPage> createState() => _ProductsPageState();
@@ -16,6 +18,7 @@ class _ProductsPageState extends State<ProductsPage> {
   String _searchQuery = '';
   String _filter = 'Все';
   final Set<int> _selectedIds = {};
+  bool _openedInitialProductEditor = false;
 
   @override
   void initState() {
@@ -36,6 +39,17 @@ class _ProductsPageState extends State<ProductsPage> {
       _products = products;
       _isLoading = false;
     });
+
+    final initialProductId = widget.initialProductId;
+    if (initialProductId != null && !_openedInitialProductEditor) {
+      final matching = products.where((product) => product['id'] == initialProductId);
+      if (matching.isNotEmpty) {
+        _openedInitialProductEditor = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _editProduct(product: matching.first);
+        });
+      }
+    }
   }
 
   List<Map<String, Object?>> get _filteredProducts {
