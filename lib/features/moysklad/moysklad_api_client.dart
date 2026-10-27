@@ -249,10 +249,10 @@ class MoySkladApiClient {
         final prefix = splitMatch.group(1)!;
         final suffix = splitMatch.group(2)!;
         final next = (int.tryParse(suffix) ?? 0) + 1;
-        return prefix + '-' + next.toString().padLeft(suffix.length, '0');
+        return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
       }
       final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
-      if (numberMatch != null) return numberMatch.group(1)! + '-001';
+      if (numberMatch != null) return '${numberMatch.group(1)}-001';
     }
     return '00001-001';
   }
