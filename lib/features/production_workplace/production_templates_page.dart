@@ -1670,9 +1670,11 @@ class _ProductionTemplateEditorPageState
                               label: Text(
                                 _saving
                                     ? 'Сохранение…'
-                                    : _isWriteoff
-                                        ? 'Создать список'
-                                        : 'Сохранить список',
+                                    : _isPersonalSelection
+                                        ? 'Сохранить мои техкарты'
+                                        : _isWriteoff
+                                            ? 'Создать список'
+                                            : 'Сохранить список',
                               ),
                             ),
                           ),
@@ -1748,30 +1750,3 @@ class _EmptyState extends StatelessWidget {
     );
   }
 }
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 44),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Повторить')),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
