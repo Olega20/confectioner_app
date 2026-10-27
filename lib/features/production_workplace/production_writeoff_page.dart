@@ -25,6 +25,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   final TextEditingController _searchController = TextEditingController();
 
   List<Map<String, dynamic>> _products = [];
+  List<Map<String, dynamic>> _units = [];
   List<Map<String, dynamic>> _stores = [];
   List<Map<String, dynamic>> _organizations = [];
   List<Map<String, dynamic>> _templates = [];
@@ -63,7 +64,22 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
 
   String _unit(Map<String, dynamic> product) {
     final uom = product['uom'];
-    return uom is Map ? uom['name']?.toString() ?? 'шт' : 'шт';
+    if (uom is Map) {
+      final name = uom['name']?.toString().trim() ?? '';
+      if (name.isNotEmpty) return name;
+      final meta = uom['meta'];
+      final href = meta is Map ? meta['href']?.toString() ?? '' : '';
+      final hrefParts = href.split('/').where((part) => part.isNotEmpty).toList();
+      final unitId = uom['id']?.toString() ??
+          (hrefParts.isEmpty ? '' : hrefParts.last);
+      for (final unit in _units) {
+        if (_id(unit) == unitId) {
+          final unitName = unit['name']?.toString().trim() ?? '';
+          if (unitName.isNotEmpty) return unitName;
+        }
+      }
+    }
+    return 'шт';
   }
 
   Map<String, dynamic> _config(Map<String, dynamic> product) {
@@ -121,6 +137,12 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
         _api.getOrganizations(),
         _repository.getTemplates(templateType: 'writeoff'),
       ]);
+      try {
+        _units = await _api.getUnitsOfMeasure();
+      } catch (_) {
+        // The assortment catalog may already contain expanded unit names.
+        _units = [];
+      }
       _products = values[0].where((row) => row['archived'] != true).toList()
         ..sort((a, b) => (a['name']?.toString() ?? '')
             .toLowerCase()
