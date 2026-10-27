@@ -164,7 +164,11 @@ class ProductionWorkplaceSyncService {
                 .map((position) => Map<String, dynamic>.from(position)),
           );
         }
-        payload!
+        final groupedPayload = payload;
+        if (groupedPayload == null) {
+          throw const FormatException('Не удалось сформировать позиции списания.');
+        }
+        groupedPayload
           ..['externalCode'] = groupedExternalCode
           ..['positions'] = positionPayloads;
         Map<String, dynamic>? document;
@@ -174,10 +178,10 @@ class ProductionWorkplaceSyncService {
         if (linkedId.isNotEmpty) {
           final existing = await _api.getLoss(linkedId);
           final existingName = _text(existing['name']);
-          if (existingName.isNotEmpty) payload['name'] = existingName;
+          if (existingName.isNotEmpty) groupedPayload['name'] = existingName;
           document = await _api.updateLoss(
             documentId: linkedId,
-            payload: payload,
+            payload: groupedPayload,
           );
           if (_documentId(document).isEmpty) {
             document = await _api.getLoss(linkedId);
@@ -187,7 +191,7 @@ class ProductionWorkplaceSyncService {
           if (document == null) {
             final nextNumber = await _api.getNextLossNumber();
             document = await _api.createLoss({
-              ...payload,
+              ...groupedPayload,
               'name': nextNumber,
             });
           }
