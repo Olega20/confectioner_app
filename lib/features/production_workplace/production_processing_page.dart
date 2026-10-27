@@ -33,6 +33,12 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   List<Map<String, dynamic>> _templates = [];
   Set<String> _favoriteIds = {};
   Map<String, Map<String, dynamic>> _planDefaults = {};
+  String _defaultOrganizationId = '';
+  String _defaultOrganizationName = '';
+  String _defaultProductsStoreId = '';
+  String _defaultProductsStoreName = '';
+  String _defaultMaterialsStoreId = '';
+  String _defaultMaterialsStoreName = '';
   String _search = '';
   bool _loading = true;
   String? _error;
@@ -127,6 +133,12 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
             .toLowerCase()
             .compareTo((b['name']?.toString() ?? '').toLowerCase()));
       _templates = results[3];
+      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
+      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
+      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
+      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
+      _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
+      _defaultMaterialsStoreName = (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
       _planDefaults = await ProductionCardDefaults.load(_repository, _defaultsKey);
       final rawFavorites = await _repository.loadSetting(_favoritesKey);
       final decoded = jsonDecode(rawFavorites ?? '[]');
@@ -217,26 +229,22 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   Future<void> _editPlanDefaults(Map<String, dynamic> plan) async {
     final id = _remoteId(plan);
     if (id.isEmpty) return;
-    final store = _stores.isEmpty ? null : _stores.first;
-    final organization = _organizations.isEmpty ? null : _organizations.first;
     final defaults = _planDefaults[id] ?? <String, dynamic>{};
+    String value(String key, String fallback) {
+      final saved = defaults[key]?.toString().trim() ?? '';
+      return saved.isNotEmpty ? saved : fallback;
+    }
     final updated = await ProductionCardDefaults.edit(
       context: context,
       organizations: _organizations,
       stores: _stores,
       initial: {
-        'organizationId': defaults['organizationId'] ??
-            (organization == null ? '' : _remoteId(organization)),
-        'organizationName': defaults['organizationName'] ??
-            organization?['name']?.toString() ?? '',
-        'productsStoreId': defaults['productsStoreId'] ??
-            (store == null ? '' : _remoteId(store)),
-        'productsStoreName': defaults['productsStoreName'] ??
-            store?['name']?.toString() ?? '',
-        'materialsStoreId': defaults['materialsStoreId'] ??
-            (store == null ? '' : _remoteId(store)),
-        'materialsStoreName': defaults['materialsStoreName'] ??
-            store?['name']?.toString() ?? '',
+        'organizationId': value('organizationId', _defaultOrganizationId),
+        'organizationName': value('organizationName', _defaultOrganizationName),
+        'productsStoreId': value('productsStoreId', _defaultProductsStoreId),
+        'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
+        'materialsStoreId': value('materialsStoreId', _defaultMaterialsStoreId),
+        'materialsStoreName': value('materialsStoreName', _defaultMaterialsStoreName),
       },
       isWriteoff: false,
     );
@@ -250,10 +258,13 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
     if (_openingPlanId != null) return;
     final planId = _remoteId(plan);
     if (planId.isEmpty) return;
-    if (_stores.isEmpty || _organizations.isEmpty) {
+    if (_stores.isEmpty || _organizations.isEmpty ||
+        _defaultOrganizationId.isEmpty ||
+        _defaultProductsStoreId.isEmpty ||
+        _defaultMaterialsStoreId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('В МойСклад не найдена организация или склад. Нельзя создать техоперацию.'),
+          content: Text('Настрой организацию, склад готовой продукции и склад материалов по умолчанию в настройках рабочего места.'),
         ),
       );
       return;
@@ -287,18 +298,16 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
 
       final firstMaterial = materials.first;
       final defaults = _planDefaults[planId] ?? const <String, dynamic>{};
-      final defaultStore = _stores.first;
-      final storeId = defaults['productsStoreId']?.toString() ??
-          _remoteId(defaultStore);
-      final storeName = defaults['productsStoreName']?.toString() ??
-          defaultStore['name']?.toString() ?? '';
-      final defaultOrganization = _organizations.first;
-      final organizationId = defaults['organizationId']?.toString() ??
-          _remoteId(defaultOrganization);
-      final organizationName = defaults['organizationName']?.toString() ??
-          defaultOrganization['name']?.toString() ?? '';
-      final materialsStoreId = defaults['materialsStoreId']?.toString() ?? storeId;
-      final materialsStoreName = defaults['materialsStoreName']?.toString() ?? storeName;
+      String value(String key, String fallback) {
+        final saved = defaults[key]?.toString().trim() ?? '';
+        return saved.isNotEmpty ? saved : fallback;
+      }
+      final storeId = value('productsStoreId', _defaultProductsStoreId);
+      final storeName = value('productsStoreName', _defaultProductsStoreName);
+      final organizationId = value('organizationId', _defaultOrganizationId);
+      final organizationName = value('organizationName', _defaultOrganizationName);
+      final materialsStoreId = value('materialsStoreId', _defaultMaterialsStoreId.isNotEmpty ? _defaultMaterialsStoreId : storeId);
+      final materialsStoreName = value('materialsStoreName', _defaultMaterialsStoreName.isNotEmpty ? _defaultMaterialsStoreName : storeName);
       final firstOutput = outputs.first;
       final config = <String, dynamic>{
         'sourcePlanId': planId,
