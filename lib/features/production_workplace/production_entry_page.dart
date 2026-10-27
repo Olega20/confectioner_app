@@ -181,8 +181,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       final savedConfig = saved is Map
           ? Map<String, dynamic>.from(saved)
           : <String, dynamic>{};
-      entry.config
-        ..addAll(savedConfig);
+      entry.config.addAll(savedConfig);
       entry.config.putIfAbsent('productsStoreId', () => null);
       entry.config.putIfAbsent('productsStoreName', () => '');
       entry.config.putIfAbsent('materialsStoreId', () => null);
