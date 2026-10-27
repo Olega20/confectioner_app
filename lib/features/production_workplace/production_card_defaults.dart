@@ -34,9 +34,9 @@ class ProductionCardDefaults {
     String? organizationId = _text(initial['organizationId']);
     String? productsStoreId = _text(initial['productsStoreId']);
     String? materialsStoreId = _text(initial['materialsStoreId']);
-    if (organizationId?.isEmpty == true) organizationId = null;
-    if (productsStoreId?.isEmpty == true) productsStoreId = null;
-    if (materialsStoreId?.isEmpty == true) materialsStoreId = null;
+    if (organizationId.isEmpty) organizationId = null;
+    if (productsStoreId.isEmpty) productsStoreId = null;
+    if (materialsStoreId.isEmpty) materialsStoreId = null;
 
     String id(Map<String, dynamic> row) {
       final direct = _text(row['id']);
