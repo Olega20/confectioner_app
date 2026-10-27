@@ -31,6 +31,12 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   List<Map<String, dynamic>> _templates = [];
   Set<String> _favoriteIds = {};
   Map<String, Map<String, dynamic>> _planDefaults = {};
+  String _defaultOrganizationId = '';
+  String _defaultOrganizationName = '';
+  String _defaultProductsStoreId = '';
+  String _defaultProductsStoreName = '';
+  String _defaultMaterialsStoreId = '';
+  String _defaultMaterialsStoreName = '';
   final Set<String> _selectedIds = {};
   String _search = '';
   bool _loading = true;
@@ -91,6 +97,12 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
             .toLowerCase()
             .compareTo((b['name']?.toString() ?? '').toLowerCase()));
       _templates = values[3];
+      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
+      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
+      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
+      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
+      _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
+      _defaultMaterialsStoreName = (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
       _planDefaults = await ProductionCardDefaults.load(_repository, _defaultsKey);
       final rawFavorites = await _repository.loadSetting(_favoritesKey);
       final decoded = jsonDecode(rawFavorites ?? '[]');
@@ -124,23 +136,20 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   }
 
   Map<String, dynamic> _configFor(Map<String, dynamic> plan) {
-    final store = _stores.isEmpty ? null : _stores.first;
-    final organization = _organizations.isEmpty ? null : _organizations.first;
     final defaults = _planDefaults[_id(plan)] ?? const <String, dynamic>{};
+    String value(String key, String fallback) {
+      final saved = defaults[key]?.toString().trim() ?? '';
+      return saved.isNotEmpty ? saved : fallback;
+    }
+
     return {
-      'organizationId': defaults['organizationId']?.toString() ??
-          (organization == null ? '' : _id(organization)),
-      'organizationName': defaults['organizationName']?.toString() ??
-          organization?['name']?.toString() ?? '',
+      'organizationId': value('organizationId', _defaultOrganizationId),
+      'organizationName': value('organizationName', _defaultOrganizationName),
       'sourceMeta': plan['meta'],
-      'productsStoreId': defaults['productsStoreId']?.toString() ??
-          (store == null ? '' : _id(store)),
-      'productsStoreName': defaults['productsStoreName']?.toString() ??
-          store?['name']?.toString() ?? '',
-      'materialsStoreId': defaults['materialsStoreId']?.toString() ??
-          (store == null ? '' : _id(store)),
-      'materialsStoreName': defaults['materialsStoreName']?.toString() ??
-          store?['name']?.toString() ?? '',
+      'productsStoreId': value('productsStoreId', _defaultProductsStoreId),
+      'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
+      'materialsStoreId': value('materialsStoreId', _defaultMaterialsStoreId),
+      'materialsStoreName': value('materialsStoreName', _defaultMaterialsStoreName),
       'piecesPerWhole': 1.0,
       'entryUnit': 'шт',
       'outputUnit': 'шт',
