@@ -159,8 +159,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                     flex: 2,
                     child: TextField(
                       controller: quantityController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                       decoration: const InputDecoration(labelText: 'Количество'),
                     ),
                   ),
@@ -1180,6 +1181,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
             TextField(
               controller: _sourceQuantityController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
               decoration: InputDecoration(
                 labelText: 'Количество исходного продукта',
                 suffixText: _items.isEmpty
@@ -1211,8 +1214,9 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                     const SizedBox(height: 10),
                     TextField(
                       controller: _quantityControllers[index],
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                       decoration: InputDecoration(
                         labelText: 'Количество',
                         suffixText:
