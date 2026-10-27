@@ -44,7 +44,22 @@ void main() {
           'purchase_items',
           'supplier_request_status',
           'app_settings',
+          'production_templates',
+          'production_template_items',
+          'production_records',
+          'production_record_items',
+          'production_reports',
         ]),
+      );
+    });
+
+    test('production templates support preconfigured default quantities', () async {
+      final columns = await db.rawQuery(
+        'PRAGMA table_info(production_template_items)',
+      );
+      expect(
+        columns.map((column) => column['name']),
+        contains('default_quantity'),
       );
     });
 
