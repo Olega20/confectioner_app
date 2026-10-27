@@ -169,13 +169,17 @@ class ProductionCardDefaults {
                       ? _text(organization?['name'])
                       : _text(initial['organizationName']),
                   'productsStoreId': productsStoreId ?? '',
-                  'productsStoreName': _text(productsStore?['name']).isNotEmpty
-                      ? _text(productsStore?['name'])
-                      : _text(initial['productsStoreName']),
+                  'productsStoreName': productsStoreId == null
+                      ? ''
+                      : (_text(productsStore?['name']).isNotEmpty
+                          ? _text(productsStore?['name'])
+                          : _text(initial['productsStoreName'])),
                   'materialsStoreId': materialsStoreId ?? '',
-                  'materialsStoreName': _text(materialsStore?['name']).isNotEmpty
-                      ? _text(materialsStore?['name'])
-                      : _text(initial['materialsStoreName']),
+                  'materialsStoreName': materialsStoreId == null
+                      ? ''
+                      : (_text(materialsStore?['name']).isNotEmpty
+                          ? _text(materialsStore?['name'])
+                          : _text(initial['materialsStoreName'])),
                 });
               },
               child: const Text('Сохранить'),
