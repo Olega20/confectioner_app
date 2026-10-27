@@ -655,11 +655,8 @@ class _ProductionTemplateEditorPageState
   String _employeeKey = '';
   Map<String, dynamic> _employeeTechCardConfigs = {};
   String _defaultOrganizationId = '';
-  String _defaultOrganizationName = '';
   String _defaultProductsStoreId = '';
-  String _defaultProductsStoreName = '';
   String _defaultMaterialsStoreId = '';
-  String _defaultMaterialsStoreName = '';
 
   bool get _isWriteoff => widget.templateType == 'writeoff';
   bool get _isProcessing => widget.templateType == 'processing';
@@ -707,11 +704,8 @@ class _ProductionTemplateEditorPageState
       _employeeTechCardConfigs =
           await _repository.loadEmployeeTechCardConfigs(_employeeKey);
       _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
-      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
       _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
-      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
       _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
-      _defaultMaterialsStoreName = (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
       final savedItems =
           widget.template?['items'] as List<Map<String, Object?>>? ?? [];
       if (_isPersonalSelection) {
