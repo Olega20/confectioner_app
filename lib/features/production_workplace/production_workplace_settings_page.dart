@@ -1,0 +1,302 @@
+import 'package:flutter/material.dart';
+
+import '../moysklad/moysklad_api_client.dart';
+import 'production_workplace_repository.dart';
+
+class ProductionWorkplaceSettingsPage extends StatefulWidget {
+  const ProductionWorkplaceSettingsPage({super.key});
+
+  @override
+  State<ProductionWorkplaceSettingsPage> createState() =>
+      _ProductionWorkplaceSettingsPageState();
+}
+
+class _ProductionWorkplaceSettingsPageState
+    extends State<ProductionWorkplaceSettingsPage> {
+  final ProductionWorkplaceRepository _repository =
+      ProductionWorkplaceRepository();
+  final MoySkladApiClient _api = MoySkladApiClient();
+  final TextEditingController _phoneController = TextEditingController();
+  String _channel = 'share';
+  String? _organizationId;
+  String _organizationName = '';
+  List<Map<String, dynamic>> _organizations = [];
+  String? _organizationLoadError;
+  bool _loading = true;
+  bool _saving = false;
+
+  String _organizationIdOf(Map<String, dynamic> organization) {
+    final id = organization['id']?.toString().trim() ?? '';
+    if (id.isNotEmpty) return id;
+    final meta = organization['meta'];
+    if (meta is Map) {
+      final href = meta['href']?.toString() ?? '';
+      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return '';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final phone = await _repository.loadSetting(
+      'production_workplace_report_phone',
+    );
+    final channel = await _repository.loadSetting(
+      'production_workplace_report_channel',
+    );
+    final organizationId = await _repository.loadSetting(
+      'production_workplace_default_organization_id',
+    );
+    final organizationName = await _repository.loadSetting(
+      'production_workplace_default_organization_name',
+    );
+    List<Map<String, dynamic>> organizations = [];
+    String? organizationLoadError;
+    try {
+      if (await _api.isConfigured) {
+        organizations = await _api.getOrganizations();
+      } else {
+        organizationLoadError = 'Сначала настрой токен МойСклад, чтобы загрузить организации.';
+      }
+    } catch (error) {
+      organizationLoadError = 'Не удалось загрузить организации: $error';
+    }
+    if (!mounted) return;
+    setState(() {
+      _phoneController.text = phone ?? '';
+      _channel = switch (channel) {
+        'telegram' => 'telegram',
+        'sms' => 'sms',
+        _ => 'share',
+      };
+      _organizationId =
+          organizationId == null || organizationId.trim().isEmpty
+              ? null
+              : organizationId;
+      _organizationName = organizationName ?? '';
+      _organizations = organizations;
+      _organizationLoadError = organizationLoadError;
+      _loading = false;
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await _repository.saveSetting(
+        'production_workplace_report_phone',
+        _phoneController.text.trim(),
+      );
+      await _repository.saveSetting(
+        'production_workplace_report_channel',
+        _channel,
+      );
+      final selected = _organizations.where(
+        (organization) => _organizationIdOf(organization) == _organizationId,
+      );
+      final selectedName = selected.isNotEmpty
+          ? selected.first['name']?.toString() ?? ''
+          : _organizationName;
+      await _repository.saveSetting(
+        'production_workplace_default_organization_id',
+        _organizationId ?? '',
+      );
+      await _repository.saveSetting(
+        'production_workplace_default_organization_name',
+        selectedName,
+      );
+      if (!mounted) return;
+      setState(() => _organizationName = selectedName);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Настройки отчётов сохранены.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить настройки: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final organizationExists = _organizationId != null &&
+        _organizations.any(
+          (organization) =>
+              _organizationIdOf(organization) == _organizationId,
+        );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Настройки рабочего места')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                Text(
+                  'Отчёт главному кондитеру',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Отчёт всегда сначала показывается на экране. После подтверждения откроется выбранное приложение или системное меню «Поделиться». Автоматической отправки не будет.',
+                ),
+                const SizedBox(height: 18),
+                TextField(
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Номер для отчёта',
+                    hintText: '+7 900 000-00-00',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  initialValue: _channel,
+                  decoration: const InputDecoration(
+                    labelText: 'Как передавать отчёт',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'share',
+                      child: Text('Системное меню «Поделиться»'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'telegram',
+                      child: Text('Telegram'),
+                    ),
+                    DropdownMenuItem(value: 'sms', child: Text('SMS')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _channel = value);
+                  },
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Организация по умолчанию',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Будет автоматически указываться в документах по всем техкартам. Ручной выбор организации в каждой техкарте не потребуется.',
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: _organizationId != null &&
+                          !organizationExists &&
+                          _organizationId!.isNotEmpty
+                      ? _organizationId
+                      : _organizationId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Организация по умолчанию',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.business_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Не выбрана'),
+                    ),
+                    if (_organizationId != null && !organizationExists)
+                      DropdownMenuItem<String?>(
+                        value: _organizationId,
+                        child: Text(
+                          _organizationName.isEmpty
+                              ? 'Сохранённая организация'
+                              : _organizationName,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    for (final organization in _organizations)
+                      if (_organizationIdOf(organization).isNotEmpty)
+                        DropdownMenuItem<String?>(
+                          value: _organizationIdOf(organization),
+                          child: Text(
+                            organization['name']?.toString() ??
+                                'Без названия',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _organizationId = value),
+                ),
+                if (_organizationLoadError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _organizationLoadError!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Загрузить организации повторно'),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.info_outline),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            _channel == 'sms'
+                                ? 'SMS откроет приложение сообщений с подготовленным текстом. Отправить его нужно вручную.'
+                                : _channel == 'telegram'
+                                    ? 'Попробуем открыть чат Telegram по номеру. Если это не получится, откроется стандартная передача текста.'
+                                    : 'Откроется системный выбор приложения: Telegram, SMS и другие доступные варианты.',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(_saving ? 'Сохранение…' : 'Сохранить настройки'),
+                ),
+              ],
+            ),
+    );
+  }
+}
