@@ -202,9 +202,12 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
           _purchaseId = widget.existingPurchaseId;
           _items = itemsToLoad;
           _index = resumeIndex.clamp(0, itemsToLoad.length - 1).toInt();
-          _loading = false;
         });
+        // Keep the page blocked until the first quantity/unit load completes.
+        // Otherwise the user can select a unit while this async read is still
+        // pending, and the stale result can overwrite that selection.
         await _loadQuantityForCurrentItem();
+        if (mounted) setState(() => _loading = false);
         return;
       }
 
@@ -298,9 +301,11 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
       setState(() {
         _purchaseId = purchaseId;
         _items = result;
-        _loading = false;
       });
+      // Do not expose interactive controls before the initial async read has
+      // populated the quantity and unit for the first product.
       await _loadQuantityForCurrentItem();
+      if (mounted) setState(() => _loading = false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
@@ -504,36 +509,13 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
   }
 
   Future<void> _addCustomUnit() async {
-    final controller = TextEditingController();
+    // The dialog's reverse transition can outlive the showDialog future.
+    // Keep its controller in the dialog State so it is disposed only when
+    // the TextField has actually left the widget tree.
     final unit = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Добавить единицу измерения'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 24,
-          decoration: const InputDecoration(
-            labelText: 'Название единицы',
-            hintText: 'например, короб',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = controller.text.trim();
-              if (value.isNotEmpty) Navigator.pop(dialogContext, value);
-            },
-            child: const Text('Добавить'),
-          ),
-        ],
-      ),
+      builder: (_) => const _AddCustomUnitDialog(),
     );
-    controller.dispose();
     if (unit == null || unit.trim().isEmpty || !mounted) return;
     final normalized = unit.trim();
     final db = await _databaseHelper.database;
@@ -1299,6 +1281,52 @@ class _PurchaseProductPageState extends State<PurchaseProductPage> {
                     ],
                   ),
       ),
+    );
+  }
+}
+
+class _AddCustomUnitDialog extends StatefulWidget {
+  const _AddCustomUnitDialog();
+
+  @override
+  State<_AddCustomUnitDialog> createState() => _AddCustomUnitDialogState();
+}
+
+class _AddCustomUnitDialogState extends State<_AddCustomUnitDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Добавить единицу измерения'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 24,
+        decoration: const InputDecoration(
+          labelText: 'Название единицы',
+          hintText: 'например, короб',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final value = _controller.text.trim();
+            if (value.isNotEmpty) Navigator.pop(context, value);
+          },
+          child: const Text('Добавить'),
+        ),
+      ],
     );
   }
 }
