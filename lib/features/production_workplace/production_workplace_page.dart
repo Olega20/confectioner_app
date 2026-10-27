@@ -191,6 +191,18 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     await _loadStatusCounts();
   }
 
+  Future<void> _openManualRecord() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProductionCalendarPage(
+          initialDate: _selectedDate,
+          startManualEntry: true,
+        ),
+      ),
+    );
+    await _loadStatusCounts();
+  }
+
   Future<void> _openCalendar() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -357,6 +369,14 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                         subtitle: const Text('Записи работ, статусы и отчёты'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: _openCalendar,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.add_task_outlined),
+                        title: const Text('Работа без МойСклад'),
+                        subtitle: const Text('Добавить ручную работу в производство'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _openManualRecord,
                       ),
                     ],
                   ),
