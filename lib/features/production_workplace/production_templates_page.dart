@@ -655,8 +655,6 @@ class _ProductionTemplateEditorPageState
   String _employeeKey = '';
   Map<String, dynamic> _employeeTechCardConfigs = {};
   String _defaultOrganizationId = '';
-  String _defaultProductsStoreId = '';
-  String _defaultMaterialsStoreId = '';
 
   bool get _isWriteoff => widget.templateType == 'writeoff';
   bool get _isProcessing => widget.templateType == 'processing';
@@ -704,8 +702,6 @@ class _ProductionTemplateEditorPageState
       _employeeTechCardConfigs =
           await _repository.loadEmployeeTechCardConfigs(_employeeKey);
       _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
-      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
-      _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
       final savedItems =
           widget.template?['items'] as List<Map<String, Object?>>? ?? [];
       if (_isPersonalSelection) {
@@ -947,13 +943,11 @@ class _ProductionTemplateEditorPageState
     }
     String? productsStoreId = config['productsStoreId']?.toString();
     if (productsStoreId == null || productsStoreId.isEmpty) {
-      productsStoreId = _defaultProductsStoreId.isNotEmpty ? _defaultProductsStoreId : null;
+      productsStoreId = null; // The "По умолчанию" option resolves in the workplace.
     }
     String? materialsStoreId = config['materialsStoreId']?.toString();
     if (materialsStoreId == null || materialsStoreId.isEmpty) {
-      materialsStoreId = _defaultMaterialsStoreId.isNotEmpty
-          ? _defaultMaterialsStoreId
-          : (_defaultProductsStoreId.isNotEmpty ? _defaultProductsStoreId : null);
+      materialsStoreId = null; // The "По умолчанию" option resolves in the workplace.
     }
     var needsMoySklad = config['needsMoySklad'] != false;
 
