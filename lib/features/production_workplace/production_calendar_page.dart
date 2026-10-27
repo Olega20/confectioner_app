@@ -10,10 +10,9 @@ import 'production_quantity_rules.dart';
 import '../../widgets/lzakup_date_picker.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
-  const ProductionCalendarPage({super.key, this.initialDate, this.startManualEntry = false});
+  const ProductionCalendarPage({super.key, this.initialDate});
 
   final DateTime? initialDate;
-  final bool startManualEntry;
 
   @override
   State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
@@ -34,11 +33,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
-    if (widget.startManualEntry) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _addManualRecord();
-      });
-    }
   }
 
   String _dateKey(DateTime date) =>
