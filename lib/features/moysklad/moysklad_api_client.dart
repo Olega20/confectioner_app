@@ -167,6 +167,21 @@ class MoySkladApiClient {
     return rows;
   }
 
+  /// Reads only the most recent documents when calculating the next number.
+  /// Numbering follows document creation order, so scanning the entire history
+  /// needlessly blocks production sync on accounts with many documents.
+  Future<List<Map<String, dynamic>>> _getRecentRows(String path) async {
+    const limit = 1000;
+    final separator = path.contains('?') ? '&' : '?';
+    final response = await _request(
+      '$path${separator}limit=$limit&offset=0',
+    );
+    return (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
   /// Reads active and archived cards; UI can hide archived cards by default.
   Future<List<Map<String, dynamic>>> getProcessingPlans() =>
       _getRows('/entity/processingplan?order=name');
@@ -177,7 +192,7 @@ class MoySkladApiClient {
   /// Returns the next numeric processing document number, preserving the
   /// zero-padding used by existing MoySklad documents (for example 00481).
   Future<String> getNextProcessingNumber() async {
-    final rows = await _getRows('/entity/processing?order=moment,desc');
+    final rows = await _getRecentRows('/entity/processing?order=moment,desc');
     var lastNumber = 0;
     var width = 1;
     final numberPattern = RegExp(r'^(\d+)$');
@@ -197,7 +212,7 @@ class MoySkladApiClient {
   /// Returns the next write-off number in the existing NNNNN-NNN format.
   /// If the latest numeric loss is NNNNN, the first sub-number is NNNNN-001.
   Future<String> getNextLossNumber() async {
-    final rows = await _getRows('/entity/loss?order=moment,desc');
+    final rows = await _getRecentRows('/entity/loss?order=moment,desc');
     final splitPattern = RegExp(r'^(\d+)-(\d+)$');
     final numberPattern = RegExp(r'^(\d+)$');
     var lastPrefix = 0;
