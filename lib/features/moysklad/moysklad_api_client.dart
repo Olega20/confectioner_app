@@ -175,7 +175,7 @@ class MoySkladApiClient {
       _request('/entity/processingplan/$planId');
 
   /// Returns the next unique document number for a processing operation.
-  /// We inspect recent operations and choose the highest numeric suffix found.
+  /// Inspect recent operations and choose the highest numeric suffix found.
   Future<int> getNextProcessingNumber() async {
     final response = await _request(
       '/entity/processing?order=moment,desc&limit=100',
@@ -185,7 +185,7 @@ class MoySkladApiClient {
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
     var lastNumber = 0;
-    final numberPattern = RegExp(r'(\d+)$');
+    final numberPattern = RegExp(r'(\d+)
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
   ) =>
