@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 18,
+      version: 19,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -266,6 +266,16 @@ class DatabaseHelper {
           await db.insert(
             'app_info',
             {'id': 1, 'schema_version': 18},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        if (oldVersion < 19) {
+          // Ensure slot-placement storage exists for databases created before
+          // this feature's table was included in the installed schema.
+          await _createSlotPlacementTables(db);
+          await db.insert(
+            'app_info',
+            {'id': 1, 'schema_version': 19},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
