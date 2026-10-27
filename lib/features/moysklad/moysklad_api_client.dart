@@ -187,12 +187,9 @@ class MoySkladApiClient {
       if (match == null) continue;
       final digits = match.group(1) ?? '';
       final number = int.tryParse(digits);
-      if (number != null && number > lastNumber) {
-        lastNumber = number;
-        width = digits.length;
-      } else if (number != null && number == lastNumber && digits.length > width) {
-        width = digits.length;
-      }
+      if (number == null) continue;
+      if (number > lastNumber) lastNumber = number;
+      if (digits.length > width) width = digits.length;
     }
     return (lastNumber + 1).toString().padLeft(width, '0');
   }
@@ -203,22 +200,20 @@ class MoySkladApiClient {
     final rows = await _getRows('/entity/loss?order=moment,desc');
     final splitPattern = RegExp(r'^(\d+)-(\d+)$');
     final numberPattern = RegExp(r'^(\d+)$');
+    var lastPrefix = 0;
+    var prefixWidth = 5;
     for (final row in rows) {
       final name = row['name']?.toString().trim() ?? '';
       final splitMatch = splitPattern.firstMatch(name);
-      if (splitMatch != null) {
-        final prefix = splitMatch.group(1)!;
-        final suffix = splitMatch.group(2)!;
-        final next = (int.tryParse(suffix) ?? 0) + 1;
-        return prefix + '-' + next.toString().padLeft(suffix.length, '0');
-      }
       final numberMatch = numberPattern.firstMatch(name);
-      if (numberMatch != null) {
-        final prefix = numberMatch.group(1)!;
-        return prefix + '-001';
-      }
+      final prefix = splitMatch?.group(1) ?? numberMatch?.group(1);
+      if (prefix == null) continue;
+      final value = int.tryParse(prefix);
+      if (value == null) continue;
+      if (value > lastPrefix) lastPrefix = value;
+      if (prefix.length > prefixWidth) prefixWidth = prefix.length;
     }
-    return '00001-001';
+    return (lastPrefix + 1).toString().padLeft(prefixWidth, '0') + '-001';
   }
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
