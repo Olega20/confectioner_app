@@ -787,7 +787,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(
-                          text: result.errors.join('\\n'),
+                          text: result.errors.join('\n'),
                         ),
                       );
                       if (context.mounted) {
