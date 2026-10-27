@@ -138,6 +138,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
   Future<void> _addManualRecord() async {
     final messenger = ScaffoldMessenger.of(context);
     final profile = await _repository.loadProfile();
+    if (!mounted) return;
     final employeeName = [
       profile['firstName']?.toString().trim() ?? '',
       profile['lastName']?.toString().trim() ?? '',
