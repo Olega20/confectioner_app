@@ -193,8 +193,10 @@ class MoySkladApiClient {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _getRows(String path) async {
-    const pageSize = 100;
+  Future<List<Map<String, dynamic>>> _getRows(
+    String path, {
+    int pageSize = 100,
+  }) async {
     var offset = 0;
     final rows = <Map<String, dynamic>>[];
     while (true) {
@@ -305,13 +307,13 @@ class MoySkladApiClient {
       _getRows('/entity/store/$storeId/slots');
 
   Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
-      _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId');
+      _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
 
   Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
-      _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId');
+      _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
 
   Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
-      _getRows('/entity/assortment?expand=uom');
+      _getRows('/entity/assortment?expand=uom', pageSize: 1000);
 
   /// Current stock balance split by warehouse, including negative balances.
   Future<List<Map<String, dynamic>>> getStockByStore() =>
