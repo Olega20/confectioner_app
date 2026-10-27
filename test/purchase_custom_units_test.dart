@@ -3,11 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:zakupki_app/data/database_helper.dart';
 import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
+import 'package:zakupki_app/features/purchases/quantity_keyboard.dart';
 
 Future<void> pumpAndSettleSafely(WidgetTester tester) async {
   // Avoid pumpAndSettle's long default timeout when a looping animation exists.
   var idleFrames = 0;
   for (var i = 0; i < 10; i++) {
+    // Let real async SQLite FFI callbacks finish outside FakeAsync.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     await tester.pump(const Duration(milliseconds: 100));
     if (tester.binding.hasScheduledFrame) {
       idleFrames = 0;
@@ -19,6 +24,41 @@ Future<void> pumpAndSettleSafely(WidgetTester tester) async {
   fail('Widget tree did not settle within 1 simulated second.');
 }
 
+void setQuantityDirectly(WidgetTester tester, String value) {
+  // Set the quantity through the controller exposed by the real keyboard
+  // widget. These tests cover validation and persistence, not keypad hit-testing.
+  final keyboard = tester.widget<QuantityKeyboard>(
+    find.byType(QuantityKeyboard),
+  );
+  keyboard.controller.value = TextEditingValue(
+    text: value,
+    selection: TextSelection.collapsed(offset: value.length),
+  );
+}
+
+void useLargeViewport(WidgetTester tester) {
+  // The purchase keypad and the bottom action button need more vertical
+  // space than the default 800x600 widget-test viewport provides.
+  tester.view.physicalSize = const Size(900, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(() async {
+    // Unmount before restoring the view to avoid changing the viewport while
+    // the test widget tree is still attached to the raw view.
+    await tester.pumpWidget(const SizedBox.shrink());
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}
+
+Future<T> runRealAsync<T>(
+  WidgetTester tester,
+  Future<T> Function() operation,
+) async {
+  // SQLite FFI uses real asynchronous work; Flutter widget tests otherwise
+  // run in FakeAsync, where awaiting database futures can deadlock forever.
+  return (await tester.runAsync(operation)) as T;
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -26,32 +66,40 @@ void main() {
   });
 
   Future<({DatabaseHelper helper, Database db, int warehouseId})>
-      createFixture() async {
+      createFixture(WidgetTester tester) async {
     final helper =
         DatabaseHelper.forTesting(databasePath: ':memory:');
-    final db = await helper.database;
-    final warehouseId =
-        await db.insert('warehouses', {'name': 'Тестовый склад'});
-    final productId = await db.insert('products', {
-      'name': 'Тестовый товар',
-      'purchase_enabled': 1,
-      'default_unit': 'шт',
-    });
-    await db.insert('product_warehouses', {
+    final db = await runRealAsync(tester, () => helper.database);
+    final warehouseId = await runRealAsync(
+      tester,
+      () => db.insert('warehouses', {'name': 'Тестовый склад'}),
+    );
+    final productId = await runRealAsync(
+      tester,
+      () => db.insert('products', {
+        'name': 'Тестовый товар',
+        'purchase_enabled': 1,
+        'default_unit': 'шт',
+      }),
+    );
+    await runRealAsync(tester, () => db.insert('product_warehouses', {
       'product_id': productId,
       'warehouse_id': warehouseId,
       'storage_location_id': null,
-    });
-    final secondProductId = await db.insert('products', {
-      'name': 'Второй тестовый товар',
-      'purchase_enabled': 1,
-      'default_unit': 'шт',
-    });
-    await db.insert('product_warehouses', {
+    }));
+    final secondProductId = await runRealAsync(
+      tester,
+      () => db.insert('products', {
+        'name': 'Второй тестовый товар',
+        'purchase_enabled': 1,
+        'default_unit': 'шт',
+      }),
+    );
+    await runRealAsync(tester, () => db.insert('product_warehouses', {
       'product_id': secondProductId,
       'warehouse_id': warehouseId,
       'storage_location_id': null,
-    });
+    }));
     return (helper: helper, db: db, warehouseId: warehouseId);
   }
 
@@ -77,21 +125,45 @@ void main() {
     DatabaseHelper helper,
     int warehouseId,
   ) async {
-    // Always finish the widget binding operation before entering runAsync.
-    // Leaving pumpWidget pending while runAsync starts can deadlock the test
-    // binding's serialized test execution.
     await tester.pumpWidget(buildScreen(helper, warehouseId));
 
-    // SQLite FFI uses real asynchronous work that FakeAsync cannot advance.
-    // Give those operations real event-loop time, then render their result.
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 250)),
+    // _loadItems starts in a post-frame callback and then awaits several SQLite
+    // FFI operations. A fixed delay is racy: on a slow runner the loading
+    // indicator is still visible when the test starts tapping controls.
+    // Advance real time in small bounded steps until the actual interactive
+    // screen is rendered, while continuing to pump Flutter's fake clock.
+    final quantityField = find.byType(QuantityKeyboard);
+    final nextButton = find.widgetWithText(FilledButton, 'Далее');
+    for (var attempt = 0; attempt < 40; attempt++) {
+      if (quantityField.evaluate().isNotEmpty &&
+          nextButton.evaluate().isNotEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+        return;
+      }
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(
+      quantityField,
+      findsOneWidget,
+      reason: 'Purchase screen did not finish loading within 2 seconds.',
     );
-    await tester.pump();
+    expect(
+      nextButton,
+      findsOneWidget,
+      reason: 'The Далее button should appear after purchase loading.',
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   }
 
   Future<void> openAddUnitDialog(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(ActionChip, 'Добавить'));
+    final addUnitChip = find.widgetWithText(ActionChip, 'Добавить');
+    await tester.ensureVisible(addUnitChip);
+    await tester.tap(addUnitChip);
     await pumpAndSettleSafely(tester);
     expect(find.text('Добавить единицу измерения'), findsOneWidget);
   }
@@ -103,37 +175,13 @@ void main() {
   }
 
   group('PurchaseProductPage custom units', () {
-    testWidgets('adds a unit without throwing and stores it in SQLite',
-        (tester) async {
-      debugPrint('custom-unit test: create fixture');
-      final fixture = await createFixture();
-      addTearDown(fixture.helper.close);
-      debugPrint('custom-unit test: fixture ready');
-
-      await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      debugPrint('custom-unit test: first frame pumped');
-      debugPrint('custom-unit test: screen rendered');
-      expect(find.text('Тестовый товар'), findsOneWidget);
-
-      await openAddUnitDialog(tester);
-      debugPrint('custom-unit test: add-unit dialog opened');
-      await confirmAddUnit(tester, 'коробка');
-      debugPrint('custom-unit test: add-unit dialog submitted');
-
-      expect(find.text('коробка'), findsOneWidget);
-      debugPrint('custom-unit test: querying saved unit');
-      expect(
-        (await fixture.db.query('custom_units')).map((row) => row['name']),
-        contains('коробка'),
-      );
-      debugPrint('custom-unit test: saved unit verified');
-      expect(tester.takeException(), isNull);
-    });
-
+    // SQLite FFI operations must be awaited through runRealAsync in widget tests.
     testWidgets('does not save an empty unit and can cancel the dialog',
         (tester) async {
-      final fixture = await createFixture();
-      addTearDown(fixture.helper.close);
+      final fixture = await createFixture(tester);
+      addTearDown(() async {
+        await tester.runAsync(() => fixture.helper.close());
+      });
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await openAddUnitDialog(tester);
@@ -141,27 +189,29 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Добавить'));
       await pumpAndSettleSafely(tester);
       expect(find.text('Добавить единицу измерения'), findsOneWidget);
-      expect(await fixture.db.query('custom_units'), isEmpty);
+      expect(await runRealAsync(tester, () => fixture.db.query('custom_units')), isEmpty);
 
       await tester.tap(find.widgetWithText(TextButton, 'Отмена'));
       await pumpAndSettleSafely(tester);
 
       expect(find.text('Добавить единицу измерения'), findsNothing);
-      expect(await fixture.db.query('custom_units'), isEmpty);
+      expect(await runRealAsync(tester, () => fixture.db.query('custom_units')), isEmpty);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('adding a duplicate with different case does not create an error',
         (tester) async {
-      final fixture = await createFixture();
-      addTearDown(fixture.helper.close);
-      await fixture.db.insert('custom_units', {'name': 'Короб'});
+      final fixture = await createFixture(tester);
+      addTearDown(() async {
+        await tester.runAsync(() => fixture.helper.close());
+      });
+      await runRealAsync(tester, () => fixture.db.insert('custom_units', {'name': 'Короб'}));
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await openAddUnitDialog(tester);
       await confirmAddUnit(tester, 'короб');
 
-      final rows = await fixture.db.query('custom_units');
+      final rows = await runRealAsync(tester, () => fixture.db.query('custom_units'));
       expect(rows, hasLength(1));
       expect(rows.single['name'], 'Короб');
       expect(find.text('Короб'), findsOneWidget);
@@ -170,8 +220,10 @@ void main() {
 
     testWidgets('a saved custom unit is available when a new purchase is opened',
         (tester) async {
-      final fixture = await createFixture();
-      addTearDown(fixture.helper.close);
+      final fixture = await createFixture(tester);
+      addTearDown(() async {
+        await tester.runAsync(() => fixture.helper.close());
+      });
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
       await openAddUnitDialog(tester);
@@ -183,49 +235,60 @@ void main() {
 
       expect(find.text('поддон'), findsOneWidget);
       expect(
-        (await fixture.db.query('custom_units')).map((row) => row['name']),
+        (await runRealAsync(tester, () => fixture.db.query('custom_units'))).map((row) => row['name']),
         contains('поддон'),
       );
       expect(tester.takeException(), isNull);
     });
+
     testWidgets('rejects zero quantity without writing a purchase item',
         (tester) async {
-      final fixture = await createFixture();
-      addTearDown(fixture.helper.close);
+      final fixture = await createFixture(tester);
+      addTearDown(() async {
+        await tester.runAsync(() => fixture.helper.close());
+      });
+      useLargeViewport(tester);
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
-      await tester.tap(find.widgetWithText(FilledButton, '0'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
+      setQuantityDirectly(tester, '0');
+      await tester.tap(find.text('Далее').last);
       await pumpAndSettleSafely(tester);
 
       expect(
         find.text('Введи корректное количество больше нуля.'),
         findsOneWidget,
       );
-      expect(await fixture.db.query('purchase_items'), isEmpty);
+      expect(await runRealAsync(tester, () => fixture.db.query('purchase_items')), isEmpty);
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('saves a decimal quantity and the selected unit',
         (tester) async {
-      final fixture = await createFixture();
-      addTearDown(fixture.helper.close);
+      final fixture = await createFixture(tester);
+      addTearDown(() async {
+        await tester.runAsync(() => fixture.helper.close());
+      });
+      useLargeViewport(tester);
 
       await pumpPurchaseScreen(tester, fixture.helper, fixture.warehouseId);
+      await pumpAndSettleSafely(tester);
 
-      for (final key in ['1', '2', '.', '5']) {
-        await tester.tap(find.widgetWithText(FilledButton, key));
-      }
-      await tester.tap(find.widgetWithText(ChoiceChip, 'кг'));
+      // Inject the quantity directly; keypad interaction is covered separately.
+      setQuantityDirectly(tester, '12,5');
+      final kilogramChip = find.widgetWithText(ChoiceChip, 'кг');
+      await tester.tap(kilogramChip);
+      await tester.pump();
+      expect(tester.widget<ChoiceChip>(kilogramChip).selected, isTrue);
+      // Tap "Далее" immediately after the unit selection. The chosen unit
+      // must not be overwritten by an unfinished initial database read.
       await tester.tap(find.widgetWithText(FilledButton, 'Далее'));
       await pumpAndSettleSafely(tester);
 
-      final items = await fixture.db.query('purchase_items');
+      final items = await runRealAsync(tester, () => fixture.db.query('purchase_items'));
       expect(items, hasLength(1));
       expect(items.single['quantity'], 12.5);
       expect(items.single['unit'], 'кг');
       expect(tester.takeException(), isNull);
     });
-
   });
 }
