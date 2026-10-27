@@ -83,6 +83,9 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    final defaultOrganizationId = _text(
+      await _repository.loadSetting('production_workplace_default_organization_id'),
+    );
 
     var sentCount = 0;
     var skippedCount = 0;
@@ -119,6 +122,7 @@ class ProductionWorkplaceSyncService {
         final payload = _buildPayload(
           item: item,
           config: config,
+          defaultOrganizationId: defaultOrganizationId,
           itemType: itemType,
           externalCode: externalCode,
           recordId: recordId,
@@ -234,6 +238,7 @@ class ProductionWorkplaceSyncService {
   Map<String, dynamic> _buildPayload({
     required Map<String, dynamic> item,
     required Map<String, dynamic> config,
+    required String defaultOrganizationId,
     required String itemType,
     required String externalCode,
     required int recordId,
@@ -265,7 +270,10 @@ class ProductionWorkplaceSyncService {
       'moment': _momentForDate(workDate),
       'applicable': false,
     };
-    final organizationId = _text(config['organizationId']);
+    final configuredOrganizationId = _text(config['organizationId']);
+    final organizationId = configuredOrganizationId.isNotEmpty
+        ? configuredOrganizationId
+        : defaultOrganizationId;
     if (organizationId.isNotEmpty) {
       payload['organization'] =
           _meta(entityType: 'organization', id: organizationId);
