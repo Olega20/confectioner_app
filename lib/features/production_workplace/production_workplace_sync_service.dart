@@ -91,10 +91,148 @@ class ProductionWorkplaceSyncService {
     var skippedCount = 0;
     var failedCount = 0;
     final errors = <String>[];
+    final groupedWriteoffItemIds = <int>{};
+
+    // A write-off record is represented by one MoySklad loss document with
+    // multiple positions. Keep legacy records with several linked documents
+    // on the old path to avoid orphaning already-created documents.
+    final allWriteoffItems = items.where((item) {
+      final config = _decodeMap(item['config_json']);
+      return _text(item['item_type']) == 'writeoff' &&
+          config['needsMoySklad'] != false &&
+          item['id'] is int;
+    }).toList();
+    final linkedWriteoffIds = allWriteoffItems
+        .map((item) => _text(item['moysklad_document_id']))
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final hasWriteoffChanges = allWriteoffItems.any((item) {
+      final status = _text(item['sync_status']);
+      return _text(item['moysklad_document_id']).isEmpty ||
+          status == 'local' ||
+          status == 'pending' ||
+          status == 'pending_update' ||
+          status == 'error';
+    });
+    final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
+        linkedWriteoffIds.length <= 1 &&
+        hasWriteoffChanges;
+
+    if (canGroupWriteoffs) {
+      final writeoffIds = allWriteoffItems
+          .map((item) => item['id'] as int)
+          .toSet();
+      groupedWriteoffItemIds.addAll(writeoffIds);
+      try {
+        final firstItem = allWriteoffItems.first;
+        final firstConfig = _decodeMap(firstItem['config_json']);
+        final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
+        final positionPayloads = <Map<String, dynamic>>[];
+        Map<String, dynamic>? payload;
+        String? storeKey;
+        String? organizationKey;
+        for (final item in allWriteoffItems) {
+          final config = _decodeMap(item['config_json']);
+          final itemPayload = _buildPayload(
+            item: item,
+            config: config,
+            defaultOrganizationId: defaultOrganizationId,
+            itemType: 'writeoff',
+            externalCode: groupedExternalCode,
+            recordId: recordId,
+            itemId: item['id'] as int,
+            employeeName: employeeName,
+            employeeRole: employeeRole,
+            workDate: workDate,
+          );
+          final currentStoreKey = jsonEncode(itemPayload['store']);
+          final currentOrganizationKey = jsonEncode(itemPayload['organization']);
+          if (storeKey != null && storeKey != currentStoreKey) {
+            throw const FormatException(
+              'Чтобы отправить списание одним документом, все позиции должны быть настроены на один склад.',
+            );
+          }
+          if (organizationKey != null && organizationKey != currentOrganizationKey) {
+            throw const FormatException(
+              'Чтобы отправить списание одним документом, у всех позиций должна быть одна организация.',
+            );
+          }
+          storeKey = currentStoreKey;
+          organizationKey = currentOrganizationKey;
+          payload ??= itemPayload;
+          positionPayloads.addAll(
+            (itemPayload['positions'] as List? ?? const [])
+                .whereType<Map>()
+                .map((position) => Map<String, dynamic>.from(position)),
+          );
+        }
+        payload!
+          ..['externalCode'] = groupedExternalCode
+          ..['positions'] = positionPayloads;
+        Map<String, dynamic>? document;
+        final linkedId = linkedWriteoffIds.isEmpty
+            ? ''
+            : linkedWriteoffIds.single;
+        if (linkedId.isNotEmpty) {
+          final existing = await _api.getLoss(linkedId);
+          final existingName = _text(existing['name']);
+          if (existingName.isNotEmpty) payload['name'] = existingName;
+          document = await _api.updateLoss(
+            documentId: linkedId,
+            payload: payload,
+          );
+          if (_documentId(document).isEmpty) {
+            document = await _api.getLoss(linkedId);
+          }
+        } else {
+          document = await _api.findLossByExternalCode(groupedExternalCode);
+          if (document == null) {
+            final nextNumber = await _api.getNextLossNumber();
+            document = await _api.createLoss({
+              ...payload,
+              'name': nextNumber,
+            });
+          }
+        }
+        var documentId = _documentId(document);
+        if (documentId.isEmpty) {
+          final recovered = await _api.findLossByExternalCode(groupedExternalCode);
+          if (recovered != null) {
+            document = recovered;
+            documentId = _documentId(recovered);
+          }
+        }
+        if (documentId.isEmpty) {
+          throw const FormatException(
+            'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
+          );
+        }
+        for (final itemId in writeoffIds) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'synced',
+            documentId: documentId,
+            documentHref: _documentHref(document),
+          );
+        }
+        sentCount++;
+      } catch (error) {
+        failedCount++;
+        final message = error.toString();
+        errors.add('Списание: $message');
+        for (final itemId in writeoffIds) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'error',
+            error: message,
+          );
+        }
+      }
+    }
 
     for (final item in items) {
       final itemId = item['id'] as int?;
-      if (itemId == null) continue;
+      if (itemId == null || groupedWriteoffItemIds.contains(itemId)) continue;
 
       final config = _decodeMap(item['config_json']);
       final needsMoySklad = config['needsMoySklad'] != false;
