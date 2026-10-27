@@ -430,6 +430,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     if (selectedIndex == null || !mounted) return;
 
     final profile = await _repository.loadProfile();
+    if (!mounted) return;
     final name = [
       profile['firstName']?.toString().trim() ?? '',
       profile['lastName']?.toString().trim() ?? '',
