@@ -66,18 +66,23 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     return parts.isEmpty ? '' : parts.last;
   }
 
+  String _unitIdFor(Map<String, dynamic> product) {
+    final uom = product['uom'];
+    if (uom is! Map) return '';
+    final directId = uom['id']?.toString().trim() ?? '';
+    if (directId.isNotEmpty) return directId;
+    final meta = uom['meta'];
+    final href = meta is Map ? meta['href']?.toString().trim() ?? '' : '';
+    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+    return parts.isEmpty ? '' : parts.last;
+  }
+
   String _unit(Map<String, dynamic> product) {
     final uom = product['uom'];
     if (uom is Map) {
       final name = uom['name']?.toString().trim() ?? '';
       if (name.isNotEmpty) return name;
-      final meta = uom['meta'];
-      final href = meta is Map ? meta['href']?.toString().trim() ?? '' : '';
-      final hrefParts = href.split('/').where((part) => part.isNotEmpty).toList();
-      final directId = uom['id']?.toString().trim() ?? '';
-      final unitId = directId.isNotEmpty
-          ? directId
-          : (hrefParts.isEmpty ? '' : hrefParts.last);
+      final unitId = _unitIdFor(product);
       for (final unit in _units) {
         final unitIdFromRow = _id(unit);
         final unitHref = unit['meta'] is Map
@@ -158,6 +163,26 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
         ..sort((a, b) => (a['name']?.toString() ?? '')
             .toLowerCase()
             .compareTo((b['name']?.toString() ?? '').toLowerCase()));
+      final unresolvedUnitIds = _products
+          .where((product) {
+            final unitId = _unitIdFor(product);
+            return unitId.isNotEmpty &&
+                !_units.any((unit) => _id(unit) == unitId) &&
+                ((product['uom'] is! Map) ||
+                    ((product['uom'] as Map)['name']?.toString().trim().isEmpty ?? true));
+          })
+          .map(_unitIdFor)
+          .toSet();
+      for (final unitId in unresolvedUnitIds) {
+        try {
+          final unit = await _api.getUnitOfMeasure(unitId);
+          if (_id(unit).isNotEmpty && !_units.any((row) => _id(row) == _id(unit))) {
+            _units.add(unit);
+          }
+        } catch (_) {
+          // Keep the rest of the catalog usable if one unit reference is unavailable.
+        }
+      }
       _stores = values[1].where((row) => row['archived'] != true).toList()
         ..sort((a, b) => (a['name']?.toString() ?? '')
             .toLowerCase()
