@@ -159,6 +159,21 @@ class MoySkladApiClient {
       if (body.isEmpty && (response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.resetContent)) {
         return <String, dynamic>{};
       }
+
+      // Current stock-by-store and stock-by-slot reports return a JSON array
+      // directly, unlike entity list endpoints that wrap records in "rows".
+      // Normalize only these known report endpoints to the common rows shape.
+      if (decoded is List &&
+          (path.startsWith('/report/stock/bystore/current') ||
+              path.startsWith('/report/stock/byslot/current'))) {
+        return <String, dynamic>{
+          'rows': decoded
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList(),
+        };
+      }
+
       if (decoded is! Map<String, dynamic>) {
         throw MoySkladApiException(
           'МойСклад вернул JSON неожиданной структуры для запроса $method $path: '
