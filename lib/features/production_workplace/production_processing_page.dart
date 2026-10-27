@@ -258,13 +258,10 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
     if (_openingPlanId != null) return;
     final planId = _remoteId(plan);
     if (planId.isEmpty) return;
-    if (_stores.isEmpty || _organizations.isEmpty ||
-        _defaultOrganizationId.isEmpty ||
-        _defaultProductsStoreId.isEmpty ||
-        _defaultMaterialsStoreId.isEmpty) {
+    if (_stores.isEmpty || _organizations.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Настрой организацию, склад готовой продукции и склад материалов по умолчанию в настройках рабочего места.'),
+          content: Text('В МойСклад не найдена организация или склад. Нельзя создать техоперацию.'),
         ),
       );
       return;
