@@ -212,23 +212,19 @@ class MoySkladApiClient {
   /// If the latest numeric loss is NNNNN, the first sub-number is NNNNN-001.
   Future<String> getNextLossNumber() async {
     final rows = await _getRecentRows('/entity/loss?order=moment,desc');
-    final splitPattern = RegExp(r'^(\d+)-(\d+)$');
-    final numberPattern = RegExp(r'^(\d+)$');
-    var lastPrefix = 0;
-    var prefixWidth = 5;
-    for (final row in rows) {
-      final name = row['name']?.toString().trim() ?? '';
-      final splitMatch = splitPattern.firstMatch(name);
-      final numberMatch = numberPattern.firstMatch(name);
-      final prefix = splitMatch?.group(1) ?? numberMatch?.group(1);
-      if (prefix == null) continue;
-      final value = int.tryParse(prefix);
-      if (value == null) continue;
-      if (value > lastPrefix) lastPrefix = value;
-      if (prefix.length > prefixWidth) prefixWidth = prefix.length;
+    if (rows.isNotEmpty) {
+      final name = rows.first['name']?.toString().trim() ?? '';
+      final splitMatch = RegExp(r'^(\\d+)-(\\d+)$').firstMatch(name);
+      if (splitMatch != null) {
+        final prefix = splitMatch.group(1)!;
+        final suffix = splitMatch.group(2)!;
+        final next = (int.tryParse(suffix) ?? 0) + 1;
+        return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
+      }
+      final numberMatch = RegExp(r'^(\\d+)$').firstMatch(name);
+      if (numberMatch != null) return '${numberMatch.group(1)}-001';
     }
-    final nextPrefix = (lastPrefix + 1).toString().padLeft(prefixWidth, '0');
-    return '$nextPrefix-001';
+    return '00001-001';
   }
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
