@@ -103,7 +103,7 @@ class MoySkladApiClient {
       final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
       final responseContentType =
           response.headers.contentType?.mimeType ?? 'не указан';
-      final responsePreview = body.replaceAll(RegExp(r'\\s+'), ' ').trim();
+      final responsePreview = body.replaceAll(RegExp(r'\s+'), ' ').trim();
       dynamic decoded;
       if (body.isNotEmpty) {
         try {
