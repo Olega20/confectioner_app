@@ -12,6 +12,7 @@ import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/moysklad/inventory_list_page.dart';
+import 'features/moysklad/slot_placement_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,6 +58,13 @@ class HomePage extends StatelessWidget {
     if (title == 'Инвентаризация') {
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const InventoryListPage()),
+      );
+      return;
+    }
+
+    if (title == 'Размещение по ячейкам') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SlotPlacementPage()),
       );
       return;
     }
@@ -159,6 +167,12 @@ class HomePage extends StatelessWidget {
         subtitle: 'Сверить фактические остатки с МойСклад',
         icon: Icons.fact_check_outlined,
         accent: Color(0xFF3F7C59),
+      ),
+      const _HomeSection(
+        title: 'Размещение по ячейкам',
+        subtitle: 'Распределить остатки по ячейкам МойСклад',
+        icon: Icons.add_location_alt_outlined,
+        accent: Color(0xFF0B7A75),
       ),
       const _HomeSection(
         title: 'Перемещение',

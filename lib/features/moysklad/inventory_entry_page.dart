@@ -539,6 +539,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       if (failed > 0 && _items.isNotEmpty) {
         await _loadCurrentQuantity();
       }
+      if (!mounted) return;
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(

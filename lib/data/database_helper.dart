@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 15,
+      version: 16,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -34,7 +34,8 @@ class DatabaseHelper {
         await _createPurchaseTables(db);
         await _createAppSettingsTable(db);
         await _createInventoryTables(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 15}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _createSlotPlacementTables(db);
+        await db.insert('app_info', {'id': 1, 'schema_version': 16}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -238,6 +239,10 @@ class DatabaseHelper {
         if (oldVersion < 15) {
           await _createInventoryTables(db);
           await db.insert('app_info', {'id': 1, 'schema_version': 15}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 16) {
+          await _createSlotPlacementTables(db);
+          await db.insert('app_info', {'id': 1, 'schema_version': 16}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -499,6 +504,33 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_inventory_items_session
       ON inventory_items(inventory_id, item_order, id)
+    ''');
+  }
+
+  Future<void> _createSlotPlacementTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS moysklad_slot_placement_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        store_id TEXT NOT NULL,
+        store_name TEXT NOT NULL,
+        assortment_id TEXT NOT NULL,
+        assortment_name TEXT NOT NULL,
+        assortment_href TEXT NOT NULL,
+        assortment_type TEXT NOT NULL,
+        slot_id TEXT,
+        slot_name TEXT,
+        slot_href TEXT,
+        baseline_slot_quantity REAL,
+        quantity REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft',
+        movement_id TEXT,
+        movement_name TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_moysklad_slot_placement_store_status
+      ON moysklad_slot_placement_lines(store_id, status, id)
     ''');
   }
 
