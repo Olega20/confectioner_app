@@ -13,6 +13,7 @@ import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/moysklad/inventory_list_page.dart';
+import 'features/moysklad/slot_placement_page.dart';
 import 'features/production_workplace/production_workplace_page.dart';
 
 Future<void> main() async {
