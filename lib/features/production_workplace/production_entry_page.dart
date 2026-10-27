@@ -891,6 +891,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                     TextField(
                       controller: _sourceQuantityController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _focusQuantityField(),
                       decoration: InputDecoration(
                         labelText: 'Сколько исходного продукта использовано',
                         suffixText: entry.config['sourceUnit']?.toString() ?? 'кг',
@@ -928,11 +930,15 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                   ),
                   const SizedBox(height: 22),
                   TextField(
+                    key: ValueKey('production-quantity-$_currentIndex'),
                     controller: entry.quantityController,
                     focusNode: _quantityFocusNode,
                     autofocus: true,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: _currentIndex < _entries.length - 1
+                        ? TextInputAction.next
+                        : TextInputAction.done,
                     decoration: InputDecoration(
                       labelText: 'Сколько сделано',
                       suffixText: entry.entryUnit,
