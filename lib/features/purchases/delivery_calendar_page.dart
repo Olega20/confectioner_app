@@ -7,6 +7,7 @@ import '../../app_theme.dart';
 import '../../data/database_helper.dart';
 import 'purchase_start_page.dart';
 import 'supplier_picker_dialog.dart';
+import '../../widgets/lzakup_date_picker.dart';
 
 class DeliveryCalendarPage extends StatefulWidget {
   const DeliveryCalendarPage({super.key, this.initialDate});
@@ -21,7 +22,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   late DateTime _selectedDate;
   late DateTime _visibleMonth;
   List<Map<String, Object?>> _items = [];
-  final Set<String> _sentRequestKeys = {};
+  final Map<String, String> _requestStatuses = {};
   bool _loading = true;
 
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -39,8 +40,53 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   String _requestKey(String supplierName) =>
       '${_dateKey(_selectedDate)}|${supplierName.trim().toLowerCase()}';
 
+  String _requestStatus(String supplierName) =>
+      _requestStatuses[_requestKey(supplierName)] ?? 'not_sent';
+
   bool _isRequestSent(String supplierName) =>
-      _sentRequestKeys.contains(_requestKey(supplierName));
+      _requestStatus(supplierName) == 'sent';
+
+  String _requestStatusLabel(String status) => switch (status) {
+        'sent' => 'Заявка отправлена',
+        'unconfirmed' => 'Заявка не подтверждена',
+        _ => 'Заявка не отправлена',
+      };
+
+  Color _requestStatusColor(String status, ColorScheme colors) => switch (status) {
+        'sent' => Colors.green.shade700,
+        'unconfirmed' => Colors.orange.shade800,
+        _ => colors.error,
+      };
+
+  Future<void> _setRequestStatus(String supplierName, String status) async {
+    final db = await DatabaseHelper.instance.database;
+    final channelRows = await db.query(
+      'suppliers',
+      columns: ['preferred_channel'],
+      where: 'name = ? COLLATE NOCASE',
+      whereArgs: [supplierName],
+      limit: 1,
+    );
+    final channel = channelRows.isEmpty
+        ? 'Поделиться'
+        : channelRows.first['preferred_channel']?.toString() ?? 'Поделиться';
+    await db.insert(
+      'supplier_request_status',
+      {
+        'delivery_date': _dateKey(_selectedDate),
+        'supplier_name': supplierName,
+        'channel': channel,
+        'sent_at': DateTime.now().toIso8601String(),
+        'status': status,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await _loadData();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Статус заявки «$supplierName»: ${_requestStatusLabel(status).toLowerCase()}.')),
+    );
+  }
 
   @override
   void initState() {
@@ -84,17 +130,18 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
         ORDER BY pi.delivery_date, pi.supplier_name COLLATE NOCASE,
                  pi.warehouse_name COLLATE NOCASE, pi.item_order, pi.id
       ''');
-      final sentRows = await db.query('supplier_request_status');
-      final sentKeys = sentRows
-          .map((row) =>
-              '${row['delivery_date']}|${row['supplier_name'].toString().trim().toLowerCase()}')
-          .toSet();
+      final statusRows = await db.query('supplier_request_status');
+      final statuses = <String, String>{
+        for (final row in statusRows)
+          '${row['delivery_date']}|${row['supplier_name'].toString().trim().toLowerCase()}':
+              row['status']?.toString() ?? 'sent',
+      };
       if (!mounted) return;
       setState(() {
         _items = rows;
-        _sentRequestKeys
+        _requestStatuses
           ..clear()
-          ..addAll(sentKeys);
+          ..addAll(statuses);
         _loading = false;
       });
     } catch (e) {
@@ -171,7 +218,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
       });
       if (oldSupplierName.trim().toLowerCase() !=
           newSupplierName.trim().toLowerCase()) {
-        _sentRequestKeys.remove(
+        _requestStatuses.remove(
           '${deliveryDate ?? _dateKey(_selectedDate)}|${newSupplierName.trim().toLowerCase()}',
         );
       }
@@ -240,12 +287,12 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   }
 
   Future<void> _rescheduleSupplier(String supplier) async {
-    final picked = await showDatePicker(
+    final picked = await showLzakupDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      helpText: 'Новая дата поставки',
+      title: 'Новая дата поставки',
     );
     if (picked == null || !mounted) return;
     final db = await DatabaseHelper.instance.database;
@@ -390,65 +437,6 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось открыть способ отправки: $e')));
-    }
-  }
-
-  Future<void> _markRequestSent(String supplierName) async {
-    final alreadySent = _isRequestSent(supplierName);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(alreadySent ? 'Обновить отметку?' : 'Отметить заявку отправленной?'),
-        content: Text(
-          alreadySent
-              ? 'Обновить дату и время отметки для заявки «$supplierName»?'
-              : 'Подтверди, что ты сам нажал «Отправить» для заявки «$supplierName».',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Подтвердить'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    try {
-      final db = await DatabaseHelper.instance.database;
-      final channelRows = await db.query(
-        'suppliers',
-        columns: ['preferred_channel'],
-        where: 'name = ? COLLATE NOCASE',
-        whereArgs: [supplierName],
-        limit: 1,
-      );
-      final channel = channelRows.isEmpty
-          ? 'Поделиться'
-          : channelRows.first['preferred_channel']?.toString() ?? 'Поделиться';
-      await db.insert(
-        'supplier_request_status',
-        {
-          'delivery_date': _dateKey(_selectedDate),
-          'supplier_name': supplierName,
-          'channel': channel,
-          'sent_at': DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-      await _loadData();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Заявка «$supplierName» отмечена отправленной.')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось сохранить отметку: $e')),
-      );
     }
   }
 
@@ -669,8 +657,18 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                               leading: Icon(received ? Icons.check_circle : Icons.local_shipping_outlined, color: received ? theme.colorScheme.primary : null),
                               title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w700)),
                               subtitle: Text(
-                                '${entry.value.length} строк'
-                                '${!received && _isRequestSent(entry.key) ? ' • Заявка отправлена' : ''}',
+                                received
+                                    ? '${entry.value.length} строк'
+                                    : '${entry.value.length} строк • ${_requestStatusLabel(_requestStatus(entry.key))}',
+                                style: !received
+                                    ? TextStyle(
+                                        color: _requestStatusColor(
+                                          _requestStatus(entry.key),
+                                          theme.colorScheme,
+                                        ),
+                                        fontWeight: FontWeight.w600,
+                                      )
+                                    : null,
                               ),
                               children: [
                                 if (!received)
@@ -696,14 +694,29 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
                                               ? 'Отправить ещё раз'
                                               : 'Отправить заявку'),
                                         ),
-                                        OutlinedButton.icon(
-                                          onPressed: () => _markRequestSent(entry.key),
-                                          icon: Icon(_isRequestSent(entry.key)
-                                              ? Icons.update
-                                              : Icons.mark_email_read_outlined),
-                                          label: Text(_isRequestSent(entry.key)
-                                              ? 'Обновить отметку'
-                                              : 'Отметить отправленной'),
+                                        DropdownButton<String>(
+                                          value: _requestStatus(entry.key),
+                                          underline: const SizedBox.shrink(),
+                                          hint: const Text('Статус заявки'),
+                                          onChanged: (value) {
+                                            if (value != null) {
+                                              _setRequestStatus(entry.key, value);
+                                            }
+                                          },
+                                          items: const [
+                                            DropdownMenuItem(
+                                              value: 'not_sent',
+                                              child: Text('Заявка не отправлена'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: 'sent',
+                                              child: Text('Заявка отправлена'),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: 'unconfirmed',
+                                              child: Text('Заявка не подтверждена'),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
