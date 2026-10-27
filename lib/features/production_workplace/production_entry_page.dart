@@ -177,6 +177,18 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     final employeeKey = _repository.employeeProfileKey(profile);
     final employeeConfigs =
         await _repository.loadEmployeeTechCardConfigs(employeeKey);
+    final defaultOrganizationId =
+        (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
+    final defaultOrganizationName =
+        (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
+    final defaultProductsStoreId =
+        (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
+    final defaultProductsStoreName =
+        (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
+    final defaultMaterialsStoreId =
+        (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
+    final defaultMaterialsStoreName =
+        (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
     for (final entry in _entries) {
       final saved = employeeConfigs[entry.remoteId];
       final savedConfig = saved is Map
@@ -185,6 +197,27 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       final catalogEntryUnit = entry.config['entryUnit'];
       final catalogOutputUnit = entry.config['outputUnit'];
       entry.config.addAll(savedConfig);
+      if ((entry.config['organizationId']?.toString().trim() ?? '').isEmpty &&
+          defaultOrganizationId.isNotEmpty) {
+        entry.config['organizationId'] = defaultOrganizationId;
+        entry.config['organizationName'] = defaultOrganizationName;
+      }
+      if ((entry.config['productsStoreId']?.toString().trim() ?? '').isEmpty &&
+          defaultProductsStoreId.isNotEmpty) {
+        entry.config['productsStoreId'] = defaultProductsStoreId;
+        entry.config['productsStoreName'] = defaultProductsStoreName;
+      }
+      if ((entry.config['materialsStoreId']?.toString().trim() ?? '').isEmpty) {
+        final fallbackStoreId = defaultMaterialsStoreId.isNotEmpty
+            ? defaultMaterialsStoreId
+            : defaultProductsStoreId;
+        if (fallbackStoreId.isNotEmpty) {
+          entry.config['materialsStoreId'] = fallbackStoreId;
+          entry.config['materialsStoreName'] = defaultMaterialsStoreId.isNotEmpty
+              ? defaultMaterialsStoreName
+              : defaultProductsStoreName;
+        }
+      }
       // A stale employee profile may contain the old fallback "шт". For
       // write-offs, the current MoySklad assortment unit is authoritative.
       if (_isWriteoff) {
