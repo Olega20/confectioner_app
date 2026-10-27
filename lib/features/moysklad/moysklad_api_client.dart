@@ -185,7 +185,7 @@ class MoySkladApiClient {
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
     var lastNumber = 0;
-    final numberPattern = RegExp(r'(\\d+)
+    final numberPattern = RegExp(r'(\d+)$');
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
   ) =>
