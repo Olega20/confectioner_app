@@ -106,7 +106,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
             ? (unit['meta']['href']?.toString() ?? '')
             : '';
         if (unitIdFromRow == unitId ||
-            (unitId.isNotEmpty && unitHref.endsWith('/' + unitId))) {
+            (unitId.isNotEmpty && unitHref.endsWith('/$unitId'))) {
           final unitName = unit['name']?.toString().trim() ?? '';
           if (unitName.isNotEmpty) return unitName;
         }
