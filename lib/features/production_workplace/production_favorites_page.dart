@@ -34,7 +34,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   final Set<String> _selectedIds = {};
   String _search = '';
   bool _loading = true;
-  bool _saving = false;
+  final bool _saving = false;
   String? _error;
 
   @override
