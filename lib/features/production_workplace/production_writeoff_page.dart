@@ -88,6 +88,15 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     if (uom is Map) {
       final name = uom['name']?.toString().trim() ?? '';
       if (name.isNotEmpty) return name;
+    } else if (uom is String) {
+      final value = uom.trim();
+      for (final unit in _units) {
+        final name = unit['name']?.toString().trim() ?? '';
+        if (name.isNotEmpty &&
+            (name.toLowerCase() == value.toLowerCase() || _id(unit) == value)) {
+          return name;
+        }
+      }
     }
     final unitId = _unitIdFor(product);
     if (unitId.isNotEmpty) {
