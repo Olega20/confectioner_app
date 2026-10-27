@@ -19,7 +19,7 @@ class ProductionProcessingPage extends StatefulWidget {
 }
 
 class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
-  static const _favoritesKey = 'production_workplace_favorite_plan_ids';
+  static const _favoritesKey = 'production_workplace_favorite_processing_plan_ids';
   static const _defaultsKey = 'production_workplace_plan_defaults';
 
   final MoySkladApiClient _api = MoySkladApiClient();
