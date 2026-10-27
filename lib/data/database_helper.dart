@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 16,
+      version: 18,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -35,7 +35,8 @@ class DatabaseHelper {
         await _createAppSettingsTable(db);
         await _createInventoryTables(db);
         await _createSlotPlacementTables(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 16}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _createProductionWorkplaceTables(db);
+        await db.insert('app_info', {'id': 1, 'schema_version': 18}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -244,6 +245,32 @@ class DatabaseHelper {
           await _createSlotPlacementTables(db);
           await db.insert('app_info', {'id': 1, 'schema_version': 16}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
+        if (oldVersion < 17) {
+          await _createProductionWorkplaceTables(db);
+        if (oldVersion < 17) {
+          await _createProductionWorkplaceTables(db);
+          final itemColumns = await db.rawQuery('PRAGMA table_info(production_template_items)');
+          if (!itemColumns.any((column) => column['name'] == 'default_quantity')) {
+            await db.execute('ALTER TABLE production_template_items ADD COLUMN default_quantity REAL NOT NULL DEFAULT 0');
+          }
+          await db.insert('app_info', {'id': 1, 'schema_version': 17}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 18) {
+          final requestColumns = await db.rawQuery(
+            'PRAGMA table_info(supplier_request_status)',
+          );
+          if (!requestColumns.any((column) => column['name'] == 'status')) {
+            // Existing rows meant “sent”; preserve that meaning on upgrade.
+            await db.execute(
+              "ALTER TABLE supplier_request_status ADD COLUMN status TEXT NOT NULL DEFAULT 'sent'",
+            );
+          }
+          await db.insert(
+            'app_info',
+            {'id': 1, 'schema_version': 18},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
       },
     );
 
@@ -395,6 +422,7 @@ class DatabaseHelper {
         supplier_name TEXT NOT NULL COLLATE NOCASE,
         channel TEXT NOT NULL,
         sent_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'sent',
         PRIMARY KEY (delivery_date, supplier_name)
       )
     ''');
@@ -472,6 +500,129 @@ class DatabaseHelper {
     ''');
   }
 
+  /// Tables owned by the isolated production-workplace module.
+  /// Templates are kept separate from dated records so editing a template
+  /// never rewrites the employee's historical work.
+  Future<void> _createProductionWorkplaceTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS production_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE,
+        template_type TEXT NOT NULL DEFAULT 'production',
+        description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_production_templates_name_type
+      ON production_templates(name, template_type)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS production_template_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        template_id INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        item_type TEXT NOT NULL DEFAULT 'production',
+        moysklad_plan_id TEXT,
+        moysklad_plan_name TEXT NOT NULL DEFAULT '',
+        item_name TEXT NOT NULL DEFAULT '',
+        products_store_id TEXT,
+        products_store_name TEXT NOT NULL DEFAULT '',
+        materials_store_id TEXT,
+        materials_store_name TEXT NOT NULL DEFAULT '',
+        quantity_multiplier REAL NOT NULL DEFAULT 1,
+        default_quantity REAL NOT NULL DEFAULT 0,
+        quantity_unit TEXT NOT NULL DEFAULT '',
+        source_product_id TEXT,
+        source_product_name TEXT NOT NULL DEFAULT '',
+        source_unit TEXT NOT NULL DEFAULT '',
+        config_json TEXT NOT NULL DEFAULT '{}',
+        FOREIGN KEY (template_id) REFERENCES production_templates(id)
+          ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_production_template_items_template
+      ON production_template_items(template_id, sort_order)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS production_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        work_date TEXT NOT NULL,
+        record_type TEXT NOT NULL DEFAULT 'production',
+        title TEXT NOT NULL DEFAULT '',
+        employee_name TEXT NOT NULL DEFAULT '',
+        employee_role TEXT NOT NULL DEFAULT '',
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        report_status TEXT NOT NULL DEFAULT 'not_requested',
+        moysklad_document_id TEXT,
+        moysklad_document_href TEXT,
+        sync_error TEXT,
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_production_records_work_date
+      ON production_records(work_date DESC, id DESC)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_production_records_sync
+      ON production_records(sync_status, work_date)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS production_record_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        record_id INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        item_type TEXT NOT NULL DEFAULT 'production',
+        item_name TEXT NOT NULL DEFAULT '',
+        moysklad_plan_id TEXT,
+        moysklad_plan_name TEXT NOT NULL DEFAULT '',
+        quantity REAL NOT NULL DEFAULT 0,
+        quantity_unit TEXT NOT NULL DEFAULT '',
+        source_product_id TEXT,
+        source_product_name TEXT NOT NULL DEFAULT '',
+        source_quantity REAL,
+        source_unit TEXT NOT NULL DEFAULT '',
+        outputs_json TEXT NOT NULL DEFAULT '[]',
+        moysklad_document_id TEXT,
+        moysklad_document_href TEXT,
+        sync_status TEXT NOT NULL DEFAULT 'local',
+        sync_error TEXT,
+        config_json TEXT NOT NULL DEFAULT '{}',
+        FOREIGN KEY (record_id) REFERENCES production_records(id)
+          ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_production_record_items_record
+      ON production_record_items(record_id, sort_order)
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS production_reports (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        record_id INTEGER NOT NULL,
+        channel TEXT NOT NULL DEFAULT 'share',
+        recipient TEXT NOT NULL DEFAULT '',
+        message_text TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'prepared',
+        created_at TEXT NOT NULL,
+        handed_off_at TEXT,
+        confirmed_sent_at TEXT,
+        last_error TEXT,
+        FOREIGN KEY (record_id) REFERENCES production_records(id)
+          ON DELETE CASCADE
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_production_reports_record
+      ON production_reports(record_id, created_at DESC)
+    ''');
+  }
+
   Future<void> _createInventoryTables(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS inventory_sessions (
@@ -506,6 +657,7 @@ class DatabaseHelper {
       ON inventory_items(inventory_id, item_order, id)
     ''');
   }
+
 
   Future<void> _createSlotPlacementTables(DatabaseExecutor db) async {
     await db.execute('''
