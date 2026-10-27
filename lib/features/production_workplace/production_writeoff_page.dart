@@ -32,6 +32,10 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   final Map<String, Map<String, dynamic>> _selected = {};
   Set<String> _favoriteIds = {};
   Map<String, Map<String, dynamic>> _productDefaults = {};
+  String _defaultOrganizationId = '';
+  String _defaultOrganizationName = '';
+  String _defaultProductsStoreId = '';
+  String _defaultProductsStoreName = '';
   String _search = '';
   String? _selectedGroup;
   bool _loading = true;
@@ -68,12 +72,19 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
       final name = uom['name']?.toString().trim() ?? '';
       if (name.isNotEmpty) return name;
       final meta = uom['meta'];
-      final href = meta is Map ? meta['href']?.toString() ?? '' : '';
+      final href = meta is Map ? meta['href']?.toString().trim() ?? '' : '';
       final hrefParts = href.split('/').where((part) => part.isNotEmpty).toList();
-      final unitId = uom['id']?.toString() ??
-          (hrefParts.isEmpty ? '' : hrefParts.last);
+      final directId = uom['id']?.toString().trim() ?? '';
+      final unitId = directId.isNotEmpty
+          ? directId
+          : (hrefParts.isEmpty ? '' : hrefParts.last);
       for (final unit in _units) {
-        if (_id(unit) == unitId) {
+        final unitIdFromRow = _id(unit);
+        final unitHref = unit['meta'] is Map
+            ? (unit['meta']['href']?.toString() ?? '')
+            : '';
+        if (unitIdFromRow == unitId ||
+            (unitId.isNotEmpty && unitHref.endsWith('/' + unitId))) {
           final unitName = unit['name']?.toString().trim() ?? '';
           if (unitName.isNotEmpty) return unitName;
         }
@@ -83,22 +94,22 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Map<String, dynamic> _config(Map<String, dynamic> product) {
-    final store = _stores.isEmpty ? null : _stores.first;
-    final organization = _organizations.isEmpty ? null : _organizations.first;
     final defaults = _productDefaults[_id(product)] ?? const <String, dynamic>{};
+    String value(String key, String fallback) {
+      final saved = defaults[key]?.toString().trim() ?? '';
+      return saved.isNotEmpty ? saved : fallback;
+    }
+
+    final unit = _unit(product);
     return {
       'sourceMeta': product['meta'],
-      'organizationId': defaults['organizationId']?.toString() ??
-          (organization == null ? '' : _id(organization)),
-      'organizationName': defaults['organizationName']?.toString() ??
-          organization?['name']?.toString() ?? '',
-      'productsStoreId': defaults['productsStoreId']?.toString() ??
-          (store == null ? '' : _id(store)),
-      'productsStoreName': defaults['productsStoreName']?.toString() ??
-          store?['name']?.toString() ?? '',
+      'organizationId': value('organizationId', _defaultOrganizationId),
+      'organizationName': value('organizationName', _defaultOrganizationName),
+      'productsStoreId': value('productsStoreId', _defaultProductsStoreId),
+      'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
       'piecesPerWhole': 1.0,
-      'entryUnit': _unit(product),
-      'outputUnit': _unit(product),
+      'entryUnit': unit,
+      'outputUnit': unit,
       'defaultQuantity': 0.0,
       'needsMoySklad': true,
     };
@@ -156,6 +167,10 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
             .toLowerCase()
             .compareTo((b['name']?.toString() ?? '').toLowerCase()));
       _templates = values[3];
+      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
+      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
+      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
+      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
       _productDefaults = await ProductionCardDefaults.load(_repository, _defaultsKey);
       final rawFavorites = await _repository.loadSetting(_favoritesKey);
       final decoded = jsonDecode(rawFavorites ?? '[]');
@@ -506,6 +521,49 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                         children: [
                           Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 20, 4, 4),
+                            child: Text(
+                              'Сохранённые списки',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          if (_templates.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                              child: Text('Списков пока нет. Можно списывать товары по одному или выделить несколько.'),
+                            )
+                          else
+                            ..._templates.map((template) {
+                              final items = template['items'] as List? ?? const [];
+                              return Card(
+                                child: ListTile(
+                                  leading: const CircleAvatar(
+                                    child: Icon(Icons.playlist_remove_outlined),
+                                  ),
+                                  title: Text(template['name']?.toString() ?? ''),
+                                  subtitle: Text('${items.length} поз.'),
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: 'Действия со списком',
+                                    onSelected: (value) {
+                                      if (value == 'start') _startSavedList(template);
+                                      if (value == 'delete') _deleteList(template);
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'start',
+                                        child: Text('Заполнить обязательные поля'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Удалить список'),
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: () => _startSavedList(template),
+                                ),
+                              );
+                            }),
+                          Padding(
                             padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
                             child: Text(
                               _search.isEmpty ? 'Избранные товары для списания' : 'Результаты поиска',
@@ -569,49 +627,6 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                                           };
                                           _startWriteoff(onlyId: id);
                                         },
-                                ),
-                              );
-                            }),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 20, 4, 4),
-                            child: Text(
-                              'Сохранённые списки',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          if (_templates.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
-                              child: Text('Списков пока нет. Можно списывать товары по одному или выделить несколько.'),
-                            )
-                          else
-                            ..._templates.map((template) {
-                              final items = template['items'] as List? ?? const [];
-                              return Card(
-                                child: ListTile(
-                                  leading: const CircleAvatar(
-                                    child: Icon(Icons.playlist_remove_outlined),
-                                  ),
-                                  title: Text(template['name']?.toString() ?? ''),
-                                  subtitle: Text('${items.length} поз.'),
-                                  trailing: PopupMenuButton<String>(
-                                    tooltip: 'Действия со списком',
-                                    onSelected: (value) {
-                                      if (value == 'start') _startSavedList(template);
-                                      if (value == 'delete') _deleteList(template);
-                                    },
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: 'start',
-                                        child: Text('Заполнить обязательные поля'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text('Удалить список'),
-                                      ),
-                                    ],
-                                  ),
-                                  onTap: () => _startSavedList(template),
                                 ),
                               );
                             }),
