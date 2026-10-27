@@ -33,6 +33,13 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
   bool _loading = true;
   String? _error;
   List<Map<String, dynamic>> _templates = [];
+  Map<String, dynamic> _employeeConfigs = {};
+  String _employeeKey = '';
+  List<Map<String, dynamic>> _stores = [];
+
+  bool get _isWriteoff => widget.templateType == 'writeoff';
+  bool get _supportsPersonalTechCards =>
+      ProductionTemplateFeatures.supportsPersonalTechCards(widget.templateType);
 
   @override
   void initState() {
@@ -48,6 +55,9 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     });
     try {
       _templates = await _repository.getTemplates(templateType: widget.templateType);
+      final profile = await _repository.loadProfile();
+      _employeeKey = _repository.employeeProfileKey(profile);
+      _employeeConfigs = await _repository.loadEmployeeTechCardConfigs(_employeeKey);
       if (widget.templateType != 'writeoff' && await _api.isConfigured) {
         try {
           final stockRows = await _api.getStockByStore();
@@ -108,6 +118,18 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
+  Future<void> _openPersonalTechCardPicker() async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => const ProductionTemplateEditorPage(
+          templateType: 'processing',
+          personalSelectionMode: true,
+        ),
+      ),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
   Future<void> _openEditor({Map<String, dynamic>? template}) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -386,7 +408,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? _ErrorState(message: _error!, onRetry: _load)
-              : _templates.isEmpty
+              : _templates.isEmpty && (!_supportsPersonalTechCards || cards.isEmpty)
                   ? _EmptyState(
                       icon: isWriteoff
                           ? Icons.playlist_remove_outlined
@@ -401,10 +423,41 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                       onRefresh: _load,
                       child: ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                        itemCount: _templates.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: 8),
+                        itemCount: _templates.length + (_supportsPersonalTechCards ? 1 + (cards.isEmpty ? 1 : cards.length) : 0),
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
+                          if (index >= _templates.length) {
+                            final personalIndex = index - _templates.length;
+                            if (personalIndex == 0) {
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 16, bottom: 4),
+                                child: Text('Мои техкарты', style: Theme.of(context).textTheme.titleLarge),
+                              );
+                            }
+                            if (cards.isEmpty) {
+                              return const Card(child: ListTile(
+                                leading: Icon(Icons.precision_manufacturing_outlined),
+                                title: Text('Техкарт пока нет'),
+                                subtitle: Text('Добавь техкарты через кнопку вверху экрана.'),
+                              ));
+                            }
+                            final item = cards[personalIndex - 1];
+                            final configValue = _employeeConfigs[item['moysklad_plan_id']?.toString()];
+                            final config = configValue is Map ? configValue : const <String, dynamic>{};
+                            return Card(
+                              child: ListTile(
+                                leading: const Icon(Icons.precision_manufacturing_outlined),
+                                title: Text(_cardName(item)),
+                                subtitle: Text('Кратность: ${config['piecesPerWhole']?.toString() ?? item['quantity_multiplier']?.toString() ?? '1'} • ${config['productsStoreName']?.toString() ?? item['products_store_name']?.toString() ?? 'Склад продукции не выбран'}'),
+                                onTap: () => _startSingleTechCard(item),
+                                trailing: IconButton(
+                                  tooltip: 'Настроить склады и кратность',
+                                  onPressed: () => _editTechCard(item),
+                                  icon: const Icon(Icons.settings_outlined),
+                                ),
+                              ),
+                            );
+                          }
                           final template = _templates[index];
                           final items =
                               template['items'] as List<Map<String, Object?>>;
