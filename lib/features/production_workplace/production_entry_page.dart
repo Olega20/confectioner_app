@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'production_quantity_rules.dart';
 import 'production_catalog_browser_page.dart';
@@ -252,9 +254,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       _loading = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _entries.isNotEmpty) {
-        FocusScope.of(context).requestFocus(_quantityFocusNode);
-      }
+      if (mounted && _entries.isNotEmpty) _focusQuantityField();
     });
   }
 
@@ -292,14 +292,18 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     if (selected != null && mounted) setState(() => _workDate = selected);
   }
 
+  void _focusQuantityField() {
+    if (!mounted) return;
+    FocusScope.of(context).requestFocus(_quantityFocusNode);
+    _quantityFocusNode.requestFocus();
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+  }
+
   void _setCurrentIndex(int index) {
     if (index < 0 || index >= _entries.length) return;
     setState(() => _currentIndex = index);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        FocusScope.of(context).requestFocus(_quantityFocusNode);
-        _quantityFocusNode.requestFocus();
-      }
+      if (mounted) _focusQuantityField();
     });
   }
 
