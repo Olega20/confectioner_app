@@ -182,7 +182,19 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       final savedConfig = saved is Map
           ? Map<String, dynamic>.from(saved)
           : <String, dynamic>{};
+      final catalogEntryUnit = entry.config['entryUnit'];
+      final catalogOutputUnit = entry.config['outputUnit'];
       entry.config.addAll(savedConfig);
+      // A stale employee profile may contain the old fallback "шт". For
+      // write-offs, the current MoySklad assortment unit is authoritative.
+      if (_isWriteoff) {
+        if (catalogEntryUnit?.toString().trim().isNotEmpty == true) {
+          entry.config['entryUnit'] = catalogEntryUnit;
+        }
+        if (catalogOutputUnit?.toString().trim().isNotEmpty == true) {
+          entry.config['outputUnit'] = catalogOutputUnit;
+        }
+      }
       entry.config.putIfAbsent('productsStoreId', () => null);
       entry.config.putIfAbsent('productsStoreName', () => '');
       entry.config.putIfAbsent('materialsStoreId', () => null);
@@ -205,6 +217,11 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       ].where((part) => part.isNotEmpty).join(' ');
       _employeeRole = profile['role']?.toString() ?? 'Кондитер';
       _loading = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _entries.isNotEmpty) {
+        FocusScope.of(context).requestFocus(_quantityFocusNode);
+      }
     });
   }
 
@@ -246,7 +263,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     if (index < 0 || index >= _entries.length) return;
     setState(() => _currentIndex = index);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _quantityFocusNode.requestFocus();
+      if (mounted) {
+        FocusScope.of(context).requestFocus(_quantityFocusNode);
+        _quantityFocusNode.requestFocus();
+      }
     });
   }
 
