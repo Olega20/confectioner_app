@@ -174,26 +174,43 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
       _request('/entity/processingplan/$planId');
 
-  /// Returns the next unique document number for a processing operation.
-  /// Inspect recent operations and choose the highest numeric suffix found.
-  Future<int> getNextProcessingNumber() async {
-    final response = await _request(
-      '/entity/processing?order=moment,desc&limit=100',
-    );
-    final rows = (response['rows'] as List? ?? const [])
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList();
+  /// Returns the next numeric processing document number, preserving the
+  /// zero-padding used by existing MoySklad documents (for example 00481).
+  Future<String> getNextProcessingNumber() async {
+    final rows = await _getRows('/entity/processing?order=moment,desc');
     var lastNumber = 0;
-    final numberPattern = RegExp(r'(\d+)$');
+    var width = 1;
+    final numberPattern = RegExp(r'^(\d+)$');
     for (final row in rows) {
       final name = row['name']?.toString().trim() ?? '';
       final match = numberPattern.firstMatch(name);
       if (match == null) continue;
-      final number = int.tryParse(match.group(1) ?? '');
-      if (number != null && number > lastNumber) lastNumber = number;
+      final digits = match.group(1) ?? '';
+      final number = int.tryParse(digits);
+      if (number != null && number > lastNumber) {
+        lastNumber = number;
+        width = digits.length;
+      } else if (number != null && number == lastNumber && digits.length > width) {
+        width = digits.length;
+      }
     }
-    return lastNumber + 1;
+    return (lastNumber + 1).toString().padLeft(width, '0');
+  }
+
+  /// Returns the next write-off number in the existing NNNNN-NNN format.
+  Future<String> getNextLossNumber() async {
+    final rows = await _getRows('/entity/loss?order=moment,desc');
+    final pattern = RegExp(r'^(\d+)-(\d+)$');
+    for (final row in rows) {
+      final name = row['name']?.toString().trim() ?? '';
+      final match = pattern.firstMatch(name);
+      if (match == null) continue;
+      final prefix = match.group(1)!;
+      final suffix = match.group(2)!;
+      final next = (int.tryParse(suffix) ?? 0) + 1;
+      return prefix + '-' + next.toString().padLeft(suffix.length, '0');
+    }
+    return '00001-001';
   }
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
