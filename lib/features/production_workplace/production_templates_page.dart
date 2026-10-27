@@ -295,7 +295,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       profile['lastName']?.toString().trim() ?? '',
     ].where((part) => part.isNotEmpty).join(' ');
     if (name.isNotEmpty) return true;
-    messenger.showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
     );
     return false;
@@ -304,7 +304,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
   Future<void> _startTemplate(Map<String, dynamic> template) async {
     if (!await _checkEmployeeProfile() || !mounted) return;
     if ((template['items'] as List? ?? const []).isEmpty) {
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('В этом списке пока нет позиций.')),
       );
       return;
@@ -484,7 +484,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       if (save != true || !mounted) return;
       final value = double.tryParse(multiplier.text.trim().replaceAll(',', '.'));
       if (value == null || !value.isFinite || value <= 0) {
-        messenger.showSnackBar(const SnackBar(content: Text('Кратность должна быть больше нуля.')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Кратность должна быть больше нуля.')));
         return;
       }
       final p = _stores.where((s) => _remoteId(s) == productsId);
@@ -505,7 +505,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       await _repository.saveEmployeeTechCardConfigs(_employeeKey, _employeeConfigs);
       if (mounted) setState(() {});
     } catch (error) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text('Не удалось сохранить настройки: $error')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось сохранить настройки: $error')));
     } finally {
       multiplier.dispose();
       entryUnit.dispose();
@@ -519,7 +519,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
     if (items.isEmpty) {
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('В этом списке пока нет позиций.')),
       );
       return;
@@ -567,7 +567,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     ].where((part) => part.isNotEmpty).join(' ');
     if (name.isEmpty) {
       if (!mounted) return;
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
       );
       return;
@@ -1039,13 +1039,13 @@ class _ProductionTemplateEditorPageState
         }
         if (_isProcessing) {
           if (outputs.isEmpty) {
-            if (mounted) messenger.showSnackBar(const SnackBar(content: Text('В выбранной техкарте не найдены выходные продукты. Проверь раздел «Продукция» в МойСклад.')));
+            if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('В выбранной техкарте не найдены выходные продукты. Проверь раздел «Продукция» в МойСклад.')));
             return;
           }
           config = {...config, 'outputs': outputs, 'sourcePlanId': id, 'sourcePlanName': row['name']?.toString() ?? ''};
         }
       } catch (error) {
-        if (mounted) messenger.showSnackBar(SnackBar(content: Text('Не удалось загрузить продукцию техкарты: $error')));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось загрузить продукцию техкарты: $error')));
         return;
       }
     }
@@ -1275,13 +1275,13 @@ class _ProductionTemplateEditorPageState
           -1;
       if (defaultQuantity < 0 || !defaultQuantity.isFinite) {
         if (mounted) {
-          messenger.showSnackBar(
+          ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Количество по умолчанию не может быть отрицательным.')),
           );
         }
       } else if (multiplier <= 0 || !multiplier.isFinite) {
         if (mounted) {
-          messenger.showSnackBar(
+          ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Коэффициент должен быть больше нуля.')),
           );
         }
@@ -1395,7 +1395,7 @@ class _ProductionTemplateEditorPageState
         Navigator.of(context).pop(true);
       } catch (error) {
         if (mounted) {
-          messenger.showSnackBar(
+          ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Не удалось сохранить перечень техкарт: $error')),
           );
         }
@@ -1406,20 +1406,20 @@ class _ProductionTemplateEditorPageState
     }
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Укажи название списка.')),
       );
       return;
     }
     if (_isProcessing &&
         (_sourceProductId == null || _sourceProductId!.isEmpty)) {
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Для переработки выбери исходный продукт.')),
       );
       return;
     }
     if (_selected.isEmpty) {
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Добавь хотя бы одну позицию.')),
       );
       return;
@@ -1429,7 +1429,7 @@ class _ProductionTemplateEditorPageState
       final items = _selected.values.toList();
       final maxYield = double.tryParse(_maxYieldController.text.trim().replaceAll(',', '.')) ?? 0;
       if (_isProcessing && (!maxYield.isFinite || maxYield <= 0)) {
-        messenger.showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Коэффициент выхода должен быть больше нуля.')),
         );
         return;
@@ -1491,7 +1491,7 @@ class _ProductionTemplateEditorPageState
       Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
-        messenger.showSnackBar(
+        ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Не удалось сохранить список: $error')),
         );
       }
