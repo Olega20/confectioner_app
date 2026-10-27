@@ -167,11 +167,10 @@ class MoySkladApiClient {
     return rows;
   }
 
-  /// Reads only the most recent documents when calculating the next number.
-  /// Numbering follows document creation order, so scanning the entire history
-  /// needlessly blocks production sync on accounts with many documents.
+  /// Reads only the latest document by moment, including unposted drafts.
+  /// This avoids paging through the complete document history during sync.
   Future<List<Map<String, dynamic>>> _getRecentRows(String path) async {
-    const limit = 1000;
+    const limit = 1;
     final separator = path.contains('?') ? '&' : '?';
     final response = await _request(
       '$path${separator}limit=$limit&offset=0',
