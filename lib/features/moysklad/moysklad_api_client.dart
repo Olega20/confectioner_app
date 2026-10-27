@@ -206,6 +206,9 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name');
 
+  Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
+      _request('/entity/uom/$unitId');
+
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
   ) =>
