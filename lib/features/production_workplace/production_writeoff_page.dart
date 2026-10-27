@@ -172,7 +172,9 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
           .where((product) {
             final unitId = _unitIdFor(product);
             return unitId.isNotEmpty &&
-                !_units.any((unit) => _id(unit) == unitId) &&
+                !_units.any((unit) =>
+                    _id(unit) == unitId &&
+                    (unit['name']?.toString().trim().isNotEmpty ?? false)) &&
                 ((product['uom'] is! Map) ||
                     ((product['uom'] as Map)['name']?.toString().trim().isEmpty ?? true));
           })
