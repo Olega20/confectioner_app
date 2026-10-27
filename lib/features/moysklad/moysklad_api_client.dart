@@ -213,7 +213,8 @@ class MoySkladApiClient {
       if (value > lastPrefix) lastPrefix = value;
       if (prefix.length > prefixWidth) prefixWidth = prefix.length;
     }
-    return (lastPrefix + 1).toString().padLeft(prefixWidth, '0') + '-001';
+    final nextPrefix = (lastPrefix + 1).toString().padLeft(prefixWidth, '0');
+    return '$nextPrefix-001';
   }
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
