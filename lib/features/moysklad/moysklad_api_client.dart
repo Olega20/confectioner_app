@@ -214,15 +214,15 @@ class MoySkladApiClient {
     final rows = await _getRecentRows('/entity/loss?order=moment,desc');
     if (rows.isNotEmpty) {
       final name = rows.first['name']?.toString().trim() ?? '';
-      final splitMatch = RegExp(r'^(\d+)-(\d+)).firstMatch(name);
+      final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
       if (splitMatch != null) {
         final prefix = splitMatch.group(1)!;
         final suffix = splitMatch.group(2)!;
         final next = (int.tryParse(suffix) ?? 0) + 1;
-        return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
+        return prefix + '-' + next.toString().padLeft(suffix.length, '0');
       }
-      final numberMatch = RegExp(r'^(\d+)).firstMatch(name);
-      if (numberMatch != null) return '${numberMatch.group(1)}-001';
+      final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
+      if (numberMatch != null) return numberMatch.group(1)! + '-001';
     }
     return '00001-001';
   }
