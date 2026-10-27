@@ -160,11 +160,19 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   Future<void> _editPlanDefaults(Map<String, dynamic> plan) async {
     final id = _id(plan);
     if (id.isEmpty) return;
+    final initial = _configFor(plan);
+    final savedDefaults = _planDefaults[id] ?? const <String, dynamic>{};
+    if ((savedDefaults['productsStoreId']?.toString().trim() ?? '').isEmpty) {
+      initial['productsStoreId'] = '';
+    }
+    if ((savedDefaults['materialsStoreId']?.toString().trim() ?? '').isEmpty) {
+      initial['materialsStoreId'] = '';
+    }
     final updated = await ProductionCardDefaults.edit(
       context: context,
       organizations: _organizations,
       stores: _stores,
-      initial: _configFor(plan),
+      initial: initial,
       isWriteoff: false,
     );
     if (updated == null || !mounted) return;
