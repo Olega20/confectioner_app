@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
+import '../production_workplace/production_workplace_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.themeController});
@@ -42,6 +43,22 @@ class SettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: 10),
             ],
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.precision_manufacturing_outlined),
+                title: const Text('Рабочее место сотрудника цеха'),
+                subtitle: const Text(
+                  'Отдельный пилотный раздел для производства и списаний',
+                ),
+                trailing: const Icon(Icons.arrow_forward_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ProductionWorkplacePage(),
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 12),
             Card(
               child: Padding(
