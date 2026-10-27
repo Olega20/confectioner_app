@@ -103,14 +103,19 @@ class MoySkladApiClient {
       final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
       final responseContentType =
           response.headers.contentType?.mimeType ?? 'не указан';
+      final responsePreview = body.replaceAll(RegExp(r'\\s+'), ' ').trim();
       dynamic decoded;
       if (body.isNotEmpty) {
         try {
           decoded = jsonDecode(body);
         } on FormatException {
+          final preview = responsePreview.length > 240
+              ? '${responsePreview.substring(0, 240)}…'
+              : responsePreview;
           throw MoySkladApiException(
             'МойСклад вернул невалидный JSON для запроса $method $path '
-            '(HTTP ${response.statusCode}, Content-Type: $responseContentType).',
+            '(HTTP ${response.statusCode}, Content-Type: $responseContentType). '
+            'Начало ответа: "$preview"',
             statusCode: response.statusCode,
           );
         }
