@@ -335,8 +335,7 @@ class MoySkladApiClient {
       'targetStore': {'meta': storeMeta},
       'positions': positions,
     });
-    if (response is Map<String, dynamic>) return response;
-    throw const MoySkladApiException('МойСклад не вернул созданный документ перемещения.');
+    return response;
   }
 
   Future<List<Map<String, dynamic>>> getInventories() async {
