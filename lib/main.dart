@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
 import 'data/database_helper.dart';
@@ -12,7 +13,7 @@ import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/moysklad/inventory_list_page.dart';
-import 'features/moysklad/slot_placement_page.dart';
+import 'features/production_workplace/production_workplace_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,13 @@ class ZakupkiApp extends StatelessWidget {
           title: 'LZakup',
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.light,
+          locale: const Locale('ru', 'RU'),
+          supportedLocales: const [Locale('ru', 'RU')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           theme: buildAppTheme(themeController.style),
           home: HomePage(themeController: themeController),
         ),
@@ -116,6 +124,15 @@ class HomePage extends StatelessWidget {
 
     if (title == 'Календарь поставок') {
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DeliveryCalendarPage()));
+      return;
+    }
+
+    if (title == 'Рабочее место сотрудника цеха') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProductionWorkplacePage(),
+        ),
+      );
       return;
     }
 
@@ -215,6 +232,12 @@ class HomePage extends StatelessWidget {
         subtitle: 'Параметры приложения',
         icon: Icons.tune_rounded,
         accent: Color(0xFF687782),
+      ),
+      const _HomeSection(
+        title: 'Рабочее место сотрудника цеха',
+        subtitle: 'Производство, списания и отчёты',
+        icon: Icons.precision_manufacturing_outlined,
+        accent: Color(0xFF3E7B64),
       ),
     ];
 
