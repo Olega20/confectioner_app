@@ -130,6 +130,132 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     if (saved == true && mounted) await _load();
   }
 
+  String _manualWorkDateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _addManualRecord() async {
+    final profile = await _repository.loadProfile();
+    final employeeName = [
+      profile['firstName']?.toString().trim() ?? '',
+      profile['lastName']?.toString().trim() ?? '',
+    ].where((part) => part.isNotEmpty).join(' ');
+    if (employeeName.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
+      );
+      return;
+    }
+
+    final nameController = TextEditingController();
+    final quantityController = TextEditingController();
+    final unitController = TextEditingController(text: 'замес');
+    try {
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Записать работу без МойСклад'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Что сделано',
+                    hintText: 'Например, коржи',
+                  ),
+                  onSubmitted: (_) => FocusScope.of(dialogContext).nextFocus(),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: quantityController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Количество'),
+                        onSubmitted: (_) => FocusScope.of(dialogContext).nextFocus(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: unitController,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(labelText: 'Единица'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text('Сотрудник: ${profile['role'] ?? 'Кондитер'} $employeeName'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      );
+      if (result != true || !mounted) return;
+
+      final title = nameController.text.trim();
+      final quantity = double.tryParse(
+            quantityController.text.trim().replaceAll(',', '.'),
+          ) ??
+          0;
+      final unit = unitController.text.trim();
+      if (title.isEmpty || quantity <= 0 || !quantity.isFinite || unit.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Заполни название, количество и единицу измерения.')),
+        );
+        return;
+      }
+
+      await _repository.createRecord(
+        workDate: _manualWorkDateKey(DateTime.now()),
+        recordType: 'manual',
+        title: title,
+        employeeName: employeeName,
+        employeeRole: profile['role']?.toString() ?? 'Кондитер',
+        syncStatus: 'not_required',
+        items: [
+          {
+            'item_type': 'manual',
+            'item_name': title,
+            'quantity': quantity,
+            'quantity_unit': unit,
+            'sync_status': 'not_required',
+            'config': {'needsMoySklad': false},
+          },
+        ],
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Работа добавлена в производство без МойСклад.')),
+        );
+      }
+    } finally {
+      nameController.dispose();
+      quantityController.dispose();
+      unitController.dispose();
+    }
+  }
+
   Future<void> _openEditor({Map<String, dynamic>? template}) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -473,6 +599,12 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          if (widget.templateType == 'production')
+            IconButton(
+              tooltip: 'Работа без МойСклад',
+              onPressed: _loading ? null : _addManualRecord,
+              icon: const Icon(Icons.add_task_outlined),
+            ),
           if (_supportsPersonalTechCards)
             IconButton(
               tooltip: 'Добавить техкарты в мой перечень',
