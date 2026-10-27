@@ -1,0 +1,460 @@
+import 'dart:convert';
+
+import '../../features/moysklad/moysklad_api_client.dart';
+import 'production_workplace_repository.dart';
+
+/// Sends only explicitly confirmed, locally saved records to MoySklad.
+///
+/// Every record item gets a stable externalCode. Before creating a document,
+/// the service checks MoySklad for that code so a retry after a timeout does
+/// not blindly create a duplicate.
+class ProductionWorkplaceSyncService {
+  ProductionWorkplaceSyncService({
+    ProductionWorkplaceRepository? repository,
+    MoySkladApiClient? api,
+  })  : _repository = repository ?? ProductionWorkplaceRepository(),
+        _api = api ?? MoySkladApiClient();
+
+  final ProductionWorkplaceRepository _repository;
+  final MoySkladApiClient _api;
+
+  static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
+
+  String _text(Object? value) => value?.toString().trim() ?? '';
+
+  Map<String, dynamic> _decodeMap(Object? value) {
+    try {
+      final decoded = jsonDecode(value?.toString() ?? '{}');
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  Map<String, dynamic> _meta({
+    required String entityType,
+    required String id,
+  }) {
+    return {
+      'meta': {
+        'href': '$_baseUrl/entity/$entityType/$id',
+        'type': entityType,
+        'mediaType': 'application/json',
+      },
+    };
+  }
+
+  String _documentId(Map<String, dynamic> document) {
+    final id = _text(document['id']);
+    if (id.isNotEmpty) return id;
+    final meta = document['meta'];
+    if (meta is Map) {
+      final href = _text(meta['href']);
+      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return '';
+  }
+
+  String? _documentHref(Map<String, dynamic> document) {
+    final meta = document['meta'];
+    if (meta is Map) {
+      final href = _text(meta['href']);
+      if (href.isNotEmpty) return href;
+    }
+    return null;
+  }
+
+  Future<ProductionSyncResult> syncRecord(int recordId) async {
+    final record = await _repository.getRecordById(recordId);
+    if (record == null) {
+      return const ProductionSyncResult(
+        success: false,
+        message: 'Локальная запись не найдена.',
+        sentCount: 0,
+        skippedCount: 0,
+        failedCount: 1,
+      );
+    }
+
+    final employeeName = _text(record['employee_name']);
+    final employeeRole = _text(record['employee_role']);
+    final workDate = _text(record['work_date']);
+    final items = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+
+    var sentCount = 0;
+    var skippedCount = 0;
+    var failedCount = 0;
+    final errors = <String>[];
+
+    for (final item in items) {
+      final itemId = item['id'] as int?;
+      if (itemId == null) continue;
+
+      final config = _decodeMap(item['config_json']);
+      final needsMoySklad = config['needsMoySklad'] != false;
+      final itemType = _text(item['item_type']);
+      if (!needsMoySklad || itemType == 'manual') {
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'not_required',
+        );
+        skippedCount++;
+        continue;
+      }
+
+      final linkedDocumentId = _text(item['moysklad_document_id']);
+      final itemStatus = _text(item['sync_status']);
+      final shouldUpdate = linkedDocumentId.isNotEmpty &&
+          (itemStatus == 'pending_update' || itemStatus == 'error');
+      if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
+        skippedCount++;
+        continue;
+      }
+
+      final externalCode = 'lzakup-workplace-$recordId-$itemId';
+      try {
+        final payload = _buildPayload(
+          item: item,
+          config: config,
+          itemType: itemType,
+          externalCode: externalCode,
+          recordId: recordId,
+          itemId: itemId,
+          employeeName: employeeName,
+          employeeRole: employeeRole,
+          workDate: workDate,
+        );
+
+        Map<String, dynamic>? document;
+        if (linkedDocumentId.isNotEmpty) {
+          document = itemType == 'writeoff'
+              ? await _api.updateLoss(
+                  documentId: linkedDocumentId,
+                  payload: payload,
+                )
+              : await _api.updateProcessing(
+                  documentId: linkedDocumentId,
+                  payload: payload,
+                );
+          // The response can be non-null but omit its ID; in that case fetch the persisted document.
+          // ignore: prefer_conditional_assignment
+          if (_documentId(document).isEmpty) {
+            document = itemType == 'writeoff'
+                ? await _api.getLoss(linkedDocumentId)
+                : await _api.getProcessing(linkedDocumentId);
+          }
+        } else {
+          document = itemType == 'writeoff'
+              ? await _api.findLossByExternalCode(externalCode)
+              : await _api.findProcessingByExternalCode(externalCode);
+          document ??= itemType == 'writeoff'
+              ? await _api.createLoss(payload)
+              : await _api.createProcessing(payload);
+        }
+
+        var documentId = _documentId(document);
+        if (documentId.isEmpty) {
+          final recovered = itemType == 'writeoff'
+              ? await _api.findLossByExternalCode(externalCode)
+              : await _api.findProcessingByExternalCode(externalCode);
+          if (recovered != null) {
+            document = recovered;
+            documentId = _documentId(recovered);
+          }
+        }
+        if (documentId.isEmpty) {
+          throw const FormatException(
+            'МойСклад ответил без ID документа. Проверь документ в МойСклад перед повторной отправкой.',
+          );
+        }
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'synced',
+          documentId: documentId,
+          documentHref: _documentHref(document),
+        );
+        sentCount++;
+      } catch (error) {
+        failedCount++;
+        final message = error.toString();
+        errors.add('${_text(item['item_name'])}: $message');
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'error',
+          error: message,
+        );
+      }
+    }
+
+    final refreshed = await _repository.getRecordById(recordId);
+    final refreshedItems = (refreshed?['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final statuses = refreshedItems
+        .map((item) => _text(item['sync_status']))
+        .toList();
+    final hasErrors = statuses.contains('error');
+    final hasPending = statuses.any(
+      (status) =>
+          status == 'local' || status == 'pending' || status == 'pending_update',
+    );
+    final allNotRequired = statuses.isNotEmpty &&
+        statuses.every((status) => status == 'not_required');
+    final recordStatus = hasErrors
+        ? 'error'
+        : hasPending
+            ? 'pending'
+            : allNotRequired
+                ? 'not_required'
+                : 'synced';
+    await _repository.updateRecordSyncStatus(
+      recordId: recordId,
+      status: recordStatus,
+      error: errors.isEmpty ? null : errors.join('\n'),
+    );
+
+    return ProductionSyncResult(
+      success: failedCount == 0,
+      message: failedCount == 0
+          ? (sentCount == 0
+              ? 'Нет новых документов для отправки.'
+              : 'Создано или обновлено документов: $sentCount.')
+          : 'Обработано: $sentCount. Ошибок: $failedCount. Повторная попытка доступна.',
+      sentCount: sentCount,
+      skippedCount: skippedCount,
+      failedCount: failedCount,
+      errors: errors,
+    );
+  }
+
+  Map<String, dynamic> _buildPayload({
+    required Map<String, dynamic> item,
+    required Map<String, dynamic> config,
+    required String itemType,
+    required String externalCode,
+    required int recordId,
+    required int itemId,
+    required String employeeName,
+    required String employeeRole,
+    required String workDate,
+  }) {
+    final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+    final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+    final moySkladQuantity = quantity * multiplier;
+    if (!moySkladQuantity.isFinite || moySkladQuantity <= 0) {
+      throw const FormatException(
+        'Количество для отправки должно быть больше нуля.',
+      );
+    }
+
+    final comment = [employeeRole, employeeName]
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .join(' ');
+    final itemName = _text(item['item_name']).isEmpty
+        ? _text(item['moysklad_plan_name'])
+        : _text(item['item_name']);
+    final payload = <String, dynamic>{
+      'name': itemName,
+      'externalCode': externalCode,
+      'description': comment,
+      'moment': _momentForDate(workDate),
+      'applicable': false,
+    };
+    final organizationId = _text(config['organizationId']);
+    if (organizationId.isNotEmpty) {
+      payload['organization'] =
+          _meta(entityType: 'organization', id: organizationId);
+    }
+
+    if (itemType == 'writeoff') {
+      final storeId = _text(config['productsStoreId']);
+      if (storeId.isEmpty) {
+        throw const FormatException(
+          'Для списания выбери склад в настройках шаблона.',
+        );
+      }
+      final rawMeta = config['sourceMeta'];
+      final assortmentMeta = rawMeta is Map
+          ? Map<String, dynamic>.from(rawMeta)
+          : _meta(
+              entityType: 'product',
+              id: _text(item['moysklad_plan_id']),
+            )['meta'];
+      payload['store'] = _meta(entityType: 'store', id: storeId);
+      payload['positions'] = [
+        {
+          'assortment': {'meta': assortmentMeta},
+          'quantity': moySkladQuantity,
+          'reason': comment,
+        },
+      ];
+      return payload;
+    }
+
+    if (organizationId.isEmpty) {
+      throw const FormatException(
+        'Укажи организацию по умолчанию в настройках рабочего места.',
+      );
+    }
+    payload['organization'] =
+        _meta(entityType: 'organization', id: organizationId);
+
+    final planId = _text(item['moysklad_plan_id']);
+    if (planId.isEmpty) {
+      throw const FormatException(
+        'У позиции не выбрана технологическая карта МойСклад.',
+      );
+    }
+    final productsStoreId = _text(config['productsStoreId']);
+    final materialsStoreId = _text(config['materialsStoreId']);
+    if (productsStoreId.isEmpty || materialsStoreId.isEmpty) {
+      throw const FormatException(
+        'Для техкарты выбери склады готовой продукции и материалов в настройках шаблона.',
+      );
+    }
+    payload['processingPlan'] =
+        _meta(entityType: 'processingplan', id: planId);
+    payload['quantity'] = moySkladQuantity;
+    payload['productsStore'] = _meta(entityType: 'store', id: productsStoreId);
+    payload['materialsStore'] = _meta(entityType: 'store', id: materialsStoreId);
+
+    if (itemType == 'processing') {
+      final sourceProductId = _text(config['sourceProductId']);
+      final sourceQuantity =
+          (config['sourceQuantity'] as num?)?.toDouble() ?? 0;
+      if (sourceProductId.isEmpty || sourceQuantity <= 0) {
+        throw const FormatException(
+          'Для переработки не настроен исходный продукт или количество выхода.',
+        );
+      }
+      final rawSourceMeta = config['sourceProductMeta'];
+      final sourceMeta = rawSourceMeta is Map
+          ? Map<String, dynamic>.from(rawSourceMeta)
+          : _meta(entityType: 'product', id: sourceProductId)['meta'];
+      final outputRows = (config['outputs'] as List? ?? const [])
+          .whereType<Map>()
+          .map((output) => Map<String, dynamic>.from(output))
+          .toList();
+      if (outputRows.isEmpty) {
+        throw const FormatException(
+          'В техкарте не настроены выходные продукты. Открой раздел «Продукция» в МойСклад и обнови шаблон.',
+        );
+      }
+      payload['products'] = [
+        for (final output in outputRows)
+          () {
+            final productId = _text(output['productId']);
+            final rawMeta = output['productMeta'];
+            final productMeta = rawMeta is Map
+                ? Map<String, dynamic>.from(rawMeta)
+                : _meta(entityType: 'product', id: productId)['meta'];
+            final outputQuantity = (output['quantity'] as num?)?.toDouble() ?? 0;
+            if (productId.isEmpty || !outputQuantity.isFinite || outputQuantity <= 0) {
+              throw const FormatException(
+                'Укажи положительное количество для каждого выходного продукта.',
+              );
+            }
+            return {
+              'assortment': {'meta': productMeta},
+              'quantity': outputQuantity,
+            };
+          }(),
+      ];
+      final processingMaterialQuantity =
+          (config['processingMaterialQuantity'] as num?)?.toDouble() ??
+              sourceQuantity;
+      if (!processingMaterialQuantity.isFinite ||
+          processingMaterialQuantity <= 0 ||
+          processingMaterialQuantity > sourceQuantity + 0.000001) {
+        throw const FormatException(
+          'Количество материала для техоперации выходит за пределы исходного продукта.',
+        );
+      }
+      final rawMaterials = (config['materials'] as List? ?? const [])
+          .whereType<Map>()
+          .map((material) => Map<String, dynamic>.from(material))
+          .toList();
+      if (rawMaterials.isEmpty) {
+        payload['materials'] = [
+          {
+            'assortment': {'meta': sourceMeta},
+            'quantity': processingMaterialQuantity,
+          },
+        ];
+      } else {
+        final firstPlanQuantity =
+            (rawMaterials.first['planQuantity'] as num?)?.toDouble() ?? 0;
+        if (!firstPlanQuantity.isFinite || firstPlanQuantity <= 0) {
+          throw const FormatException(
+            'В техкарте количество первого материала должно быть больше нуля.',
+          );
+        }
+        final scale = processingMaterialQuantity / firstPlanQuantity;
+        // MoySklad's processing quantity is the recipe multiplier, not the
+        // raw input amount. Scale it from the first material in the tech card.
+        payload['quantity'] = scale;
+        payload['materials'] = [
+          for (var index = 0; index < rawMaterials.length; index++)
+            () {
+              final material = rawMaterials[index];
+              final productId = _text(material['productId']);
+              final rawMeta = material['productMeta'];
+              final materialMeta = rawMeta is Map
+                  ? Map<String, dynamic>.from(rawMeta)
+                  : _meta(entityType: 'product', id: productId)['meta'];
+              final planQuantity =
+                  (material['planQuantity'] as num?)?.toDouble() ?? 0;
+              final quantity = index == 0
+                  ? processingMaterialQuantity
+                  : planQuantity * scale;
+              if (productId.isEmpty ||
+                  !quantity.isFinite ||
+                  quantity <= 0) {
+                throw const FormatException(
+                  'В материалах техкарты есть товар без ссылки или некорректное количество.',
+                );
+              }
+              return {
+                'assortment': {'meta': materialMeta},
+                'quantity': quantity,
+              };
+            }(),
+        ];
+      }
+    }
+    return payload;
+  }
+
+  String _momentForDate(String workDate) {
+    final parsed = DateTime.tryParse(workDate);
+    final date = parsed ?? DateTime.now();
+    final localDate = DateTime(date.year, date.month, date.day);
+    final y = localDate.year.toString().padLeft(4, '0');
+    final m = localDate.month.toString().padLeft(2, '0');
+    final d = localDate.day.toString().padLeft(2, '0');
+    return '$y-$m-$d 12:00:00';
+  }
+}
+
+class ProductionSyncResult {
+  const ProductionSyncResult({
+    required this.success,
+    required this.message,
+    required this.sentCount,
+    required this.skippedCount,
+    required this.failedCount,
+    this.errors = const [],
+  });
+
+  final bool success;
+  final String message;
+  final int sentCount;
+  final int skippedCount;
+  final int failedCount;
+  final List<String> errors;
+}
