@@ -325,7 +325,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _openTemplates(
                           type: 'production',
-                          title: 'Списки производства',
+                          title: 'Мои техкарты и подборки',
                         ),
                       ),
                       const Divider(height: 1),
