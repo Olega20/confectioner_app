@@ -34,7 +34,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   String _search = '';
   String? _selectedGroup;
   bool _loading = true;
-  bool _saving = false;
+  final bool _saving = false;
   String? _error;
 
   @override
