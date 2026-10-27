@@ -1,0 +1,186 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:zakupki_app/data/database_helper.dart';
+import 'package:zakupki_app/features/production_workplace/production_workplace_repository.dart';
+
+void main() {
+  late DatabaseHelper helper;
+  late ProductionWorkplaceRepository repository;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() {
+    helper = DatabaseHelper.forTesting(databasePath: ':memory:');
+    repository = ProductionWorkplaceRepository(databaseHelper: helper);
+  });
+
+  tearDown(() async {
+    await helper.close();
+  });
+
+  test('stores employee profile locally', () async {
+    await repository.saveProfile({
+      'firstName': 'Вера',
+      'lastName': 'Фёдоровна',
+      'role': 'Кондитер',
+    });
+
+    expect(await repository.loadProfile(), {
+      'firstName': 'Вера',
+      'lastName': 'Фёдоровна',
+      'role': 'Кондитер',
+    });
+  });
+
+  test('template edits do not rewrite historical records', () async {
+    final templateId = await repository.saveTemplate(
+      name: 'Понедельник и пятница',
+      templateType: 'production',
+      items: const [
+        {
+          'item_type': 'production',
+          'moysklad_plan_id': 'plan-1',
+          'moysklad_plan_name': 'Наполеон',
+          'quantity_multiplier': 12.0,
+          'quantity_unit': 'кус.',
+        },
+      ],
+    );
+
+    final recordId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'production',
+      title: 'Понедельник и пятница',
+      employeeName: 'Вера Фёдоровна',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-1',
+          'quantity': 10,
+          'quantity_unit': 'торт',
+          'config': {'piecesPerWhole': 12},
+        },
+      ],
+    );
+
+    await repository.saveTemplate(
+      id: templateId,
+      name: 'Понедельник и пятница',
+      templateType: 'production',
+      items: const [
+        {
+          'item_type': 'production',
+          'moysklad_plan_id': 'plan-2',
+          'moysklad_plan_name': 'Медовик',
+          'quantity_multiplier': 8.0,
+          'quantity_unit': 'кус.',
+        },
+      ],
+    );
+
+    final records = await repository.getRecordsForDate('2026-10-27');
+    expect(records, hasLength(1));
+    expect(records.single['id'], recordId);
+    final items = records.single['items'] as List<Map<String, Object?>>;
+    expect(items.single['item_name'], 'Наполеон');
+    expect(items.single['quantity'], 10);
+    expect(items.single['config_json'], contains('12'));
+  });
+
+  test('persists employee-specific warehouse settings for a tech card', () async {
+    const employeeKey = 'vera|fedorovna|кондитер';
+    const configs = {
+      'plan-1': {
+        'techCardName': 'Наполеон',
+        'productsStoreId': 'finished-store-id',
+        'productsStoreName': 'Готовая продукция',
+        'materialsStoreId': 'materials-store-id',
+        'materialsStoreName': 'Сырьё',
+        'piecesPerWhole': 12.0,
+      },
+    };
+
+    await repository.saveEmployeeTechCardConfigs(employeeKey, configs);
+
+    expect(
+      await repository.loadEmployeeTechCardConfigs(employeeKey),
+      configs,
+    );
+  });
+
+  test('new records and items remain local until sync is confirmed', () async {
+    await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'production',
+      title: 'Разовая работа',
+      employeeName: 'Вера Фёдоровна',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Коржи', 'quantity': 6, 'quantity_unit': 'замес'},
+      ],
+    );
+
+    final counts = await repository.getStatusCounts();
+    expect(counts['pending_sync'], 1);
+    expect(counts['pending_reports'], 0);
+  });
+  test('deleting a single report preserves the record and updates its status', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'manual',
+      title: 'Коржи Наполеон',
+      employeeName: 'Вера Фёдоровна',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Коржи Наполеон', 'quantity': 1, 'quantity_unit': 'работа'},
+      ],
+    );
+    final firstReport = await repository.saveReport(
+      recordId: recordId,
+      channel: 'share',
+      recipient: '',
+      messageText: 'Первый отчёт',
+    );
+    await repository.saveReport(
+      recordId: recordId,
+      channel: 'telegram',
+      recipient: '',
+      messageText: 'Второй отчёт',
+    );
+
+    await repository.deleteReport(firstReport, recordId);
+
+    expect(await repository.getReportsForRecord(recordId), hasLength(1));
+    expect((await repository.getRecordById(recordId))?['report_status'], 'prepared');
+  });
+
+  test('deleting a local record also deletes its report history', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'manual',
+      title: 'Коржи Наполеон',
+      employeeName: 'Вера Фёдоровна',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Коржи Наполеон', 'quantity': 1, 'quantity_unit': 'работа'},
+      ],
+    );
+    await repository.saveReport(
+      recordId: recordId,
+      channel: 'share',
+      recipient: '',
+      messageText: 'Коржи Наполеон',
+    );
+
+    await repository.deleteRecordLocally(recordId);
+
+    expect(await repository.getRecordById(recordId), isNull);
+    final counts = await repository.getStatusCounts();
+    expect(counts['pending_reports'], 0);
+  });
+
+}
