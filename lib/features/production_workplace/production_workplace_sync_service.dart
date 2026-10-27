@@ -134,11 +134,11 @@ class ProductionWorkplaceSyncService {
 
         Map<String, dynamic>? document;
         if (linkedDocumentId.isNotEmpty) {
-          if (itemType == 'processing') {
-            final existing = await _api.getProcessing(linkedDocumentId);
-            final existingName = _text(existing['name']);
-            if (existingName.isNotEmpty) payload['name'] = existingName;
-          }
+          final existing = itemType == 'writeoff'
+              ? await _api.getLoss(linkedDocumentId)
+              : await _api.getProcessing(linkedDocumentId);
+          final existingName = _text(existing['name']);
+          if (existingName.isNotEmpty) payload['name'] = existingName;
           document = itemType == 'writeoff'
               ? await _api.updateLoss(
                   documentId: linkedDocumentId,
@@ -161,14 +161,17 @@ class ProductionWorkplaceSyncService {
               : await _api.findProcessingByExternalCode(externalCode);
           if (document == null) {
             if (itemType == 'writeoff') {
-              document = await _api.createLoss(payload);
+              final nextNumber = await _api.getNextLossNumber();
+              document = await _api.createLoss({
+                ...payload,
+                'name': nextNumber,
+              });
             } else {
-              // The processing document's name is its unique number in MoySklad,
-              // not the name of the source tech card.
+              // Preserve the numeric formatting used by MoySklad (for example 00481).
               final nextNumber = await _api.getNextProcessingNumber();
               document = await _api.createProcessing({
                 ...payload,
-                'name': nextNumber.toString(),
+                'name': nextNumber,
               });
             }
           }
@@ -456,11 +459,23 @@ class ProductionWorkplaceSyncService {
   String _momentForDate(String workDate) {
     final parsed = DateTime.tryParse(workDate);
     final date = parsed ?? DateTime.now();
-    final localDate = DateTime(date.year, date.month, date.day);
+    final now = DateTime.now();
+    // Use the selected work date but the current local time, not a fixed noon.
+    final localDate = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      now.hour,
+      now.minute,
+      now.second,
+    );
     final y = localDate.year.toString().padLeft(4, '0');
     final m = localDate.month.toString().padLeft(2, '0');
     final d = localDate.day.toString().padLeft(2, '0');
-    return '$y-$m-$d 12:00:00';
+    final h = localDate.hour.toString().padLeft(2, '0');
+    final min = localDate.minute.toString().padLeft(2, '0');
+    final sec = localDate.second.toString().padLeft(2, '0');
+    return '$y-$m-$d $h:$min:$sec';
   }
 }
 
