@@ -307,6 +307,8 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   TextField(controller: multiplier, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                     decoration: const InputDecoration(labelText: 'Кратность', helperText: 'Сколько единиц выпускает один цикл техкарты')),
                   const SizedBox(height: 10),
                   TextField(controller: entryUnit, decoration: const InputDecoration(labelText: 'Единица ввода')),
@@ -966,6 +968,8 @@ class _ProductionTemplateEditorPageState
                     TextField(
                       controller: multiplierController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                       decoration: InputDecoration(
                         labelText: _isWriteoff
                             ? 'Коэффициент списания'
@@ -998,6 +1002,8 @@ class _ProductionTemplateEditorPageState
                     TextField(
                       controller: defaultQuantityController,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                       decoration: const InputDecoration(
                         labelText: 'Количество по умолчанию',
                         helperText: '0 — спрашивать количество при каждом списании',
@@ -1468,6 +1474,8 @@ class _ProductionTemplateEditorPageState
                                   child: TextField(
                                     controller: _maxYieldController,
                                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                                     decoration: const InputDecoration(
                                       labelText: 'Макс. выход / вход',
                                       helperText: 'Напр. 1.0',
