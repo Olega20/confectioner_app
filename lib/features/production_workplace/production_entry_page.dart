@@ -782,6 +782,25 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               content: Text(result.message +
                   (result.errors.isEmpty ? '' : '\n\n${result.errors.join('\n')}')),
               actions: [
+                if (result.errors.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(
+                          text: result.errors.join('\\n'),
+                        ),
+                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Ошибка МойСклад скопирована.'),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Копировать ошибку'),
+                  ),
                 FilledButton(
                   onPressed: () => Navigator.pop(context),
                   child: const Text('ОК'),
