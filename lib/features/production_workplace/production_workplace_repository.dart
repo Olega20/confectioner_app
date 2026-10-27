@@ -1,0 +1,600 @@
+import 'dart:convert';
+
+import 'package:sqflite/sqflite.dart';
+
+import '../../data/database_helper.dart';
+
+/// Local-first storage for the production workplace.
+///
+/// The template tables are deliberately separate from dated records. Updating
+/// a reusable template must never rewrite historical production reports.
+class ProductionWorkplaceRepository {
+  ProductionWorkplaceRepository({DatabaseHelper? databaseHelper})
+      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+
+  final DatabaseHelper _databaseHelper;
+
+  static const profileSettingKey = 'production_workplace_profile';
+
+  String _now() => DateTime.now().toUtc().toIso8601String();
+
+  Future<Map<String, dynamic>> loadProfile() async {
+    final db = await _databaseHelper.database;
+    final rows = await db.query(
+      'app_settings',
+      columns: ['setting_value'],
+      where: 'setting_key = ?',
+      whereArgs: [profileSettingKey],
+      limit: 1,
+    );
+    if (rows.isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(rows.first['setting_value']! as String);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } on FormatException {
+      // Treat a malformed saved profile as empty rather than blocking the app.
+    }
+    return <String, dynamic>{};
+  }
+
+  Future<void> saveProfile(Map<String, dynamic> profile) async {
+    final db = await _databaseHelper.database;
+    await db.insert(
+      'app_settings',
+      {
+        'setting_key': profileSettingKey,
+        'setting_value': jsonEncode(profile),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<String?> loadSetting(String key) async {
+    final db = await _databaseHelper.database;
+    final rows = await db.query(
+      'app_settings',
+      columns: ['setting_value'],
+      where: 'setting_key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.single['setting_value']?.toString();
+  }
+
+  Future<void> saveSetting(String key, String value) async {
+    final db = await _databaseHelper.database;
+    await db.insert(
+      'app_settings',
+      {'setting_key': key, 'setting_value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  String employeeProfileKey(Map<String, dynamic> profile) {
+    final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
+    final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
+    final role = profile['role']?.toString().trim().toLowerCase() ?? '';
+    return [firstName, lastName, role].join('|');
+  }
+
+  Future<Map<String, dynamic>> loadEmployeeTechCardConfigs(
+    String employeeKey,
+  ) async {
+    final key = 'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
+    final raw = await loadSetting(key);
+    if (raw == null || raw.isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  Future<void> saveEmployeeTechCardConfigs(
+    String employeeKey,
+    Map<String, dynamic> configs,
+  ) async {
+    final key = 'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
+    await saveSetting(key, jsonEncode(configs));
+  }
+
+  Future<List<Map<String, dynamic>>> getTemplates({
+    String? templateType,
+  }) async {
+    final db = await _databaseHelper.database;
+    final templates = await db.query(
+      'production_templates',
+      where: templateType == null ? null : 'template_type = ?',
+      whereArgs: templateType == null ? null : [templateType],
+      orderBy: 'name COLLATE NOCASE',
+    );
+    final result = <Map<String, dynamic>>[];
+    for (final template in templates) {
+      final items = await db.query(
+        'production_template_items',
+        where: 'template_id = ?',
+        whereArgs: [template['id']],
+        orderBy: 'sort_order, id',
+      );
+      result.add({...template, 'items': items});
+    }
+    return result;
+  }
+
+  Future<int> saveTemplate({
+    int? id,
+    required String name,
+    required String templateType,
+    String description = '',
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final db = await _databaseHelper.database;
+    final now = _now();
+    return db.transaction((txn) async {
+      final values = <String, Object?>{
+        'name': name.trim(),
+        'template_type': templateType,
+        'description': description.trim(),
+        'updated_at': now,
+      };
+      late final int templateId;
+      if (id == null) {
+        templateId = await txn.insert(
+          'production_templates',
+          {...values, 'created_at': now},
+        );
+      } else {
+        await txn.update(
+          'production_templates',
+          values,
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        templateId = id;
+        await txn.delete(
+          'production_template_items',
+          where: 'template_id = ?',
+          whereArgs: [templateId],
+        );
+      }
+
+      final batch = txn.batch();
+      for (var index = 0; index < items.length; index++) {
+        final item = items[index];
+        batch.insert('production_template_items', {
+          'template_id': templateId,
+          'sort_order': index,
+          'item_type': item['item_type'] ?? 'production',
+          'moysklad_plan_id': item['moysklad_plan_id'],
+          'moysklad_plan_name': item['moysklad_plan_name'] ?? '',
+          'item_name': item['item_name'] ?? item['moysklad_plan_name'] ?? '',
+          'products_store_id': item['products_store_id'],
+          'products_store_name': item['products_store_name'] ?? '',
+          'materials_store_id': item['materials_store_id'],
+          'materials_store_name': item['materials_store_name'] ?? '',
+          'quantity_multiplier': item['quantity_multiplier'] ?? 1.0,
+          'default_quantity': item['default_quantity'] ?? 0.0,
+          'quantity_unit': item['quantity_unit'] ?? '',
+          'source_product_id': item['source_product_id'],
+          'source_product_name': item['source_product_name'] ?? '',
+          'source_unit': item['source_unit'] ?? '',
+          'config_json': jsonEncode(item['config'] ?? <String, dynamic>{}),
+        });
+      }
+      await batch.commit(noResult: true);
+      return templateId;
+    });
+  }
+
+  Future<void> deleteTemplate(int id) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      // Delete child rows explicitly instead of relying on SQLite foreign-key
+      // cascade settings, which may differ across existing app installations.
+      await txn.delete(
+        'production_template_items',
+        where: 'template_id = ?',
+        whereArgs: [id],
+      );
+      await txn.delete(
+        'production_templates',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  Future<int> createRecord({
+    required String workDate,
+    required String recordType,
+    required String title,
+    required String employeeName,
+    required String employeeRole,
+    required List<Map<String, dynamic>> items,
+    String syncStatus = 'local',
+    String reportStatus = 'not_requested',
+    Map<String, dynamic> payload = const <String, dynamic>{},
+  }) async {
+    final db = await _databaseHelper.database;
+    final now = _now();
+    return db.transaction((txn) async {
+      final recordId = await txn.insert('production_records', {
+        'work_date': workDate,
+        'record_type': recordType,
+        'title': title,
+        'employee_name': employeeName,
+        'employee_role': employeeRole,
+        'sync_status': syncStatus,
+        'report_status': reportStatus,
+        'payload_json': jsonEncode(payload),
+        'created_at': now,
+        'updated_at': now,
+      });
+      final batch = txn.batch();
+      for (var index = 0; index < items.length; index++) {
+        final item = items[index];
+        batch.insert('production_record_items', {
+          'record_id': recordId,
+          'sort_order': index,
+          'item_type': item['item_type'] ?? recordType,
+          'item_name': item['item_name'] ?? '',
+          'moysklad_plan_id': item['moysklad_plan_id'],
+          'moysklad_plan_name': item['moysklad_plan_name'] ?? '',
+          'quantity': item['quantity'] ?? 0,
+          'quantity_unit': item['quantity_unit'] ?? '',
+          'source_product_id': item['source_product_id'],
+          'source_product_name': item['source_product_name'] ?? '',
+          'source_quantity': item['source_quantity'],
+          'source_unit': item['source_unit'] ?? '',
+          'outputs_json': jsonEncode(item['outputs'] ?? const <dynamic>[]),
+          'moysklad_document_id': item['moysklad_document_id'],
+          'moysklad_document_href': item['moysklad_document_href'],
+          'sync_status': item['sync_status'] ?? 'local',
+          'sync_error': item['sync_error'],
+          'config_json': jsonEncode(item['config'] ?? <String, dynamic>{}),
+        });
+      }
+      await batch.commit(noResult: true);
+      return recordId;
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getRecordsForDate(String workDate) async {
+    final db = await _databaseHelper.database;
+    final records = await db.query(
+      'production_records',
+      where: 'work_date = ?',
+      whereArgs: [workDate],
+      orderBy: 'created_at DESC, id DESC',
+    );
+    final result = <Map<String, dynamic>>[];
+    for (final record in records) {
+      final items = await db.query(
+        'production_record_items',
+        where: 'record_id = ?',
+        whereArgs: [record['id']],
+        orderBy: 'sort_order, id',
+      );
+      result.add({...record, 'items': items});
+    }
+    return result;
+  }
+
+  Future<Map<String, dynamic>?> getRecordById(int recordId) async {
+    final db = await _databaseHelper.database;
+    final records = await db.query(
+      'production_records',
+      where: 'id = ?',
+      whereArgs: [recordId],
+      limit: 1,
+    );
+    if (records.isEmpty) return null;
+    final items = await db.query(
+      'production_record_items',
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+      orderBy: 'sort_order, id',
+    );
+    return {...records.single, 'items': items};
+  }
+
+  /// Removes a production entry and its local report history only.
+  /// This intentionally does not delete documents already created in MoySklad.
+  Future<void> deleteRecordLocally(int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'production_reports',
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      await txn.delete(
+        'production_record_items',
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      await txn.delete(
+        'production_records',
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingRecords() async {
+    final db = await _databaseHelper.database;
+    final records = await db.query(
+      'production_records',
+      where: "sync_status IN ('local', 'pending', 'pending_update', 'error')",
+      orderBy: 'work_date, id',
+    );
+    final result = <Map<String, dynamic>>[];
+    for (final record in records) {
+      final items = await db.query(
+        'production_record_items',
+        where: 'record_id = ?',
+        whereArgs: [record['id']],
+        orderBy: 'sort_order, id',
+      );
+      result.add({...record, 'items': items});
+    }
+    return result;
+  }
+
+  Future<void> updateRecord({
+    required int recordId,
+    required String workDate,
+    required String title,
+  }) async {
+    final db = await _databaseHelper.database;
+    final now = _now();
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'production_records',
+        columns: ['report_status'],
+        where: 'id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      final oldReportStatus =
+          rows.isEmpty ? '' : rows.single['report_status']?.toString() ?? '';
+      final reportWasShared = const {
+        'prepared',
+        'handoff_requested',
+        'confirmed_sent',
+      }.contains(oldReportStatus);
+      await txn.update(
+        'production_records',
+        {
+          'work_date': workDate,
+          'title': title,
+          if (reportWasShared) 'report_status': 'not_sent',
+          'updated_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+    });
+  }
+
+  Future<void> updateRecordItem({
+    required int itemId,
+    required double quantity,
+    required String quantityUnit,
+    required Map<String, dynamic> config,
+    required String syncStatus,
+  }) async {
+    final db = await _databaseHelper.database;
+    final now = _now();
+    await db.transaction((txn) async {
+      final itemRows = await txn.query(
+        'production_record_items',
+        columns: ['record_id'],
+        where: 'id = ?',
+        whereArgs: [itemId],
+        limit: 1,
+      );
+      await txn.update(
+        'production_record_items',
+        {
+          'quantity': quantity,
+          'quantity_unit': quantityUnit,
+          'config_json': jsonEncode(config),
+          'sync_status': syncStatus,
+          'sync_error': null,
+        },
+        where: 'id = ?',
+        whereArgs: [itemId],
+      );
+      if (itemRows.isNotEmpty) {
+        final recordId = itemRows.single['record_id'];
+        final records = await txn.query(
+          'production_records',
+          columns: ['report_status'],
+          where: 'id = ?',
+          whereArgs: [recordId],
+          limit: 1,
+        );
+        final oldReportStatus = records.isEmpty
+            ? ''
+            : records.single['report_status']?.toString() ?? '';
+        if (const {
+          'prepared',
+          'handoff_requested',
+          'confirmed_sent',
+        }.contains(oldReportStatus)) {
+          await txn.update(
+            'production_records',
+            {'report_status': 'not_sent', 'updated_at': now},
+            where: 'id = ?',
+            whereArgs: [recordId],
+          );
+        } else {
+          await txn.update(
+            'production_records',
+            {'updated_at': now},
+            where: 'id = ?',
+            whereArgs: [recordId],
+          );
+        }
+      }
+    });
+  }
+
+  Future<void> updateRecordSyncStatus({
+    required int recordId,
+    required String status,
+    String? error,
+    String? documentId,
+    String? documentHref,
+  }) async {
+    final db = await _databaseHelper.database;
+    await db.update(
+      'production_records',
+      {
+        'sync_status': status,
+        'sync_error': error,
+        ...?(documentId == null ? null : {'moysklad_document_id': documentId}),
+        ...?(documentHref == null ? null : {'moysklad_document_href': documentHref}),
+        'updated_at': _now(),
+      },
+      where: 'id = ?',
+      whereArgs: [recordId],
+    );
+  }
+
+  Future<void> updateRecordItemSyncStatus({
+    required int itemId,
+    required String status,
+    String? error,
+    String? documentId,
+    String? documentHref,
+  }) async {
+    final db = await _databaseHelper.database;
+    await db.update(
+      'production_record_items',
+      {
+        'sync_status': status,
+        'sync_error': error,
+        ...?(documentId == null ? null : {'moysklad_document_id': documentId}),
+        ...?(documentHref == null ? null : {'moysklad_document_href': documentHref}),
+      },
+      where: 'id = ?',
+      whereArgs: [itemId],
+    );
+  }
+
+  Future<int> saveReport({
+    required int recordId,
+    required String channel,
+    required String recipient,
+    required String messageText,
+  }) async {
+    final db = await _databaseHelper.database;
+    final now = _now();
+    return db.transaction((txn) async {
+      final reportId = await txn.insert('production_reports', {
+        'record_id': recordId,
+        'channel': channel,
+        'recipient': recipient,
+        'message_text': messageText,
+        'status': 'prepared',
+        'created_at': now,
+      });
+      await txn.update(
+        'production_records',
+        {'report_status': 'prepared', 'updated_at': now},
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+      return reportId;
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getReportsForRecord(int recordId) async {
+    final db = await _databaseHelper.database;
+    return db.query(
+      'production_reports',
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+      orderBy: 'created_at DESC, id DESC',
+    );
+  }
+
+  Future<void> deleteReport(int reportId, int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'production_reports',
+        where: 'id = ? AND record_id = ?',
+        whereArgs: [reportId, recordId],
+      );
+      final remaining = await txn.query(
+        'production_reports',
+        columns: ['status'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+        orderBy: 'created_at DESC, id DESC',
+        limit: 1,
+      );
+      await txn.update(
+        'production_records',
+        {
+          'report_status': remaining.isEmpty
+              ? 'not_requested'
+              : remaining.first['status']?.toString() ?? 'not_sent',
+          'updated_at': _now(),
+        },
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+    });
+  }
+
+  Future<void> updateReportStatus({
+    required int reportId,
+    required int recordId,
+    required String status,
+    String? error,
+    bool handedOff = false,
+    bool confirmedSent = false,
+  }) async {
+    final now = _now();
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'production_reports',
+        {
+          'status': status,
+          'last_error': error,
+          if (handedOff) 'handed_off_at': now,
+          if (confirmedSent) 'confirmed_sent_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [reportId],
+      );
+      await txn.update(
+        'production_records',
+        {'report_status': status, 'updated_at': now},
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+    });
+  }
+
+  Future<Map<String, int>> getStatusCounts() async {
+    final db = await _databaseHelper.database;
+    final pendingSync = Sqflite.firstIntValue(await db.rawQuery(
+          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'error')",
+        )) ??
+        0;
+    final pendingReports = Sqflite.firstIntValue(await db.rawQuery(
+          "SELECT COUNT(*) FROM production_records WHERE report_status IN ('not_sent', 'prepared', 'handoff_requested', 'error')",
+        )) ??
+        0;
+    return {
+      'pending_sync': pendingSync,
+      'pending_reports': pendingReports,
+    };
+  }
+}
