@@ -49,6 +49,7 @@ void main() {
           'production_records',
           'production_record_items',
           'production_reports',
+          'moysklad_slot_placement_lines',
         ]),
       );
     });
