@@ -437,9 +437,45 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Future<void> _startSavedList(Map<String, dynamic> template) async {
+    // Saved lists may contain old fallback units/warehouses. Rebuild each
+    // write-off item from the current MoySklad catalog and current defaults.
+    final normalized = Map<String, dynamic>.from(template);
+    final rawItems = (template['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    normalized['items'] = rawItems.map((item) {
+      final id = item['moysklad_plan_id']?.toString() ?? '';
+      Map<String, dynamic>? product;
+      for (final row in _products) {
+        if (_id(row) == id) {
+          product = row;
+          break;
+        }
+      }
+      if (product == null) return item;
+      Map<String, dynamic> oldConfig = {};
+      try {
+        final decoded = jsonDecode(item['config_json']?.toString() ?? '{}');
+        if (decoded is Map) oldConfig = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+      final config = <String, dynamic>{
+        ..._config(product),
+        'piecesPerWhole': oldConfig['piecesPerWhole'] ?? item['quantity_multiplier'] ?? 1,
+        'defaultQuantity': oldConfig['defaultQuantity'] ?? item['default_quantity'] ?? 0,
+        'needsMoySklad': oldConfig['needsMoySklad'] ?? true,
+      };
+      return <String, dynamic>{
+        ...item,
+        'source_unit': _unit(product),
+        'quantity_unit': _unit(product),
+        'config_json': jsonEncode(config),
+      };
+    }).toList();
+
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ProductionEntryPage(template: template),
+        builder: (_) => ProductionEntryPage(template: normalized),
       ),
     );
     if (mounted) await _load();
