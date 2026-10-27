@@ -120,7 +120,7 @@ class ProductionCardDefaults {
                       items: [
                         const DropdownMenuItem<String?>(
                           value: null,
-                          child: Text('Не выбран'),
+                          child: Text('По умолчанию'),
                         ),
                         if (materialsStoreId != null &&
                             !stores.any((row) => id(row) == materialsStoreId))
