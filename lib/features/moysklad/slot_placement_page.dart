@@ -792,11 +792,12 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                             IconButton(
                               tooltip: 'Копировать ошибку и ответ МойСклад',
                               onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
                                 await Clipboard.setData(
                                   ClipboardData(text: _error!),
                                 );
                                 if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                messenger.showSnackBar(
                                   const SnackBar(
                                     content: Text('Ошибка и ответ МойСклад скопированы.'),
                                   ),
