@@ -68,6 +68,12 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
 
   String _unitIdFor(Map<String, dynamic> product) {
     final uom = product['uom'];
+    if (uom is String) {
+      final value = uom.trim();
+      if (value.isEmpty) return '';
+      final parts = value.split('/').where((part) => part.isNotEmpty).toList();
+      return parts.isEmpty ? value : parts.last;
+    }
     if (uom is! Map) return '';
     final directId = uom['id']?.toString().trim() ?? '';
     if (directId.isNotEmpty) return directId;
@@ -82,7 +88,9 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     if (uom is Map) {
       final name = uom['name']?.toString().trim() ?? '';
       if (name.isNotEmpty) return name;
-      final unitId = _unitIdFor(product);
+    }
+    final unitId = _unitIdFor(product);
+    if (unitId.isNotEmpty) {
       for (final unit in _units) {
         final unitIdFromRow = _id(unit);
         final unitHref = unit['meta'] is Map
@@ -95,7 +103,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
         }
       }
     }
-    return 'шт';
+    return unitId.isNotEmpty ? 'Ед. изм.' : 'шт';
   }
 
   Map<String, dynamic> _config(Map<String, dynamic> product) {
@@ -108,8 +116,12 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     final unit = _unit(product);
     return {
       'sourceMeta': product['meta'],
-      'organizationId': value('organizationId', _defaultOrganizationId),
-      'organizationName': value('organizationName', _defaultOrganizationName),
+      'organizationId': _defaultOrganizationId.isNotEmpty
+          ? _defaultOrganizationId
+          : value('organizationId', ''),
+      'organizationName': _defaultOrganizationId.isNotEmpty
+          ? _defaultOrganizationName
+          : value('organizationName', ''),
       'productsStoreId': value('productsStoreId', _defaultProductsStoreId),
       'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
       'piecesPerWhole': 1.0,
