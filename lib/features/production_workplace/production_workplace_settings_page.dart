@@ -21,6 +21,11 @@ class _ProductionWorkplaceSettingsPageState
   String? _organizationId;
   String _organizationName = '';
   List<Map<String, dynamic>> _organizations = [];
+  String? _productsStoreId;
+  String _productsStoreName = '';
+  String? _materialsStoreId;
+  String _materialsStoreName = '';
+  List<Map<String, dynamic>> _stores = [];
   String? _organizationLoadError;
   bool _loading = true;
   bool _saving = false;
@@ -29,6 +34,18 @@ class _ProductionWorkplaceSettingsPageState
     final id = organization['id']?.toString().trim() ?? '';
     if (id.isNotEmpty) return id;
     final meta = organization['meta'];
+    if (meta is Map) {
+      final href = meta['href']?.toString() ?? '';
+      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return '';
+  }
+
+  String _storeIdOf(Map<String, dynamic> store) {
+    final id = store['id']?.toString().trim() ?? '';
+    if (id.isNotEmpty) return id;
+    final meta = store['meta'];
     if (meta is Map) {
       final href = meta['href']?.toString() ?? '';
       final parts = href.split('/').where((part) => part.isNotEmpty).toList();
@@ -62,16 +79,34 @@ class _ProductionWorkplaceSettingsPageState
     final organizationName = await _repository.loadSetting(
       'production_workplace_default_organization_name',
     );
+    final productsStoreId = await _repository.loadSetting(
+      'production_workplace_default_products_store_id',
+    );
+    final productsStoreName = await _repository.loadSetting(
+      'production_workplace_default_products_store_name',
+    );
+    final materialsStoreId = await _repository.loadSetting(
+      'production_workplace_default_materials_store_id',
+    );
+    final materialsStoreName = await _repository.loadSetting(
+      'production_workplace_default_materials_store_name',
+    );
     List<Map<String, dynamic>> organizations = [];
+    List<Map<String, dynamic>> stores = [];
     String? organizationLoadError;
     try {
       if (await _api.isConfigured) {
-        organizations = await _api.getOrganizations();
+        final values = await Future.wait([
+          _api.getOrganizations(),
+          _api.getStores(),
+        ]);
+        organizations = values[0];
+        stores = values[1];
       } else {
-        organizationLoadError = 'Сначала настрой токен МойСклад, чтобы загрузить организации.';
+        organizationLoadError = 'Сначала настрой токен МойСклад, чтобы загрузить организации и склады.';
       }
     } catch (error) {
-      organizationLoadError = 'Не удалось загрузить организации: $error';
+      organizationLoadError = 'Не удалось загрузить организации и склады: $error';
     }
     if (!mounted) return;
     setState(() {
@@ -87,6 +122,13 @@ class _ProductionWorkplaceSettingsPageState
               : organizationId;
       _organizationName = organizationName ?? '';
       _organizations = organizations;
+      _productsStoreId = productsStoreId?.trim().isEmpty == true ? null : productsStoreId;
+      _productsStoreName = productsStoreName ?? '';
+      _materialsStoreId = materialsStoreId?.trim().isEmpty == true ? null : materialsStoreId;
+      _materialsStoreName = materialsStoreName ?? '';
+      _stores = stores.where((store) => store['archived'] != true).toList()
+        ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase()
+            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
       _organizationLoadError = organizationLoadError;
       _loading = false;
     });
@@ -117,8 +159,36 @@ class _ProductionWorkplaceSettingsPageState
         'production_workplace_default_organization_name',
         selectedName,
       );
+      String selectedStoreName(List<Map<String, dynamic>> stores, String? id, String fallback) {
+        for (final store in stores) {
+          if (_storeIdOf(store) == id) return store['name']?.toString() ?? '';
+        }
+        return fallback;
+      }
+      final productsName = selectedStoreName(_stores, _productsStoreId, _productsStoreName);
+      final materialsName = selectedStoreName(_stores, _materialsStoreId, _materialsStoreName);
+      await _repository.saveSetting(
+        'production_workplace_default_products_store_id',
+        _productsStoreId ?? '',
+      );
+      await _repository.saveSetting(
+        'production_workplace_default_products_store_name',
+        productsName,
+      );
+      await _repository.saveSetting(
+        'production_workplace_default_materials_store_id',
+        _materialsStoreId ?? '',
+      );
+      await _repository.saveSetting(
+        'production_workplace_default_materials_store_name',
+        materialsName,
+      );
       if (!mounted) return;
-      setState(() => _organizationName = selectedName);
+      setState(() {
+        _organizationName = selectedName;
+        _productsStoreName = productsName;
+        _materialsStoreName = materialsName;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Настройки отчётов сохранены.')),
       );
@@ -243,6 +313,75 @@ class _ProductionWorkplaceSettingsPageState
                   ],
                   onChanged: (value) =>
                       setState(() => _organizationId = value),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Склады по умолчанию для рабочего места кондитера',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Эти склады будут использоваться для новых списаний, производства и переработки, если у конкретной техкарты не задан свой склад.',
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: _productsStoreId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Склад готовой продукции / списания',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.inventory_2_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Не выбран'),
+                    ),
+                    if (_productsStoreId != null &&
+                        !_stores.any((store) => _storeIdOf(store) == _productsStoreId))
+                      DropdownMenuItem<String?>(
+                        value: _productsStoreId,
+                        child: Text(_productsStoreName.isEmpty ? 'Сохранённый склад' : _productsStoreName),
+                      ),
+                    for (final store in _stores)
+                      if (_storeIdOf(store).isNotEmpty)
+                        DropdownMenuItem<String?>(
+                          value: _storeIdOf(store),
+                          child: Text(store['name']?.toString() ?? 'Склад', overflow: TextOverflow.ellipsis),
+                        ),
+                  ],
+                  onChanged: (value) => setState(() => _productsStoreId = value),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: _materialsStoreId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Склад материалов',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.warehouse_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Не выбран'),
+                    ),
+                    if (_materialsStoreId != null &&
+                        !_stores.any((store) => _storeIdOf(store) == _materialsStoreId))
+                      DropdownMenuItem<String?>(
+                        value: _materialsStoreId,
+                        child: Text(_materialsStoreName.isEmpty ? 'Сохранённый склад' : _materialsStoreName),
+                      ),
+                    for (final store in _stores)
+                      if (_storeIdOf(store).isNotEmpty)
+                        DropdownMenuItem<String?>(
+                          value: _storeIdOf(store),
+                          child: Text(store['name']?.toString() ?? 'Склад', overflow: TextOverflow.ellipsis),
+                        ),
+                  ],
+                  onChanged: (value) => setState(() => _materialsStoreId = value),
                 ),
                 if (_organizationLoadError != null) ...[
                   const SizedBox(height: 8),
