@@ -10,9 +10,10 @@ import 'production_quantity_rules.dart';
 import '../../widgets/lzakup_date_picker.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
-  const ProductionCalendarPage({super.key, this.initialDate});
+  const ProductionCalendarPage({super.key, this.initialDate, this.startManualEntry = false});
 
   final DateTime? initialDate;
+  final bool startManualEntry;
 
   @override
   State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
@@ -23,6 +24,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ProductionWorkplaceRepository();
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
+  bool _calendarCollapsed = false;
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Set<int> _syncingRecordIds = <int>{};
@@ -32,6 +34,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
+    if (widget.startManualEntry) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _addManualRecord();
+      });
+    }
   }
 
   String _dateKey(DateTime date) =>
@@ -662,6 +669,66 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     );
   }
 
+
+  Widget _buildCompactWeek(ColorScheme colors) {
+    final monday = _selectedDate.subtract(
+      Duration(days: _selectedDate.weekday - DateTime.monday),
+    );
+    const weekdays = <String>['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    return Material(
+      color: colors.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+        child: Row(
+          children: [
+            for (var index = 0; index < 7; index++)
+              Expanded(
+                child: Builder(
+                  builder: (context) {
+                    final day = monday.add(Duration(days: index));
+                    final selected = _dateKey(day) == _dateKey(_selectedDate);
+                    final today = _dateKey(day) == _dateKey(DateTime.now());
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () async {
+                        setState(() => _selectedDate = day);
+                        await _load();
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        decoration: BoxDecoration(
+                          color: selected ? colors.primaryContainer : null,
+                          borderRadius: BorderRadius.circular(12),
+                          border: today && !selected
+                              ? Border.all(color: colors.primary)
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(weekdays[index], style: Theme.of(context).textTheme.labelSmall),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${day.day}',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                                color: selected ? colors.onPrimaryContainer : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -676,25 +743,23 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addManualRecord,
-        icon: const Icon(Icons.add),
-        label: const Text('Работа без МойСклад'),
-      ),
       body: Column(
         children: [
-          Card(
-            margin: EdgeInsets.zero,
-            child: CalendarDatePicker(
-              initialDate: _selectedDate,
-              firstDate: DateTime(DateTime.now().year - 3),
-              lastDate: DateTime(DateTime.now().year + 3),
-              onDateChanged: (date) async {
-                setState(() => _selectedDate = date);
-                await _load();
-              },
+          if (_calendarCollapsed)
+            _buildCompactWeek(colors)
+          else
+            Card(
+              margin: EdgeInsets.zero,
+              child: CalendarDatePicker(
+                initialDate: _selectedDate,
+                firstDate: DateTime(DateTime.now().year - 3),
+                lastDate: DateTime(DateTime.now().year + 3),
+                onDateChanged: (date) async {
+                  setState(() => _selectedDate = date);
+                  await _load();
+                },
+              ),
             ),
-          ),
           Material(
             color: colors.surfaceContainerLow,
             child: ListTile(
@@ -725,7 +790,17 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                           )
                         : RefreshIndicator(
                             onRefresh: _load,
-                            child: ListView.separated(
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: (notification) {
+                                if (notification.metrics.axis == Axis.vertical) {
+                                  final collapsed = notification.metrics.pixels > 12;
+                                  if (collapsed != _calendarCollapsed && mounted) {
+                                    setState(() => _calendarCollapsed = collapsed);
+                                  }
+                                }
+                                return false;
+                              },
+                              child: ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
                               itemCount: _records.length,
                               separatorBuilder: (_, _) =>
@@ -832,6 +907,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                   ),
                                 );
                               },
+                              ),
                             ),
                           ),
           ),
