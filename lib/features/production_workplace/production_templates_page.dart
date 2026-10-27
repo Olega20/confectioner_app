@@ -383,6 +383,85 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     }
   }
 
+  Future<void> _startSingleItem(Map<String, dynamic> template) async {
+    final items = (template['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    if (items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В этом списке пока нет позиций.')),
+      );
+      return;
+    }
+
+    final selectedIndex = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Выбери одну техкарту'),
+        content: SizedBox(
+          width: 420,
+          height: 420,
+          child: ListView.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final name = item['item_name']?.toString().trim().isNotEmpty == true
+                  ? item['item_name'].toString()
+                  : item['moysklad_plan_name']?.toString() ?? 'Без названия';
+              return ListTile(
+                leading: const Icon(Icons.play_circle_outline),
+                title: Text(name),
+                subtitle: Text('Остальные техкарты будут пропущены'),
+                onTap: () => Navigator.pop(dialogContext, index),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+        ],
+      ),
+    );
+    if (selectedIndex == null || !mounted) return;
+
+    final profile = await _repository.loadProfile();
+    final name = [
+      profile['firstName']?.toString().trim() ?? '',
+      profile['lastName']?.toString().trim() ?? '',
+    ].where((part) => part.isNotEmpty).join(' ');
+    if (name.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
+      );
+      return;
+    }
+
+    final selectedItem = items[selectedIndex];
+    final itemName = selectedItem['item_name']?.toString().trim().isNotEmpty == true
+        ? selectedItem['item_name'].toString()
+        : selectedItem['moysklad_plan_name']?.toString() ?? 'Работа';
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProductionEntryPage(
+          template: {
+            ...template,
+            'name': itemName,
+            'items': [selectedItem],
+          },
+          singleItem: true,
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+
   @override
   Widget build(BuildContext context) {
     final cards = _personalTechCards;
@@ -490,6 +569,8 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                 onSelected: (value) {
                                   if (value == 'start') {
                                     _startTemplate(template);
+                                  } else if (value == 'single') {
+                                    _startSingleItem(template);
                                   } else if (value == 'edit') {
                                     _openEditor(template: template);
                                   } else if (value == 'delete') {
@@ -500,6 +581,10 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                   PopupMenuItem(
                                     value: 'start',
                                     child: Text('Заполнить обязательные поля'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'single',
+                                    child: Text(_isWriteoff ? 'Одно списание' : 'Одна работа'),
                                   ),
                                   PopupMenuItem(
                                     value: 'edit',
