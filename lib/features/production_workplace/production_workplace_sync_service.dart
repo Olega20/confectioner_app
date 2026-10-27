@@ -134,6 +134,11 @@ class ProductionWorkplaceSyncService {
 
         Map<String, dynamic>? document;
         if (linkedDocumentId.isNotEmpty) {
+          if (itemType == 'processing') {
+            final existing = await _api.getProcessing(linkedDocumentId);
+            final existingName = _text(existing['name']);
+            if (existingName.isNotEmpty) payload['name'] = existingName;
+          }
           document = itemType == 'writeoff'
               ? await _api.updateLoss(
                   documentId: linkedDocumentId,
@@ -154,9 +159,19 @@ class ProductionWorkplaceSyncService {
           document = itemType == 'writeoff'
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
-          document ??= itemType == 'writeoff'
-              ? await _api.createLoss(payload)
-              : await _api.createProcessing(payload);
+          if (document == null) {
+            if (itemType == 'writeoff') {
+              document = await _api.createLoss(payload);
+            } else {
+              // The processing document's name is its unique number in MoySklad,
+              // not the name of the source tech card.
+              final nextNumber = await _api.getNextProcessingNumber();
+              document = await _api.createProcessing({
+                ...payload,
+                'name': nextNumber.toString(),
+              });
+            }
+          }
         }
 
         var documentId = _documentId(document);
