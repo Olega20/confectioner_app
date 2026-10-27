@@ -178,9 +178,11 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         await _repository.loadEmployeeTechCardConfigs(employeeKey);
     for (final entry in _entries) {
       final saved = employeeConfigs[entry.remoteId];
+      final savedConfig = saved is Map
+          ? Map<String, dynamic>.from(saved)
+          : <String, dynamic>{};
       entry.config
-        ..clear()
-        ..addAll(saved is Map ? Map<String, dynamic>.from(saved) : <String, dynamic>{});
+        ..addAll(savedConfig);
       entry.config.putIfAbsent('productsStoreId', () => null);
       entry.config.putIfAbsent('productsStoreName', () => '');
       entry.config.putIfAbsent('materialsStoreId', () => null);
