@@ -180,7 +180,301 @@ class MoySkladApiClient {
     final rows = await _getRows('/entity/processing?order=moment,desc');
     var lastNumber = 0;
     var width = 1;
-    final numberPattern = RegExp(r'^(\d+)$');
+    final numberPattern = RegExp(r'^(\d+)
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
+    String planId,
+  ) =>
+      _getRows('/entity/processingplan/$planId/products?expand=assortment,assortment.uom');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanMaterials(
+    String planId,
+  ) =>
+      _getRows(
+        '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
+      );
+
+  Future<List<Map<String, dynamic>>> getStores() =>
+      _getRows('/entity/store?order=name');
+
+  Future<List<Map<String, dynamic>>> getOrganizations() =>
+      _getRows('/entity/organization?order=name');
+
+  /// Read-only slot data used by the initial placement workflow.
+  Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
+      _getRows('/entity/store/$storeId/zones');
+
+  Future<List<Map<String, dynamic>>> getStoreSlots(String storeId) =>
+      _getRows('/entity/store/$storeId/slots');
+
+  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
+      _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId');
+
+  Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
+      _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId');
+
+  Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
+      _getRows('/entity/assortment?expand=uom');
+
+  /// Current stock balance split by warehouse, including negative balances.
+  Future<List<Map<String, dynamic>>> getStockByStore() =>
+      _getRows('/report/stock/bystore');
+
+  Future<List<Map<String, dynamic>>> searchAssortment(String search) async {
+    final query = Uri.encodeQueryComponent(search.trim());
+    return _getRows('/entity/assortment?search=$query&expand=uom');
+  }
+
+  Future<Map<String, dynamic>> getAssortment(String assortmentId) =>
+      _request('/entity/assortment/$assortmentId?expand=uom');
+
+  Future<Map<String, dynamic>?> findProcessingByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/processing?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>?> findLossByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/loss?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>> getProcessing(String documentId) =>
+      _request('/entity/processing/$documentId');
+
+  Future<Map<String, dynamic>> createProcessing(
+    Map<String, dynamic> payload,
+  ) =>
+      _request('/entity/processing', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateProcessing({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/processing/$documentId', method: 'PUT', requestBody: payload);
+
+  Future<Map<String, dynamic>> getLoss(String documentId) =>
+      _request('/entity/loss/$documentId');
+
+  Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) =>
+      _request('/entity/loss', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateLoss({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
+
+  Future<Map<String, dynamic>> createDraftSlotPlacementMove({
+    required Map<String, dynamic> store,
+    required List<Map<String, dynamic>> lines,
+  }) async {
+    final storeId = store['id']?.toString() ?? '';
+    if (storeId.isEmpty || lines.isEmpty) {
+      throw const MoySkladApiException('Не удалось подготовить документ: нет склада или позиций.');
+    }
+
+    final storeMeta = store['meta'] is Map
+        ? Map<String, dynamic>.from(store['meta'] as Map)
+        : <String, dynamic>{
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          };
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final assortmentHref = line['assortmentHref']?.toString() ?? '';
+      final assortmentType = line['assortmentType']?.toString() ?? '';
+      final slotHref = line['slotHref']?.toString() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      if (assortmentHref.isEmpty ||
+          assortmentType.isEmpty ||
+          slotHref.isEmpty ||
+          quantity <= 0) {
+        throw const MoySkladApiException(
+          'В размещении есть товар без номенклатуры, ячейки или корректного количества.',
+        );
+      }
+      positions.add({
+        'assortment': {
+          'meta': {
+            'href': assortmentHref,
+            'type': assortmentType,
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+        'targetSlot': {
+          'meta': {
+            'href': slotHref,
+            'type': 'storeSlot',
+            'mediaType': 'application/json',
+          },
+        },
+      });
+    }
+
+    final storeName = store['name']?.toString() ?? 'склад';
+    final response = await _request('/entity/move', method: 'POST', requestBody: {
+      'name': 'LZakup — первичное размещение — $storeName',
+      'description':
+          'Черновик создан приложением LZakup для размещения существующих остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.',
+      'applicable': false,
+      'sourceStore': {'meta': storeMeta},
+      'targetStore': {'meta': storeMeta},
+      'positions': positions,
+    });
+    return response;
+  }
+
+  Future<List<Map<String, dynamic>>> getInventories() async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc&expand=store',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory/$inventoryId/positions?limit=$pageSize&offset=$offset&expand=assortment,assortment.uom,uom',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  Future<void> updateInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+    required double quantity,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse('$_baseUrl/entity/inventory/$inventoryId/positions/$positionId');
+      final request = await client.putUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      request.write(jsonEncode({'quantity': quantity}));
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось обновить позицию (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при отправке позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при отправке позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> deleteInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl/entity/inventory/$inventoryId/positions/$positionId',
+      );
+      final request = await client.deleteUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось удалить позицию инвентаризации (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при удалении позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при удалении позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+}
+);
     for (final row in rows) {
       final name = row['name']?.toString().trim() ?? '';
       final match = numberPattern.firstMatch(name);
@@ -202,12 +496,6 @@ class MoySkladApiClient {
   Future<String> getNextLossNumber() async {
     final rows = await _getRows('/entity/loss?order=moment,desc');
     final splitPattern = RegExp(r'^(\d+)-(\d+)
-
-  Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
-      _getRows('/entity/uom?order=name');
-
-  Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
-      _request('/entity/uom/$unitId');
 
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
@@ -503,9 +791,6 @@ class MoySkladApiClient {
 }
 );
     final numberPattern = RegExp(r'^(\d+)
-
-  Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
-      _getRows('/entity/uom?order=name');
 
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
@@ -820,6 +1105,9 @@ class MoySkladApiClient {
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name');
+
+  Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
+      _request('/entity/uom/$unitId');
 
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
