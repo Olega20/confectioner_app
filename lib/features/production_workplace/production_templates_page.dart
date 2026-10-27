@@ -577,7 +577,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                     _deleteTemplate(template);
                                   }
                                 },
-                                itemBuilder: (_) => const [
+                                itemBuilder: (_) => [
                                   PopupMenuItem(
                                     value: 'start',
                                     child: Text('Заполнить обязательные поля'),
