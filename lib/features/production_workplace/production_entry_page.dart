@@ -579,18 +579,18 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               ? 'processing'
               : 'production';
       final processingSourceConfig = _isProcessing
-          ? Map<String, dynamic>.from(_entries.first.config)
+          ? Map<String, dynamic>.from(_activeEntries.first.config)
           : <String, dynamic>{};
       final processingSourceQuantity = _isProcessing
           ? (double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)
           : 0.0;
       late final List<Map<String, dynamic>> items;
       if (_isProcessing) {
-        final first = _entries.first;
+        final first = _activeEntries.first;
         final sourceQuantity = processingSourceQuantity;
         final sourceUnit = processingSourceConfig['sourceUnit']?.toString() ?? 'кг';
         final outputs = [
-          for (final entry in _entries)
+          for (final entry in _activeEntries)
             <String, dynamic>{
               'productId': entry.config['outputProductId'] ?? entry.remoteId,
               'productName': entry.name,
@@ -628,7 +628,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         // handles recipe balance/loss itself; do not create a second write-off
         // document or reduce the source quantity to the sum of outputs.
       } else {
-        items = _entries.map((entry) {
+        items = _activeEntries.map((entry) {
           final needsMoySklad = entry.needsMoySklad;
           return <String, dynamic>{
             'item_type': needsMoySklad
