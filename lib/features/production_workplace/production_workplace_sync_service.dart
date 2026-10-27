@@ -124,9 +124,7 @@ class ProductionWorkplaceSyncService {
           .toSet();
       groupedWriteoffItemIds.addAll(writeoffIds);
       try {
-        final firstItem = allWriteoffItems.first;
-        final firstConfig = _decodeMap(firstItem['config_json']);
-        final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
+                final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
         final positionPayloads = <Map<String, dynamic>>[];
         Map<String, dynamic>? payload;
         String? storeKey;
