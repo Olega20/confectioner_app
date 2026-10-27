@@ -5,10 +5,15 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class MoySkladApiException implements Exception {
-  const MoySkladApiException(this.message, {this.statusCode});
+  const MoySkladApiException(
+    this.message, {
+    this.statusCode,
+    this.retryAfterSeconds,
+  });
 
   final String message;
   final int? statusCode;
+  final int? retryAfterSeconds;
 
   @override
   String toString() => message;
@@ -21,6 +26,10 @@ class MoySkladApiClient {
   static const _tokenKey = 'moysklad_access_token';
   static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
   final FlutterSecureStorage _secureStorage;
+
+  // Serialize requests across client instances in this app. This prevents
+  // parallel taps/screens from flooding the same MoySklad account.
+  static Future<void> _requestTail = Future<void>.value();
 
   Future<bool> get isConfigured async =>
       (await _secureStorage.read(key: _tokenKey))?.trim().isNotEmpty ?? false;
@@ -36,10 +45,41 @@ class MoySkladApiClient {
 
   Future<void> clearToken() => _secureStorage.delete(key: _tokenKey);
 
-  Future<dynamic> _requestData(
-    String method,
+  Future<Map<String, dynamic>> _request(
     String path, {
-    Map<String, dynamic>? body,
+    String method = 'GET',
+    Map<String, dynamic>? requestBody,
+  }) {
+    final completer = Completer<Map<String, dynamic>>();
+    _requestTail = _requestTail.then((_) async {
+      try {
+        for (var attempt = 0; ; attempt++) {
+          try {
+            completer.complete(await _performRequest(
+              path,
+              method: method,
+              requestBody: requestBody,
+            ));
+            return;
+          } on MoySkladApiException catch (error) {
+            if (error.statusCode != 429 || attempt >= 3) rethrow;
+            final seconds = error.retryAfterSeconds ?? (1 << attempt);
+            await Future<void>.delayed(
+              Duration(seconds: seconds.clamp(1, 60).toInt()),
+            );
+          }
+        }
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<Map<String, dynamic>> _performRequest(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? requestBody,
   }) async {
     final token = (await _secureStorage.read(key: _tokenKey))?.trim();
     if (token == null || token.isEmpty) {
@@ -50,31 +90,27 @@ class MoySkladApiClient {
       ..connectionTimeout = const Duration(seconds: 20)
       ..autoUncompress = true;
     try {
-      final uri = Uri.parse('$_baseUrl$path');
-      final request = method == 'GET'
-          ? await client.getUrl(uri)
-          : await client.openUrl(method, uri);
+      final request = await client.openUrl(method, Uri.parse('$_baseUrl$path'));
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
-      if (body != null) {
+      if (requestBody != null) {
         request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
-        request.write(jsonEncode(body));
+        request.write(jsonEncode(requestBody));
       }
       final response = await request.close().timeout(const Duration(seconds: 30));
-      final responseBody =
-          await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
       dynamic decoded;
-      if (responseBody.isNotEmpty) {
+      if (body.isNotEmpty) {
         try {
-          decoded = jsonDecode(responseBody);
+          decoded = jsonDecode(body);
         } on FormatException {
           throw const MoySkladApiException('МойСклад вернул ответ в неизвестном формате.');
         }
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final message = decoded is Map
+        final message = decoded is Map<String, dynamic>
             ? (decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty
                 ? ((decoded['errors'] as List).first as Map)['error']?.toString()
                 : decoded['message']?.toString())
@@ -88,10 +124,17 @@ class MoySkladApiClient {
             _ => 'Ошибка API МойСклад (HTTP ${response.statusCode}).',
           },
           statusCode: response.statusCode,
+          retryAfterSeconds: int.tryParse(
+            response.headers.value('X-Lognex-Retry-After') ??
+                response.headers.value('Retry-After') ??
+                '',
+          ),
         );
       }
-      if (decoded == null) return <String, dynamic>{};
-      if (decoded is! Map && decoded is! List) {
+      if (body.isEmpty && (response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.resetContent)) {
+        return <String, dynamic>{};
+      }
+      if (decoded is! Map<String, dynamic>) {
         throw const MoySkladApiException('МойСклад вернул некорректный JSON.');
       }
       return decoded;
@@ -104,34 +147,19 @@ class MoySkladApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> _request(String path) async {
-    final decoded = await _requestData('GET', path);
-    if (decoded is Map<String, dynamic>) return decoded;
-    throw const MoySkladApiException('МойСклад вернул ответ неожиданного формата.');
-  }
-
   Future<List<Map<String, dynamic>>> _getRows(String path) async {
-    final decoded = await _requestData('GET', path);
-    final rows = decoded is List
-        ? decoded
-        : decoded is Map
-            ? decoded['rows'] as List? ?? const []
-            : const [];
-    return rows
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList();
-  }
-
-  Future<List<Map<String, dynamic>>> _getPagedRows(String path) async {
     const pageSize = 100;
     var offset = 0;
     final rows = <Map<String, dynamic>>[];
     while (true) {
       final separator = path.contains('?') ? '&' : '?';
-      final page = await _getRows(
+      final response = await _request(
         '$path${separator}limit=$pageSize&offset=$offset',
       );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
       rows.addAll(page);
       if (page.length < pageSize) break;
       offset += page.length;
@@ -139,18 +167,37 @@ class MoySkladApiClient {
     return rows;
   }
 
-  /// Read-only lists used by the initial slot placement workflow.
-  Future<List<Map<String, dynamic>>> getStores() =>
-      _getPagedRows('/entity/store');
+  /// Reads active and archived cards; UI can hide archived cards by default.
+  Future<List<Map<String, dynamic>>> getProcessingPlans() =>
+      _getRows('/entity/processingplan?order=name');
 
+  Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
+      _request('/entity/processingplan/$planId');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
+    String planId,
+  ) =>
+      _getRows('/entity/processingplan/$planId/products?expand=assortment,assortment.uom');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanMaterials(
+    String planId,
+  ) =>
+      _getRows(
+        '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
+      );
+
+  Future<List<Map<String, dynamic>>> getStores() =>
+      _getRows('/entity/store?order=name');
+
+  Future<List<Map<String, dynamic>>> getOrganizations() =>
+      _getRows('/entity/organization?order=name');
+
+  /// Read-only slot data used by the initial placement workflow.
   Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
-      _getPagedRows('/entity/store/$storeId/zones');
+      _getRows('/entity/store/$storeId/zones');
 
   Future<List<Map<String, dynamic>>> getStoreSlots(String storeId) =>
-      _getPagedRows('/entity/store/$storeId/slots');
-
-  Future<List<Map<String, dynamic>>> getAssortment() =>
-      _getPagedRows('/entity/assortment?expand=uom');
+      _getRows('/entity/store/$storeId/slots');
 
   Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
       _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId');
@@ -158,12 +205,77 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
       _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId');
 
-  /// Creates a non-applicable draft movement for manual review.
-  ///
-  /// No stock changes until a user opens and conducts the document in MoySklad.
-  /// Lines are expected to contain assortmentHref, assortmentType, quantity,
-  /// and slotHref. Source and target are the same warehouse because this is
-  /// an initial placement from the warehouse's unassigned balance into cells.
+  Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
+      _getRows('/entity/assortment?expand=uom');
+
+  /// Current stock balance split by warehouse, including negative balances.
+  Future<List<Map<String, dynamic>>> getStockByStore() =>
+      _getRows('/report/stock/bystore');
+
+  Future<List<Map<String, dynamic>>> searchAssortment(String search) async {
+    final query = Uri.encodeQueryComponent(search.trim());
+    return _getRows('/entity/assortment?search=$query&expand=uom');
+  }
+
+  Future<Map<String, dynamic>> getAssortment(String assortmentId) =>
+      _request('/entity/assortment/$assortmentId?expand=uom');
+
+  Future<Map<String, dynamic>?> findProcessingByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/processing?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>?> findLossByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/loss?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>> getProcessing(String documentId) =>
+      _request('/entity/processing/$documentId');
+
+  Future<Map<String, dynamic>> createProcessing(
+    Map<String, dynamic> payload,
+  ) =>
+      _request('/entity/processing', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateProcessing({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/processing/$documentId', method: 'PUT', requestBody: payload);
+
+  Future<Map<String, dynamic>> getLoss(String documentId) =>
+      _request('/entity/loss/$documentId');
+
+  Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) =>
+      _request('/entity/loss', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateLoss({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
+
   Future<Map<String, dynamic>> createDraftSlotPlacementMove({
     required Map<String, dynamic> store,
     required List<Map<String, dynamic>> lines,
@@ -214,7 +326,7 @@ class MoySkladApiClient {
     }
 
     final storeName = store['name']?.toString() ?? 'склад';
-    final response = await _requestData('POST', '/entity/move', body: {
+    final response = await _request('/entity/move', method: 'POST', requestBody: {
       'name': 'LZakup — первичное размещение — $storeName',
       'description':
           'Черновик создан приложением LZakup для размещения существующих остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.',
