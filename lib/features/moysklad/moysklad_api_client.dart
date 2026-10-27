@@ -163,7 +163,8 @@ class MoySkladApiClient {
         throw MoySkladApiException(
           'МойСклад вернул JSON неожиданной структуры для запроса $method $path: '
           'ожидался объект, получен ${decoded.runtimeType} '
-          '(HTTP ${response.statusCode}, Content-Type: $responseContentType).',
+          '(HTTP ${response.statusCode}, Content-Type: $responseContentType). '
+          'Тело ответа: ${body.isEmpty ? '(пусто)' : body}',
           statusCode: response.statusCode,
         );
       }
