@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/database_helper.dart';
 import 'moysklad_api_client.dart';
@@ -784,7 +785,27 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                       borderRadius: BorderRadius.circular(8),
                       child: Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Text(_error!),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: SelectableText(_error!)),
+                            IconButton(
+                              tooltip: 'Копировать ошибку и ответ МойСклад',
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: _error!),
+                                );
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Ошибка и ответ МойСклад скопированы.'),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
