@@ -654,6 +654,12 @@ class _ProductionTemplateEditorPageState
   Map<String, dynamic>? _sourceProductMeta;
   String _employeeKey = '';
   Map<String, dynamic> _employeeTechCardConfigs = {};
+  String _defaultOrganizationId = '';
+  String _defaultOrganizationName = '';
+  String _defaultProductsStoreId = '';
+  String _defaultProductsStoreName = '';
+  String _defaultMaterialsStoreId = '';
+  String _defaultMaterialsStoreName = '';
 
   bool get _isWriteoff => widget.templateType == 'writeoff';
   bool get _isProcessing => widget.templateType == 'processing';
@@ -700,6 +706,12 @@ class _ProductionTemplateEditorPageState
       _employeeKey = _repository.employeeProfileKey(profile);
       _employeeTechCardConfigs =
           await _repository.loadEmployeeTechCardConfigs(_employeeKey);
+      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
+      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
+      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
+      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
+      _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
+      _defaultMaterialsStoreName = (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
       final savedItems =
           widget.template?['items'] as List<Map<String, Object?>>? ?? [];
       if (_isPersonalSelection) {
@@ -937,15 +949,17 @@ class _ProductionTemplateEditorPageState
     );
     String? organizationId = config['organizationId']?.toString();
     if (organizationId == null || organizationId.isEmpty) {
-      organizationId = _organizations.isEmpty ? null : _remoteId(_organizations.first);
+      organizationId = _defaultOrganizationId.isNotEmpty ? _defaultOrganizationId : null;
     }
     String? productsStoreId = config['productsStoreId']?.toString();
     if (productsStoreId == null || productsStoreId.isEmpty) {
-      productsStoreId = _stores.isEmpty ? null : _remoteId(_stores.first);
+      productsStoreId = _defaultProductsStoreId.isNotEmpty ? _defaultProductsStoreId : null;
     }
     String? materialsStoreId = config['materialsStoreId']?.toString();
     if (materialsStoreId == null || materialsStoreId.isEmpty) {
-      materialsStoreId = _stores.isEmpty ? null : _remoteId(_stores.first);
+      materialsStoreId = _defaultMaterialsStoreId.isNotEmpty
+          ? _defaultMaterialsStoreId
+          : (_defaultProductsStoreId.isNotEmpty ? _defaultProductsStoreId : null);
     }
     var needsMoySklad = config['needsMoySklad'] != false;
 
