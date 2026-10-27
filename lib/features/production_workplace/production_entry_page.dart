@@ -72,6 +72,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       ProductionWorkplaceSyncService();
   final TextEditingController _sourceQuantityController =
       TextEditingController();
+  final FocusNode _quantityFocusNode = FocusNode();
 
   late List<_EntryDraft> _entries;
   late Map<String, dynamic> _activeTemplate;
@@ -210,6 +211,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   @override
   void dispose() {
     _sourceQuantityController.dispose();
+    _quantityFocusNode.dispose();
     for (final entry in _entries) {
       entry.dispose();
     }
@@ -240,6 +242,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     if (selected != null && mounted) setState(() => _workDate = selected);
   }
 
+  void _setCurrentIndex(int index) {
+    if (index < 0 || index >= _entries.length) return;
+    setState(() => _currentIndex = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _quantityFocusNode.requestFocus();
+    });
+  }
+
   bool _validateQuantities() {
     final activeEntries = <_EntryDraft>[];
     for (var index = 0; index < _entries.length; index++) {
@@ -249,7 +259,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
       final quantity = double.tryParse(raw);
       if (quantity == null || !quantity.isFinite || quantity < 0) {
-        setState(() => _currentIndex = index);
+        _setCurrentIndex(index);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Проверь количество для «${entry.name}». Используй 0 или пустое поле для пропуска.'),
@@ -265,7 +275,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           (entry.moySkladQuantity - entry.moySkladQuantity.roundToDouble())
                   .abs() >
               0.000001) {
-        setState(() => _currentIndex = index);
+        _setCurrentIndex(index);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -485,7 +495,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       ),
     );
     if (selectedIndex != null && mounted) {
-      setState(() => _currentIndex = selectedIndex);
+      _setCurrentIndex(selectedIndex);
     }
   }
 
@@ -862,6 +872,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                   const SizedBox(height: 22),
                   TextField(
                     controller: entry.quantityController,
+                    focusNode: _quantityFocusNode,
                     autofocus: true,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
@@ -872,7 +883,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                     ),
                     onSubmitted: (_) {
                       if (_currentIndex < _entries.length - 1) {
-                        setState(() => _currentIndex++);
+                        _setCurrentIndex(_currentIndex + 1);
                       } else {
                         _saveRecord();
                       }
@@ -927,7 +938,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                   child: OutlinedButton.icon(
                     onPressed: _saving
                         ? null
-                        : () => setState(() => _currentIndex--),
+                        : () => _setCurrentIndex(_currentIndex - 1),
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('Назад'),
                   ),
@@ -940,7 +951,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                       ? null
                       : _currentIndex < _entries.length - 1
                           ? () {
-                              setState(() => _currentIndex++);
+                              _setCurrentIndex(_currentIndex + 1);
                             }
                           : _saveRecord,
                   icon: _saving
