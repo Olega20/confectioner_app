@@ -147,7 +147,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         _api.getStoreSlots(storeId),
         _api.getStockByStoreCurrent(storeId),
         _api.getStockBySlotCurrent(storeId),
-        _api.getAssortment(),
+        _api.getAssortmentCatalog(),
       ]);
       final zones = (results[0] as List).cast<Map<String, dynamic>>();
       final slots = (results[1] as List).cast<Map<String, dynamic>>();
