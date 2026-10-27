@@ -247,8 +247,6 @@ class DatabaseHelper {
         }
         if (oldVersion < 17) {
           await _createProductionWorkplaceTables(db);
-        if (oldVersion < 17) {
-          await _createProductionWorkplaceTables(db);
           final itemColumns = await db.rawQuery('PRAGMA table_info(production_template_items)');
           if (!itemColumns.any((column) => column['name'] == 'default_quantity')) {
             await db.execute('ALTER TABLE production_template_items ADD COLUMN default_quantity REAL NOT NULL DEFAULT 0');
