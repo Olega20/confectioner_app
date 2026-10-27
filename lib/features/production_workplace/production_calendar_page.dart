@@ -1,0 +1,1175 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'production_workplace_repository.dart';
+import 'production_workplace_sync_service.dart';
+import 'production_quantity_rules.dart';
+import '../../widgets/lzakup_date_picker.dart';
+
+class ProductionCalendarPage extends StatefulWidget {
+  const ProductionCalendarPage({super.key, this.initialDate});
+
+  final DateTime? initialDate;
+
+  @override
+  State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
+}
+
+class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
+  final ProductionWorkplaceRepository _repository =
+      ProductionWorkplaceRepository();
+  DateTime _selectedDate = DateTime.now();
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _records = [];
+  final Set<int> _syncingRecordIds = <int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDate = widget.initialDate ?? DateTime.now();
+    _load();
+  }
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  String _displayDate(DateTime date) =>
+      '${date.day.toString().padLeft(2, '0')}.'
+      '${date.month.toString().padLeft(2, '0')}.${date.year}';
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
+    } catch (error) {
+      _error = error.toString();
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _deleteRecordLocally(Map<String, dynamic> record) async {
+    final recordId = record['id'] as int?;
+    if (recordId == null || _syncingRecordIds.contains(recordId)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить запись?'),
+        content: const Text(
+          'Запись и её локальные отчёты будут удалены из приложения. '
+          'Документы, уже созданные в МойСклад, автоматически не удаляются.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _repository.deleteRecordLocally(recordId);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Запись удалена из приложения.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось удалить запись: $error')),
+      );
+    }
+  }
+
+  Future<void> _chooseDate() async {
+    final now = DateTime.now();
+    final selected = await showLzakupDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(now.year - 3),
+      lastDate: DateTime(now.year + 3),
+      title: 'Дата работ',
+    );
+    if (selected != null && mounted) {
+      setState(() => _selectedDate = selected);
+      await _load();
+    }
+  }
+
+  Future<void> _addManualRecord() async {
+    final profile = await _repository.loadProfile();
+    final employeeName = [
+      profile['firstName']?.toString().trim() ?? '',
+      profile['lastName']?.toString().trim() ?? '',
+    ].where((part) => part.isNotEmpty).join(' ');
+    if (employeeName.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    final nameController = TextEditingController();
+    final quantityController = TextEditingController();
+    final unitController = TextEditingController(text: 'замес');
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Записать работу без МойСклад'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Что сделано',
+                  hintText: 'Например, коржи',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: TextField(
+                      controller: quantityController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Количество'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: unitController,
+                      decoration: const InputDecoration(labelText: 'Единица'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Сотрудник: ${profile['role'] ?? 'Кондитер'} $employeeName',
+              ),
+              Text('Дата: ${_displayDate(_selectedDate)}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    if (result == true) {
+      if (!mounted) return;
+      final title = nameController.text.trim();
+      final quantity = double.tryParse(
+            quantityController.text.trim().replaceAll(',', '.'),
+          ) ??
+          0;
+      final unit = unitController.text.trim();
+      if (title.isEmpty || quantity <= 0 || !quantity.isFinite || unit.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Заполни название, количество и единицу измерения.')),
+          );
+        }
+      } else {
+        await _repository.createRecord(
+          workDate: _dateKey(_selectedDate),
+          recordType: 'manual',
+          title: title,
+          employeeName: employeeName,
+          employeeRole: profile['role']?.toString() ?? 'Кондитер',
+          syncStatus: 'not_required',
+          items: [
+            {
+              'item_type': 'manual',
+              'item_name': title,
+              'quantity': quantity,
+              'quantity_unit': unit,
+              'sync_status': 'not_required',
+              'config': {'needsMoySklad': false},
+            },
+          ],
+        );
+        await _load();
+      }
+    }
+    nameController.dispose();
+    quantityController.dispose();
+    unitController.dispose();
+  }
+
+  String _formatQuantity(Object? quantity, Object? unit) {
+    final value = quantity is num ? quantity.toDouble() : double.tryParse('$quantity') ?? 0;
+    final formatted = (value - value.roundToDouble()).abs() < 0.000001
+        ? value.round().toString()
+        : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.0+$'), '');
+    return '$formatted ${unit?.toString() ?? ''}'.trim();
+  }
+
+  String _statusText(Map<String, dynamic> record) {
+    switch (record['sync_status']?.toString()) {
+      case 'synced':
+        return 'Синхронизировано с МойСклад';
+      case 'error':
+        return 'Ошибка синхронизации';
+      case 'pending':
+      case 'local':
+        return 'Не синхронизировано';
+      case 'not_required':
+        return 'Без документа МойСклад';
+      default:
+        return 'Локальная запись';
+    }
+  }
+
+  String _itemSyncText(Map<String, dynamic> item) {
+    switch (item['sync_status']?.toString()) {
+      case 'synced':
+        return 'Оприходовано в программе';
+      case 'error':
+        return 'Ошибка отправки';
+      case 'pending':
+      case 'pending_update':
+      case 'local':
+        return 'Ожидает отправки';
+      case 'not_required':
+        return 'Без документа МойСклад';
+      default:
+        return 'Ещё не отправлено';
+    }
+  }
+
+  Color _itemSyncColor(BuildContext context, Map<String, dynamic> item) {
+    final colors = Theme.of(context).colorScheme;
+    switch (item['sync_status']?.toString()) {
+      case 'synced':
+        return colors.primary;
+      case 'error':
+        return colors.error;
+      default:
+        return colors.onSurfaceVariant;
+    }
+  }
+
+  Color _statusColor(BuildContext context, Map<String, dynamic> record) {
+    final colors = Theme.of(context).colorScheme;
+    switch (record['sync_status']?.toString()) {
+      case 'error':
+        return colors.error;
+      case 'pending':
+      case 'local':
+        return colors.tertiary;
+      default:
+        return colors.primary;
+    }
+  }
+
+  String _reportText(Map<String, dynamic> record) {
+    final items = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final lines = <String>[
+      '${record['employeeRole'] ?? record['employee_role'] ?? 'Сотрудник'} '
+          '${record['employeeName'] ?? record['employee_name'] ?? ''}'.trim(),
+      'Дата: ${_displayDate(_selectedDate)}',
+      '',
+    ];
+    if (record['record_type'] == 'processing' && items.isNotEmpty) {
+      final config = _decodeConfig(items.first['config_json']);
+      final sourceQuantity = (config['sourceQuantity'] as num?)?.toDouble() ?? 0;
+      lines.add(
+        'Исходный продукт: ${config['sourceProductName'] ?? 'Не указан'} — '
+        '${_formatQuantity(sourceQuantity, config['sourceUnit'] ?? '')}',
+      );
+      lines.add('');
+    }
+    lines.add('Выполнено:');
+    for (final item in items) {
+      lines.add(
+        '• ${item['item_name'] ?? item['moysklad_plan_name'] ?? 'Работа'} — '
+        '${_formatQuantity(item['quantity'], item['quantity_unit'])}',
+      );
+      final config = _decodeConfig(item['config_json']);
+      final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+      if ((multiplier - 1).abs() > 0.000001) {
+        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+        lines.add(
+          '  В МойСклад: ${_formatQuantity(quantity * multiplier, config['outputUnit'] ?? '')}',
+        );
+      }
+    }
+    return lines.join('\n');
+  }
+
+  Map<String, dynamic> _decodeConfig(Object? value) {
+    try {
+      final decoded = jsonDecode(value?.toString() ?? '{}');
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  Future<void> _sendReport(Map<String, dynamic> record) async {
+    final message = _reportText(record);
+    final preview = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Предпросмотр отчёта'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(child: SelectableText(message)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Передать'),
+          ),
+        ],
+      ),
+    );
+    if (preview != true || !mounted) return;
+
+    final recordId = record['id'] as int;
+    final phone = (await _repository.loadSetting(
+              'production_workplace_report_phone',
+            ) ??
+            '')
+        .trim();
+    final channel = (await _repository.loadSetting(
+              'production_workplace_report_channel',
+            ) ??
+            'share')
+        .trim();
+    final reportId = await _repository.saveReport(
+      recordId: recordId,
+      channel: channel,
+      recipient: phone,
+      messageText: message,
+    );
+
+    var opened = false;
+    try {
+      if (channel == 'sms' && phone.isNotEmpty) {
+        final uri = Uri(
+          scheme: 'sms',
+          path: phone,
+          queryParameters: {'body': message},
+        );
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else if (channel == 'telegram' && phone.isNotEmpty) {
+        final normalizedPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+        final uri = Uri.parse(
+          'tg://resolve?phone=${Uri.encodeQueryComponent(normalizedPhone)}'
+          '&text=${Uri.encodeQueryComponent(message)}',
+        );
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!opened) {
+          final fallback = Uri.https('t.me', '/share/url', {'text': message});
+          opened = await launchUrl(
+            fallback,
+            mode: LaunchMode.externalApplication,
+          );
+        }
+      }
+    } catch (_) {
+      opened = false;
+    }
+
+    if (!opened) {
+      await SharePlus.instance.share(ShareParams(text: message));
+    }
+    await _repository.updateReportStatus(
+      reportId: reportId,
+      recordId: recordId,
+      status: 'handoff_requested',
+      handedOff: true,
+    );
+    if (!mounted) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Отчёт передан в приложение'),
+        content: const Text(
+          'LZakup не может проверить, нажал ли получатель «Отправить». Если ты действительно отправил сообщение, отметь это здесь.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Пока не отправлен'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Отметить отправленным'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _repository.updateReportStatus(
+        reportId: reportId,
+        recordId: recordId,
+        status: 'confirmed_sent',
+        confirmedSent: true,
+      );
+    }
+    await _load();
+  }
+
+  Future<void> _syncRecord(Map<String, dynamic> record) async {
+    final recordId = record['id'] as int?;
+    if (recordId == null || _syncingRecordIds.contains(recordId)) return;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Синхронизировать запись?'),
+        content: const Text(
+          'Позиции будут отправляться по одной. Можно закрыть календарь и вернуться к обычной работе — результат каждой позиции сохраняется отдельно. Документы останутся непроведёнными.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Начать отправку'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+
+    setState(() => _syncingRecordIds.add(recordId));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Отправка запущена последовательно. Можно вернуться в календарь позже.'),
+      ),
+    );
+    // Intentionally not awaited: navigation away from this page does not cancel
+    // the sequential Dart task while the app process remains alive.
+    _runSyncInBackground(recordId);
+  }
+
+  Future<void> _runSyncInBackground(int recordId) async {
+    try {
+      final result = await ProductionWorkplaceSyncService().syncRecord(recordId);
+      if (!mounted) return;
+      setState(() => _syncingRecordIds.remove(recordId));
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.message +
+                (result.errors.isEmpty ? '' : ' ${result.errors.length} поз. требуют внимания.'),
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _syncingRecordIds.remove(recordId));
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Синхронизация прервана: $error')),
+      );
+    }
+  }
+
+  String _reportStatusText(Map<String, dynamic> record) {
+    switch (record['report_status']?.toString()) {
+      case 'prepared':
+        return 'Отчёт подготовлен, не передан';
+      case 'handoff_requested':
+        return 'Отчёт передан в приложение, отправка не подтверждена';
+      case 'confirmed_sent':
+        return 'Отчёт отмечен отправленным';
+      case 'not_sent':
+      case 'error':
+        return 'Отчёт требует отправки';
+      default:
+        return 'Отчёт ещё не создавался';
+    }
+  }
+
+  Future<void> _showRecord(Map<String, dynamic> record) async {
+    final recordId = record['id'] as int?;
+    final reports = recordId == null
+        ? <Map<String, dynamic>>[]
+        : await _repository.getReportsForRecord(recordId);
+    if (!mounted) return;
+    final items = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(record['title']?.toString() ?? 'Запись'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${record['employee_role']} ${record['employee_name']}'),
+                const SizedBox(height: 8),
+                Text('Синхронизация: ${_statusText(record)}'),
+                const SizedBox(height: 4),
+                Text(_reportStatusText(record)),
+                if (reports.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('История отчётов', style: Theme.of(context).textTheme.titleSmall),
+                  for (final report in reports)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(report['channel']?.toString() ?? 'Отчёт'),
+                      subtitle: Text(
+                        '${report['status'] ?? 'без статуса'} • ${report['created_at'] ?? ''}',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Удалить отчёт',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: this.context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Удалить отчёт?'),
+                              content: const Text('Отчёт будет удалён из локальной истории независимо от того, был ли он уже передан во внешнее приложение.'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dialogContext, false),
+                                  child: const Text('Отмена'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(dialogContext, true),
+                                  child: const Text('Удалить'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed != true || recordId == null || !mounted) return;
+                          await _repository.deleteReport(report['id'] as int, recordId);
+                          if (mounted) {
+                            Navigator.of(this.context).pop();
+                            await _load();
+                          }
+                        },
+                      ),
+                    ),
+                ],
+                const Divider(height: 24),
+                for (final item in items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.check_circle_outline, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item['item_name']?.toString() ??
+                                    item['moysklad_plan_name']?.toString() ??
+                                    'Работа',
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              Text(_formatQuantity(
+                                item['quantity'],
+                                item['quantity_unit'],
+                              )),
+                              const SizedBox(height: 3),
+                              Text(
+                                _itemSyncText(item),
+                                style: TextStyle(
+                                  color: _itemSyncColor(context, item),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Закрыть'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              Navigator.pop(context);
+              if (!mounted) return;
+              final changed = await Navigator.of(this.context).push<bool>(
+                MaterialPageRoute<bool>(
+                  builder: (_) => ProductionRecordEditPage(record: record),
+                ),
+              );
+              if (changed == true && mounted) await _load();
+            },
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Изменить'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Календарь цеха'),
+        actions: [
+          IconButton(
+            tooltip: 'Выбрать дату',
+            onPressed: _chooseDate,
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _addManualRecord,
+        icon: const Icon(Icons.add),
+        label: const Text('Работа без МойСклад'),
+      ),
+      body: Column(
+        children: [
+          Card(
+            margin: EdgeInsets.zero,
+            child: CalendarDatePicker(
+              initialDate: _selectedDate,
+              firstDate: DateTime(DateTime.now().year - 3),
+              lastDate: DateTime(DateTime.now().year + 3),
+              onDateChanged: (date) async {
+                setState(() => _selectedDate = date);
+                await _load();
+              },
+            ),
+          ),
+          Material(
+            color: colors.surfaceContainerLow,
+            child: ListTile(
+              leading: const Icon(Icons.today_outlined),
+              title: Text(_displayDate(_selectedDate)),
+              subtitle: const Text('Производство, ручные записи и списания'),
+              trailing: IconButton(
+                onPressed: _chooseDate,
+                icon: const Icon(Icons.edit_calendar_outlined),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? Center(child: Text(_error!, textAlign: TextAlign.center))
+                    : _records.isEmpty
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(28),
+                              child: Text(
+                                'На эту дату записей пока нет.\n'
+                                'Можно добавить ручную работу или заполнить сохранённый список.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _load,
+                            child: ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                              itemCount: _records.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                final record = _records[index];
+                                final items = (record['items'] as List? ?? const [])
+                                    .whereType<Map>()
+                                    .map((item) => Map<String, dynamic>.from(item))
+                                    .toList();
+                                return Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                                    child: Column(
+                                      children: [
+                                        ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: CircleAvatar(
+                                            child: Icon(
+                                              record['record_type'] == 'writeoff'
+                                                  ? Icons.remove_circle_outline
+                                                  : record['record_type'] == 'manual'
+                                                      ? Icons.edit_note
+                                                      : Icons.precision_manufacturing_outlined,
+                                            ),
+                                          ),
+                                          title: Text(
+                                            record['title']?.toString() ?? 'Работа',
+                                            style: const TextStyle(fontWeight: FontWeight.w700),
+                                          ),
+                                          subtitle: Text(
+                                            '${record['employee_role']} ${record['employee_name']}\n'
+                                            '${items.length} поз. • ${_statusText(record)}',
+                                          ),
+                                          isThreeLine: true,
+                                          onTap: () => _showRecord(record),
+                                        ),
+                                        Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Wrap(
+                                            spacing: 8,
+                                            children: [
+                                              for (final item in items.take(3))
+                                                ActionChip(
+                                                  label: Text(
+                                                    '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(item['quantity'], item['quantity_unit'])} • ${_itemSyncText(item)}',
+                                                  ),
+                                                  onPressed: () => _showRecord(record),
+                                                ),
+                                              if (items.length > 3)
+                                                Chip(label: Text('+${items.length - 3}')),
+                                            ],
+                                          ),
+                                        ),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                _statusText(record),
+                                                style: TextStyle(
+                                                  color: _statusColor(context, record),
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ),
+                                            if (_syncingRecordIds.contains(record['id']))
+                                              const Padding(
+                                                padding: EdgeInsets.symmetric(horizontal: 8),
+                                                child: SizedBox(
+                                                  width: 18,
+                                                  height: 18,
+                                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                                ),
+                                              )
+                                            else if (const {
+                                              'local',
+                                              'pending',
+                                              'pending_update',
+                                              'error',
+                                            }.contains(record['sync_status']?.toString()))
+                                              TextButton.icon(
+                                                onPressed: () => _syncRecord(record),
+                                                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                                                label: const Text('Синхронизировать'),
+                                              ),
+                                            if (record['record_type'] != 'writeoff')
+                                              TextButton.icon(
+                                                onPressed: () => _sendReport(record),
+                                                icon: const Icon(Icons.send_outlined, size: 18),
+                                                label: const Text('Отчёт'),
+                                              ),
+                                            IconButton(
+                                              tooltip: 'Удалить запись и локальные отчёты',
+                                              onPressed: _syncingRecordIds.contains(record['id'])
+                                                  ? null
+                                                  : () => _deleteRecordLocally(record),
+                                              icon: const Icon(Icons.delete_outline),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+
+class ProductionRecordEditPage extends StatefulWidget {
+  const ProductionRecordEditPage({super.key, required this.record});
+
+  final Map<String, dynamic> record;
+
+  @override
+  State<ProductionRecordEditPage> createState() =>
+      _ProductionRecordEditPageState();
+}
+
+class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
+  final ProductionWorkplaceRepository _repository =
+      ProductionWorkplaceRepository();
+  final ProductionWorkplaceSyncService _syncService =
+      ProductionWorkplaceSyncService();
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _sourceQuantityController = TextEditingController();
+  final List<TextEditingController> _quantityControllers = [];
+  final List<Map<String, dynamic>> _items = [];
+  DateTime _workDate = DateTime.now();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController.text = widget.record['title']?.toString() ?? '';
+    _workDate = DateTime.tryParse(
+          widget.record['work_date']?.toString() ?? '',
+        ) ??
+        DateTime.now();
+    for (final raw in (widget.record['items'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final item = Map<String, dynamic>.from(raw);
+      _items.add(item);
+      final quantity = item['quantity'] is num
+          ? (item['quantity'] as num).toString()
+          : item['quantity']?.toString() ?? '';
+      _quantityControllers.add(TextEditingController(text: quantity));
+    }
+    if (widget.record['record_type'] == 'processing' && _items.isNotEmpty) {
+      final config = _decodeConfig(_items.first['config_json']);
+      _sourceQuantityController.text = config['sourceQuantity']?.toString() ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _sourceQuantityController.dispose();
+    for (final controller in _quantityControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _chooseDate() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _workDate,
+      firstDate: DateTime(now.year - 3),
+      lastDate: DateTime(now.year + 3),
+      helpText: 'Дата работ',
+    );
+    if (selected != null && mounted) setState(() => _workDate = selected);
+  }
+
+  Map<String, dynamic> _decodeConfig(Object? value) {
+    try {
+      final decoded = jsonDecode(value?.toString() ?? '{}');
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Укажи название записи.')),
+      );
+      return;
+    }
+    final quantities = <double>[];
+    for (var index = 0; index < _items.length; index++) {
+      final quantity = double.tryParse(
+            _quantityControllers[index].text.trim().replaceAll(',', '.'),
+          ) ??
+          0;
+      if (!quantity.isFinite || quantity <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Количество в позиции «${_items[index]['item_name']}» должно быть больше нуля.',
+            ),
+          ),
+        );
+        return;
+      }
+      quantities.add(quantity);
+    }
+
+    final isProcessing = widget.record['record_type'] == 'processing';
+    final sourceQuantity = isProcessing
+        ? (double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)
+        : 0.0;
+    final firstConfig = _items.isEmpty
+        ? <String, dynamic>{}
+        : _decodeConfig(_items.first['config_json']);
+    if (isProcessing) {
+      final validation = ProductionQuantityRules.validateProcessingOutputs(
+        inputQuantity: sourceQuantity,
+        inputUnit: firstConfig['sourceUnit']?.toString() ?? 'кг',
+        maxTotalOutputPerInput:
+            (firstConfig['maxTotalOutputPerInput'] as num?)?.toDouble(),
+        outputs: [
+          for (var index = 0; index < _items.length; index++)
+            ProcessingOutputQuantity(
+              name: _items[index]['item_name']?.toString() ?? 'Выход',
+              quantity: quantities[index] *
+                  (((_decodeConfig(_items[index]['config_json'])['piecesPerWhole']) as num?)?.toDouble() ?? 1),
+              unit: _decodeConfig(_items[index]['config_json'])['outputUnit']?.toString() ??
+                  _items[index]['quantity_unit']?.toString() ??
+                  '',
+            ),
+        ],
+      );
+      if (!validation.isValid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(validation.message)),
+        );
+        return;
+      }
+    }
+
+    setState(() => _saving = true);
+    try {
+      final recordId = widget.record['id'] as int;
+      await _repository.updateRecord(
+        recordId: recordId,
+        workDate: _dateKey(_workDate),
+        title: title,
+      );
+      var hasMoySkladItems = false;
+      for (var index = 0; index < _items.length; index++) {
+        final item = _items[index];
+        final config = _decodeConfig(item['config_json']);
+        if (isProcessing) config['sourceQuantity'] = sourceQuantity;
+        final needsMoySklad = config['needsMoySklad'] != false &&
+            item['item_type'] != 'manual';
+        final hasLinkedDocument =
+            (item['moysklad_document_id']?.toString() ?? '').isNotEmpty;
+        final status = !needsMoySklad
+            ? 'not_required'
+            : hasLinkedDocument
+                ? 'pending_update'
+                : 'local';
+        if (needsMoySklad) hasMoySkladItems = true;
+        await _repository.updateRecordItem(
+          itemId: item['id'] as int,
+          quantity: quantities[index],
+          quantityUnit: item['quantity_unit']?.toString() ?? '',
+          config: config,
+          syncStatus: status,
+        );
+      }
+      await _repository.updateRecordSyncStatus(
+        recordId: recordId,
+        status: hasMoySkladItems ? 'pending' : 'not_required',
+      );
+
+      if (!mounted) return;
+      if (hasMoySkladItems) {
+        final send = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text('Обновить МойСклад?'),
+            content: const Text(
+              'Изменения сохранены в календаре. После подтверждения приложение обновит связанные документы, а для позиций без документа создаст новые непроведённые документы. Повторных документов для уже связанных позиций создавать не будет.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Позже'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Обновить документы'),
+              ),
+            ],
+          ),
+        );
+        if (send == true && mounted) {
+          final result = await _syncService.syncRecord(recordId);
+          if (mounted) {
+            await showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text(result.success ? 'Обновление завершено' : 'Есть ошибки'),
+                content: Text(result.message +
+                    (result.errors.isEmpty
+                        ? ''
+                        : '\n\n${result.errors.join('\n')}')),
+                actions: [
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('ОК'),
+                  ),
+                ],
+              ),
+            );
+          }
+        }
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось изменить запись: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Редактирование записи')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _titleController,
+            decoration: const InputDecoration(
+              labelText: 'Название записи',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: Text(_dateKey(_workDate)),
+              subtitle: const Text('Дата работ'),
+              trailing: const Icon(Icons.edit_calendar_outlined),
+              onTap: _chooseDate,
+            ),
+          ),
+          if (widget.record['record_type'] == 'processing') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _sourceQuantityController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'Количество исходного продукта',
+                suffixText: _items.isEmpty
+                    ? ''
+                    : _decodeConfig(_items.first['config_json'])['sourceUnit']?.toString() ?? 'кг',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            'Позиции',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          for (var index = 0; index < _items.length; index++)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _items[index]['item_name']?.toString() ??
+                          _items[index]['moysklad_plan_name']?.toString() ??
+                          'Работа',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _quantityControllers[index],
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Количество',
+                        suffixText:
+                            _items[index]['quantity_unit']?.toString() ?? '',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    if ((_items[index]['moysklad_document_id']?.toString() ?? '')
+                        .isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Связанный документ МойСклад будет обновлён после подтверждения.',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_outlined),
+            label: Text(_saving ? 'Сохранение…' : 'Сохранить изменения'),
+          ),
+        ],
+      ),
+    );
+  }
+}
