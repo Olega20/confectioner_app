@@ -101,14 +101,34 @@ class MoySkladApiClient {
       }
       final response = await request.close().timeout(const Duration(seconds: 30));
       final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      final responseContentType =
+          response.headers.contentType?.mimeType ?? 'не указан';
       dynamic decoded;
       if (body.isNotEmpty) {
         try {
           decoded = jsonDecode(body);
         } on FormatException {
-          throw const MoySkladApiException('МойСклад вернул ответ в неизвестном формате.');
+          throw MoySkladApiException(
+            'МойСклад вернул невалидный JSON для запроса $method $path '
+            '(HTTP ${response.statusCode}, Content-Type: $responseContentType).',
+            statusCode: response.statusCode,
+          );
         }
       }
+
+      // Some HTTP layers can wrap an otherwise valid JSON object in a JSON
+      // string. Unwrap exactly one extra layer, but only accept an object.
+      if (decoded is String) {
+        try {
+          final nestedDecoded = jsonDecode(decoded);
+          if (nestedDecoded is Map) {
+            decoded = Map<String, dynamic>.from(nestedDecoded);
+          }
+        } on FormatException {
+          // Keep the original scalar so the validation below can explain it.
+        }
+      }
+
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = decoded is Map<String, dynamic>
             ? (decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty
@@ -135,7 +155,12 @@ class MoySkladApiClient {
         return <String, dynamic>{};
       }
       if (decoded is! Map<String, dynamic>) {
-        throw const MoySkladApiException('МойСклад вернул некорректный JSON.');
+        throw MoySkladApiException(
+          'МойСклад вернул JSON неожиданной структуры для запроса $method $path: '
+          'ожидался объект, получен ${decoded.runtimeType} '
+          '(HTTP ${response.statusCode}, Content-Type: $responseContentType).',
+          statusCode: response.statusCode,
+        );
       }
       return decoded;
     } on TimeoutException {
