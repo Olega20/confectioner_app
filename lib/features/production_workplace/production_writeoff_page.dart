@@ -123,11 +123,16 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   Future<void> _editProductDefaults(Map<String, dynamic> product) async {
     final id = _id(product);
     if (id.isEmpty) return;
+    final initial = _config(product);
+    final savedDefaults = _productDefaults[id] ?? const <String, dynamic>{};
+    if ((savedDefaults['productsStoreId']?.toString().trim() ?? '').isEmpty) {
+      initial['productsStoreId'] = '';
+    }
     final updated = await ProductionCardDefaults.edit(
       context: context,
       organizations: _organizations,
       stores: _stores,
-      initial: _config(product),
+      initial: initial,
       isWriteoff: true,
     );
     if (updated == null || !mounted) return;
