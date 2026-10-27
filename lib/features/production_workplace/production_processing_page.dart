@@ -234,18 +234,25 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
       final saved = defaults[key]?.toString().trim() ?? '';
       return saved.isNotEmpty ? saved : fallback;
     }
+    final initial = <String, dynamic>{
+      'organizationId': value('organizationId', _defaultOrganizationId),
+      'organizationName': value('organizationName', _defaultOrganizationName),
+      'productsStoreId': value('productsStoreId', _defaultProductsStoreId),
+      'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
+      'materialsStoreId': value('materialsStoreId', _defaultMaterialsStoreId),
+      'materialsStoreName': value('materialsStoreName', _defaultMaterialsStoreName),
+    };
+    if ((defaults['productsStoreId']?.toString().trim() ?? '').isEmpty) {
+      initial['productsStoreId'] = '';
+    }
+    if ((defaults['materialsStoreId']?.toString().trim() ?? '').isEmpty) {
+      initial['materialsStoreId'] = '';
+    }
     final updated = await ProductionCardDefaults.edit(
       context: context,
       organizations: _organizations,
       stores: _stores,
-      initial: {
-        'organizationId': value('organizationId', _defaultOrganizationId),
-        'organizationName': value('organizationName', _defaultOrganizationName),
-        'productsStoreId': value('productsStoreId', _defaultProductsStoreId),
-        'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
-        'materialsStoreId': value('materialsStoreId', _defaultMaterialsStoreId),
-        'materialsStoreName': value('materialsStoreName', _defaultMaterialsStoreName),
-      },
+      initial: initial,
       isWriteoff: false,
     );
     if (updated == null || !mounted) return;
