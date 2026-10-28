@@ -405,8 +405,876 @@ class MoySkladApiClient {
   Future<String> getNextMoveNumber() =>
       _getNextNumericDocumentNumber('move');
 
-  Future<String> getNextEnterNumber() =>
-      _getNextNumericDocumentNumber('enter');
+  /// Enter documents can use the same compound number format as losses
+  /// (for example 00139-00005), so continue the format already in use.
+  Future<String> getNextEnterNumber() async {
+    final rows = await _getRecentRows('/entity/enter?order=moment,desc');
+    if (rows.isEmpty) return '00001-001';
+
+    final name = rows.first['name']?.toString().trim() ?? '';
+    final splitMatch = RegExp(r'^(\\d+)-(\\d+)
+
+  /// Returns the next write-off number in the existing NNNNN-NNN format.
+  /// The sequence is read from the latest loss, including unposted drafts.
+  Future<String> getNextLossNumber() async {
+    final rows = await _getRecentRows('/entity/loss?order=moment,desc');
+    if (rows.isEmpty) return '00001-001';
+
+    final name = rows.first['name']?.toString().trim() ?? '';
+    final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
+    if (splitMatch != null) {
+      final prefix = splitMatch.group(1)!;
+      final suffix = splitMatch.group(2)!;
+      final suffixNumber = int.tryParse(suffix);
+      if (suffixNumber == null) {
+        throw MoySkladApiException(
+          'Не удалось прочитать номер последнего списания: "$name".',
+        );
+      }
+      final next = suffixNumber + 1;
+      return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
+    }
+
+    final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
+    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
+
+    throw MoySkladApiException(
+      'Не удалось определить следующий номер списания: последний документ '
+      'имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
+    );
+  }
+  Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
+      _getRows('/entity/uom?order=name');
+
+  Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
+      _request('/entity/uom/$unitId');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
+    String planId,
+  ) =>
+      _getRows('/entity/processingplan/$planId/products?expand=assortment,assortment.uom');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanMaterials(
+    String planId,
+  ) =>
+      _getRows(
+        '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
+      );
+
+  Future<List<Map<String, dynamic>>> getStores() =>
+      _getRows('/entity/store?order=name');
+
+  Future<List<Map<String, dynamic>>> getOrganizations() =>
+      _getRows('/entity/organization?order=name');
+
+  /// Read-only slot data used by the initial placement workflow.
+  Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
+      _getRows('/entity/store/$storeId/zones');
+
+  Future<List<Map<String, dynamic>>> getStoreSlots(String storeId) =>
+      _getRows('/entity/store/$storeId/slots');
+
+  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
+      _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
+
+  Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
+      _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
+
+  Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
+      _getRows('/entity/assortment?expand=uom', pageSize: 1000);
+
+  /// Current stock balance split by warehouse, including negative balances.
+  Future<List<Map<String, dynamic>>> getStockByStore() =>
+      _getRows('/report/stock/bystore');
+
+  Future<List<Map<String, dynamic>>> searchAssortment(String search) async {
+    final query = Uri.encodeQueryComponent(search.trim());
+    return _getRows('/entity/assortment?search=$query&expand=uom');
+  }
+
+  Future<Map<String, dynamic>> getAssortment(String assortmentId) =>
+      _request('/entity/assortment/$assortmentId?expand=uom');
+
+  Future<Map<String, dynamic>?> findProcessingByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/processing?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>?> findLossByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/loss?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>> getProcessing(String documentId) =>
+      _request('/entity/processing/$documentId');
+
+  Future<Map<String, dynamic>> createProcessing(
+    Map<String, dynamic> payload,
+  ) =>
+      _request('/entity/processing', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateProcessing({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/processing/$documentId', method: 'PUT', requestBody: payload);
+
+  Future<Map<String, dynamic>> getLoss(String documentId) =>
+      _request('/entity/loss/$documentId');
+
+  Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) =>
+      _request('/entity/loss', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateLoss({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
+
+  /// Creates one unposted Enter or Loss document with optional warehouse-slot positions.
+  /// Each line represents the balance in one specific slot, or the balance outside slots.
+  Future<Map<String, dynamic>> createDraftSlotBalanceDocument({
+    required Map<String, dynamic> store,
+    required List<Map<String, dynamic>> lines,
+    required bool writeOff,
+  }) async {
+    final storeId = store['id']?.toString() ?? '';
+    if (storeId.isEmpty || lines.isEmpty) {
+      throw const MoySkladApiException('Не удалось подготовить документ обнуления: нет склада или позиций.');
+    }
+    final storeMeta = store['meta'] is Map
+        ? Map<String, dynamic>.from(store['meta'] as Map)
+        : <String, dynamic>{
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          };
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final assortmentHref = line['assortmentHref']?.toString() ?? '';
+      final assortmentType = line['assortmentType']?.toString() ?? '';
+      final slotHref = line['slotHref']?.toString() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      if (assortmentHref.isEmpty || assortmentType.isEmpty || quantity <= 0) {
+        throw const MoySkladApiException(
+          'В документе обнуления должны быть номенклатура и положительное количество.',
+        );
+      }
+      final position = <String, dynamic>{
+        'assortment': {
+          'meta': {
+            'href': assortmentHref,
+            'type': assortmentType,
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+      };
+      if (slotHref.isNotEmpty) {
+        position['slot'] = {
+          'meta': {
+            'href': slotHref,
+            'type': 'slot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      positions.add(position);
+    }
+
+    final entity = writeOff ? 'loss' : 'enter';
+    final number = writeOff
+        ? await getNextLossNumber()
+        : await getNextEnterNumber();
+    final organization = await _requireDefaultOrganizationMeta();
+    final payload = <String, dynamic>{
+      'name': number,
+      'description': writeOff
+          ? 'Черновик LZakup для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
+          : 'Черновик LZakup для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
+      'applicable': false,
+      'store': {'meta': storeMeta},
+      'positions': positions,
+    };
+    payload['organization'] = organization;
+    return _request('/entity/$entity', method: 'POST', requestBody: payload);
+  }
+
+  Future<Map<String, dynamic>> createDraftSlotPlacementMove({
+    required Map<String, dynamic> store,
+    required List<Map<String, dynamic>> lines,
+    String nameSuffix = 'первичное размещение',
+  }) async {
+    final storeId = store['id']?.toString() ?? '';
+    if (storeId.isEmpty || lines.isEmpty) {
+      throw const MoySkladApiException('Не удалось подготовить документ: нет склада или позиций.');
+    }
+
+    final storeMeta = store['meta'] is Map
+        ? Map<String, dynamic>.from(store['meta'] as Map)
+        : <String, dynamic>{
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          };
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final assortmentHref = line['assortmentHref']?.toString() ?? '';
+      final assortmentType = line['assortmentType']?.toString() ?? '';
+      final slotHref = line['slotHref']?.toString() ?? '';
+      final sourceSlotHref = line['sourceSlotHref']?.toString() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      final hasTargetSlot = slotHref.isNotEmpty;
+      final hasSourceSlot = sourceSlotHref.isNotEmpty;
+      if (assortmentHref.isEmpty ||
+          assortmentType.isEmpty ||
+          quantity <= 0 ||
+          hasTargetSlot == hasSourceSlot) {
+        throw const MoySkladApiException(
+          'В перемещении должна быть номенклатура, положительное количество и ровно одна ячейка-источник или ячейка-приёмник.',
+        );
+      }
+
+      final position = <String, dynamic>{
+        'assortment': {
+          'meta': {
+            'href': assortmentHref,
+            'type': assortmentType,
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+      };
+      if (hasTargetSlot) {
+        position['targetSlot'] = {
+          'meta': {
+            'href': slotHref,
+            'type': 'slot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      if (hasSourceSlot) {
+        position['sourceSlot'] = {
+          'meta': {
+            'href': sourceSlotHref,
+            'type': 'slot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      positions.add(position);
+    }
+
+    final isCorrection = nameSuffix.toLowerCase().contains('отрицательных');
+    final description = isCorrection
+        ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
+        : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
+    final number = await getNextMoveNumber();
+    final organization = await _requireDefaultOrganizationMeta();
+    final response = await _request('/entity/move', method: 'POST', requestBody: {
+      'name': number,
+      'description': description,
+      'applicable': false,
+      'organization': organization,
+      'sourceStore': {'meta': storeMeta},
+      'targetStore': {'meta': storeMeta},
+      'positions': positions,
+    });
+    return response;
+  }
+
+  Future<List<Map<String, dynamic>>> getInventories() async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc&expand=store',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory/$inventoryId/positions?limit=$pageSize&offset=$offset&expand=assortment,assortment.uom,uom',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  Future<void> updateInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+    required double quantity,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse('$_baseUrl/entity/inventory/$inventoryId/positions/$positionId');
+      final request = await client.putUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      request.write(jsonEncode({'quantity': quantity}));
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось обновить позицию (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при отправке позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при отправке позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> deleteInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl/entity/inventory/$inventoryId/positions/$positionId',
+      );
+      final request = await client.deleteUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось удалить позицию инвентаризации (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при удалении позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при удалении позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+}
+).firstMatch(name);
+    if (splitMatch != null) {
+      final prefix = splitMatch.group(1)!;
+      final suffix = splitMatch.group(2)!;
+      final suffixNumber = int.tryParse(suffix);
+      if (suffixNumber == null) {
+        throw MoySkladApiException(
+          'Не удалось прочитать номер последнего приходного документа: "$name".',
+        );
+      }
+      return '$prefix-${(suffixNumber + 1).toString().padLeft(suffix.length, '0')}';
+    }
+
+    final numberMatch = RegExp(r'^(\\d+)
+
+  /// Returns the next write-off number in the existing NNNNN-NNN format.
+  /// The sequence is read from the latest loss, including unposted drafts.
+  Future<String> getNextLossNumber() async {
+    final rows = await _getRecentRows('/entity/loss?order=moment,desc');
+    if (rows.isEmpty) return '00001-001';
+
+    final name = rows.first['name']?.toString().trim() ?? '';
+    final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
+    if (splitMatch != null) {
+      final prefix = splitMatch.group(1)!;
+      final suffix = splitMatch.group(2)!;
+      final suffixNumber = int.tryParse(suffix);
+      if (suffixNumber == null) {
+        throw MoySkladApiException(
+          'Не удалось прочитать номер последнего списания: "$name".',
+        );
+      }
+      final next = suffixNumber + 1;
+      return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
+    }
+
+    final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
+    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
+
+    throw MoySkladApiException(
+      'Не удалось определить следующий номер списания: последний документ '
+      'имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
+    );
+  }
+  Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
+      _getRows('/entity/uom?order=name');
+
+  Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
+      _request('/entity/uom/$unitId');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
+    String planId,
+  ) =>
+      _getRows('/entity/processingplan/$planId/products?expand=assortment,assortment.uom');
+
+  Future<List<Map<String, dynamic>>> getProcessingPlanMaterials(
+    String planId,
+  ) =>
+      _getRows(
+        '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
+      );
+
+  Future<List<Map<String, dynamic>>> getStores() =>
+      _getRows('/entity/store?order=name');
+
+  Future<List<Map<String, dynamic>>> getOrganizations() =>
+      _getRows('/entity/organization?order=name');
+
+  /// Read-only slot data used by the initial placement workflow.
+  Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
+      _getRows('/entity/store/$storeId/zones');
+
+  Future<List<Map<String, dynamic>>> getStoreSlots(String storeId) =>
+      _getRows('/entity/store/$storeId/slots');
+
+  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
+      _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
+
+  Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
+      _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
+
+  Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
+      _getRows('/entity/assortment?expand=uom', pageSize: 1000);
+
+  /// Current stock balance split by warehouse, including negative balances.
+  Future<List<Map<String, dynamic>>> getStockByStore() =>
+      _getRows('/report/stock/bystore');
+
+  Future<List<Map<String, dynamic>>> searchAssortment(String search) async {
+    final query = Uri.encodeQueryComponent(search.trim());
+    return _getRows('/entity/assortment?search=$query&expand=uom');
+  }
+
+  Future<Map<String, dynamic>> getAssortment(String assortmentId) =>
+      _request('/entity/assortment/$assortmentId?expand=uom');
+
+  Future<Map<String, dynamic>?> findProcessingByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/processing?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>?> findLossByExternalCode(
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/loss?filter=externalCode=$encoded&limit=100',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+    if (rows.isEmpty) return null;
+    return rows.first;
+  }
+
+  Future<Map<String, dynamic>> getProcessing(String documentId) =>
+      _request('/entity/processing/$documentId');
+
+  Future<Map<String, dynamic>> createProcessing(
+    Map<String, dynamic> payload,
+  ) =>
+      _request('/entity/processing', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateProcessing({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/processing/$documentId', method: 'PUT', requestBody: payload);
+
+  Future<Map<String, dynamic>> getLoss(String documentId) =>
+      _request('/entity/loss/$documentId');
+
+  Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) =>
+      _request('/entity/loss', method: 'POST', requestBody: payload);
+
+  Future<Map<String, dynamic>> updateLoss({
+    required String documentId,
+    required Map<String, dynamic> payload,
+  }) =>
+      _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
+
+  /// Creates one unposted Enter or Loss document with optional warehouse-slot positions.
+  /// Each line represents the balance in one specific slot, or the balance outside slots.
+  Future<Map<String, dynamic>> createDraftSlotBalanceDocument({
+    required Map<String, dynamic> store,
+    required List<Map<String, dynamic>> lines,
+    required bool writeOff,
+  }) async {
+    final storeId = store['id']?.toString() ?? '';
+    if (storeId.isEmpty || lines.isEmpty) {
+      throw const MoySkladApiException('Не удалось подготовить документ обнуления: нет склада или позиций.');
+    }
+    final storeMeta = store['meta'] is Map
+        ? Map<String, dynamic>.from(store['meta'] as Map)
+        : <String, dynamic>{
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          };
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final assortmentHref = line['assortmentHref']?.toString() ?? '';
+      final assortmentType = line['assortmentType']?.toString() ?? '';
+      final slotHref = line['slotHref']?.toString() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      if (assortmentHref.isEmpty || assortmentType.isEmpty || quantity <= 0) {
+        throw const MoySkladApiException(
+          'В документе обнуления должны быть номенклатура и положительное количество.',
+        );
+      }
+      final position = <String, dynamic>{
+        'assortment': {
+          'meta': {
+            'href': assortmentHref,
+            'type': assortmentType,
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+      };
+      if (slotHref.isNotEmpty) {
+        position['slot'] = {
+          'meta': {
+            'href': slotHref,
+            'type': 'slot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      positions.add(position);
+    }
+
+    final entity = writeOff ? 'loss' : 'enter';
+    final number = writeOff
+        ? await getNextLossNumber()
+        : await getNextEnterNumber();
+    final organization = await _requireDefaultOrganizationMeta();
+    final payload = <String, dynamic>{
+      'name': number,
+      'description': writeOff
+          ? 'Черновик LZakup для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
+          : 'Черновик LZakup для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
+      'applicable': false,
+      'store': {'meta': storeMeta},
+      'positions': positions,
+    };
+    payload['organization'] = organization;
+    return _request('/entity/$entity', method: 'POST', requestBody: payload);
+  }
+
+  Future<Map<String, dynamic>> createDraftSlotPlacementMove({
+    required Map<String, dynamic> store,
+    required List<Map<String, dynamic>> lines,
+    String nameSuffix = 'первичное размещение',
+  }) async {
+    final storeId = store['id']?.toString() ?? '';
+    if (storeId.isEmpty || lines.isEmpty) {
+      throw const MoySkladApiException('Не удалось подготовить документ: нет склада или позиций.');
+    }
+
+    final storeMeta = store['meta'] is Map
+        ? Map<String, dynamic>.from(store['meta'] as Map)
+        : <String, dynamic>{
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          };
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final assortmentHref = line['assortmentHref']?.toString() ?? '';
+      final assortmentType = line['assortmentType']?.toString() ?? '';
+      final slotHref = line['slotHref']?.toString() ?? '';
+      final sourceSlotHref = line['sourceSlotHref']?.toString() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      final hasTargetSlot = slotHref.isNotEmpty;
+      final hasSourceSlot = sourceSlotHref.isNotEmpty;
+      if (assortmentHref.isEmpty ||
+          assortmentType.isEmpty ||
+          quantity <= 0 ||
+          hasTargetSlot == hasSourceSlot) {
+        throw const MoySkladApiException(
+          'В перемещении должна быть номенклатура, положительное количество и ровно одна ячейка-источник или ячейка-приёмник.',
+        );
+      }
+
+      final position = <String, dynamic>{
+        'assortment': {
+          'meta': {
+            'href': assortmentHref,
+            'type': assortmentType,
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+      };
+      if (hasTargetSlot) {
+        position['targetSlot'] = {
+          'meta': {
+            'href': slotHref,
+            'type': 'slot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      if (hasSourceSlot) {
+        position['sourceSlot'] = {
+          'meta': {
+            'href': sourceSlotHref,
+            'type': 'slot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      positions.add(position);
+    }
+
+    final isCorrection = nameSuffix.toLowerCase().contains('отрицательных');
+    final description = isCorrection
+        ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
+        : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
+    final number = await getNextMoveNumber();
+    final organization = await _requireDefaultOrganizationMeta();
+    final response = await _request('/entity/move', method: 'POST', requestBody: {
+      'name': number,
+      'description': description,
+      'applicable': false,
+      'organization': organization,
+      'sourceStore': {'meta': storeMeta},
+      'targetStore': {'meta': storeMeta},
+      'positions': positions,
+    });
+    return response;
+  }
+
+  Future<List<Map<String, dynamic>>> getInventories() async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc&expand=store',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory/$inventoryId/positions?limit=$pageSize&offset=$offset&expand=assortment,assortment.uom,uom',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    return rows;
+  }
+
+  Future<void> updateInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+    required double quantity,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse('$_baseUrl/entity/inventory/$inventoryId/positions/$positionId');
+      final request = await client.putUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      request.write(jsonEncode({'quantity': quantity}));
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось обновить позицию (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при отправке позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при отправке позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> deleteInventoryPosition({
+    required String inventoryId,
+    required String positionId,
+  }) async {
+    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    if (token == null || token.isEmpty) {
+      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+    }
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..autoUncompress = true;
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl/entity/inventory/$inventoryId/positions/$positionId',
+      );
+      final request = await client.deleteUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
+      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
+      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? message;
+        try {
+          final decoded = jsonDecode(body);
+          if (decoded is Map && decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty) {
+            message = ((decoded['errors'] as List).first as Map)['error']?.toString();
+          }
+        } catch (_) {}
+        throw MoySkladApiException(
+          message ?? 'Не удалось удалить позицию инвентаризации (HTTP ${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+    } on TimeoutException {
+      throw const MoySkladApiException('Истекло время ожидания при удалении позиции.');
+    } on SocketException {
+      throw const MoySkladApiException('Нет соединения с МойСклад при удалении позиции.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+}
+).firstMatch(name);
+    if (numberMatch != null) {
+      return '${numberMatch.group(1)!}-001';
+    }
+
+    throw MoySkladApiException(
+      'Не удалось определить следующий номер приходного документа: последний '
+      'документ имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
+    );
+  }
 
   /// Returns the next write-off number in the existing NNNNN-NNN format.
   /// The sequence is read from the latest loss, including unposted drafts.
