@@ -130,6 +130,7 @@ class MoySkladApiClient {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20)
       ..autoUncompress = true;
+    var responseLogged = false;
     try {
       final request = await client.openUrl(method, Uri.parse('$_baseUrl$path'));
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
@@ -149,6 +150,7 @@ class MoySkladApiClient {
         requestBody: requestPreview,
         responseBody: _diagnosticPreview(body),
       );
+      responseLogged = true;
       final responseContentType =
           response.headers.contentType?.mimeType ?? 'не указан';
       final responsePreview = body.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -250,6 +252,16 @@ class MoySkladApiClient {
         error: message,
       );
       throw const MoySkladApiException(message);
+    } catch (error) {
+      if (!responseLogged) {
+        await _writeDiagnosticLog(
+          method: method,
+          path: path,
+          requestBody: requestPreview,
+          error: error.toString(),
+        );
+      }
+      rethrow;
     } finally {
       client.close(force: true);
     }
