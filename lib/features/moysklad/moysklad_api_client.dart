@@ -426,11 +426,11 @@ class MoySkladApiClient {
         );
       }
       final next = suffixNumber + 1;
-      return '$prefix-' + next.toString().padLeft(suffix.length, '0');
+      return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
     }
 
     final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
-    if (numberMatch != null) return numberMatch.group(1)! + '-001';
+    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
 
     throw MoySkladApiException(
       'Не удалось определить следующий номер списания: последний документ '
@@ -680,7 +680,6 @@ class MoySkladApiClient {
       positions.add(position);
     }
 
-    final storeName = store['name']?.toString() ?? 'склад';
     final isCorrection = nameSuffix.toLowerCase().contains('отрицательных');
     final description = isCorrection
         ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
