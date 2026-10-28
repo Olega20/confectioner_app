@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../utils/smart_search.dart';
 
 import 'package:flutter/material.dart';
 
@@ -255,7 +256,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
       final name = product['name']?.toString().toLowerCase() ?? '';
       final code = product['code']?.toString().toLowerCase() ?? '';
       final group = product['pathName']?.toString().trim() ?? '';
-      return (query.isEmpty || name.contains(query) || code.contains(query)) &&
+      return matchesSmartSearch(query, [name, code]) &&
           (_selectedGroup == null || group == _selectedGroup);
     }).toList();
   }
