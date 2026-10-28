@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../data/database_helper.dart';
+
 class MoySkladApiException implements Exception {
   const MoySkladApiException(
     this.message, {
@@ -76,6 +78,40 @@ class MoySkladApiClient {
     return completer.future;
   }
 
+  String _diagnosticPreview(String? value, {int limit = 8000}) {
+    if (value == null || value.isEmpty) return value ?? '';
+    if (value.length <= limit) return value;
+    return '${value.substring(0, limit)}… [обрезано, всего символов: ${value.length}]';
+  }
+
+  Future<void> _writeDiagnosticLog({
+    required String method,
+    required String path,
+    int? statusCode,
+    String? requestBody,
+    String? responseBody,
+    String? error,
+  }) async {
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await db.insert('moysklad_api_logs', {
+        'created_at': DateTime.now().toIso8601String(),
+        'method': method,
+        'path': path,
+        'status_code': statusCode,
+        'request_body': requestBody,
+        'response_body': responseBody,
+        'error': error,
+      });
+      await db.rawDelete(
+        'DELETE FROM moysklad_api_logs WHERE id NOT IN '
+        '(SELECT id FROM moysklad_api_logs ORDER BY id DESC LIMIT 500)',
+      );
+    } catch (_) {
+      // Diagnostics must never break a business request.
+    }
+  }
+
   Future<Map<String, dynamic>> _performRequest(
     String path, {
     String method = 'GET',
@@ -83,8 +119,13 @@ class MoySkladApiClient {
   }) async {
     final token = (await _secureStorage.read(key: _tokenKey))?.trim();
     if (token == null || token.isEmpty) {
-      throw const MoySkladApiException('Сначала укажи токен МойСклад в настройках.');
+      const message = 'Сначала укажи токен МойСклад в настройках.';
+      await _writeDiagnosticLog(method: method, path: path, error: message);
+      throw const MoySkladApiException(message);
     }
+    final requestPreview = requestBody == null
+        ? null
+        : _diagnosticPreview(jsonEncode(requestBody), limit: 4000);
 
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 20)
@@ -101,6 +142,13 @@ class MoySkladApiClient {
       }
       final response = await request.close().timeout(const Duration(seconds: 30));
       final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      await _writeDiagnosticLog(
+        method: method,
+        path: path,
+        statusCode: response.statusCode,
+        requestBody: requestPreview,
+        responseBody: _diagnosticPreview(body),
+      );
       final responseContentType =
           response.headers.contentType?.mimeType ?? 'не указан';
       final responsePreview = body.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -185,9 +233,23 @@ class MoySkladApiClient {
       }
       return decoded;
     } on TimeoutException {
-      throw const MoySkladApiException('МойСклад не ответил вовремя. Проверь соединение.');
+      const message = 'МойСклад не ответил вовремя. Проверь соединение.';
+      await _writeDiagnosticLog(
+        method: method,
+        path: path,
+        requestBody: requestPreview,
+        error: message,
+      );
+      throw const MoySkladApiException(message);
     } on SocketException {
-      throw const MoySkladApiException('Нет соединения с МойСклад. Проверь интернет.');
+      const message = 'Нет соединения с МойСклад. Проверь интернет.';
+      await _writeDiagnosticLog(
+        method: method,
+        path: path,
+        requestBody: requestPreview,
+        error: message,
+      );
+      throw const MoySkladApiException(message);
     } finally {
       client.close(force: true);
     }
