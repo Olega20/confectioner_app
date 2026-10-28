@@ -1086,7 +1086,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                   'Открой соответствующие разделы МойСклад, проверь созданные черновики перемещения, списания и оприходования и проводи только после проверки строк и количеств.',
                                 ),
                               ],
-                              if (completed.isNotEmpty) ...[
+                              if (created.isNotEmpty || completed.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 ExpansionTile(
                                   title: Text('Синхронизированные — ожидают или подтверждены (${created.length + completed.length})'),
