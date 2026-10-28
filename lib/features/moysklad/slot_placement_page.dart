@@ -516,6 +516,26 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Widget _buildPlacementLine(Map<String, Object?> line) {
+    final status = line['status']?.toString() ?? 'document_created';
+    final movementId = line['movement_id']?.toString();
+    final statusLabel = status == 'completed'
+        ? 'Размещение подтверждено'
+        : 'Черновик создан · документ ID: ${movementId ?? 'не определён'}';
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          status == 'completed' ? Icons.check_circle : Icons.pending_actions,
+        ),
+        title: Text(line['assortment_name']?.toString() ?? 'Товар'),
+        subtitle: Text(
+          '${_formatQuantity(_number(line['quantity']))} · ${line['slot_name'] ?? 'ячейка не указана'}\\n$statusLabel',
+        ),
+        isThreeLine: true,
+      ),
+    );
+  }
+
   Widget _buildUnplacedProductCard(Map<String, dynamic> product) {
     final productId = product['id'] as String;
     final selectedZoneId = _selectedZoneByProduct[productId];
