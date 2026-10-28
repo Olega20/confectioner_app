@@ -997,7 +997,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                 ),
                               if (created.isNotEmpty) ...[
                                 const SizedBox(height: 16),
-                                Text('Ожидают проверки в МойСклад (${created.length})',
+                                Text('Синхронизированные товары — черновики созданы (${created.length})',
                                     style: Theme.of(context).textTheme.titleMedium),
                                 for (final line in created) _buildPlacementLine(line),
                                 const SizedBox(height: 8),
@@ -1013,7 +1013,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                               if (completed.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 ExpansionTile(
-                                  title: Text('Подтверждённые размещения (${completed.length})'),
+                                  title: Text('Синхронизированные и подтверждённые (${completed.length})'),
                                   children: completed.map(_buildPlacementLine).toList(),
                                 ),
                               ],
