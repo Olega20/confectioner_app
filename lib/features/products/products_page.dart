@@ -57,7 +57,7 @@ class _ProductsPageState extends State<ProductsPage> {
 
     return _products.where((product) {
       final name = (product['name'] as String).toLowerCase();
-      final matchesSearch = name.contains(query);
+      final matchesSearch = matchesSmartSearch(query, [name]);
       final purchaseEnabled = product['purchase_enabled'] == 1;
       final orderEnabled = product['order_enabled'] == 1;
       final transferEnabled = product['transfer_enabled'] == 1;
