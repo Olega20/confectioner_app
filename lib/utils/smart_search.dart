@@ -15,5 +15,5 @@ bool matchesSmartSearch(String query, Iterable<Object?> values) {
       .where((value) => value != null)
       .map((value) => value.toString().toLowerCase())
       .join(' ');
-  return fragments.every(searchableText.contains);
+  return fragments.every((fragment) => searchableText.contains(fragment));
 }
