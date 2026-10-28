@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 19,
+      version: 20,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -35,6 +35,7 @@ class DatabaseHelper {
         await _createAppSettingsTable(db);
         await _createInventoryTables(db);
         await _createSlotPlacementTables(db);
+        await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
         await db.insert('app_info', {'id': 1, 'schema_version': 18}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
@@ -276,6 +277,14 @@ class DatabaseHelper {
           await db.insert(
             'app_info',
             {'id': 1, 'schema_version': 19},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        if (oldVersion < 20) {
+          await _createMoySkladApiLogsTable(db);
+          await db.insert(
+            'app_info',
+            {'id': 1, 'schema_version': 20},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
@@ -691,6 +700,25 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_moysklad_slot_placement_store_status
       ON moysklad_slot_placement_lines(store_id, status, id)
+    ''');
+  }
+
+  Future<void> _createMoySkladApiLogsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS moysklad_api_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        method TEXT NOT NULL,
+        path TEXT NOT NULL,
+        status_code INTEGER,
+        request_body TEXT,
+        response_body TEXT,
+        error TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_moysklad_api_logs_created_at
+      ON moysklad_api_logs(id DESC)
     ''');
   }
 
