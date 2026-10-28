@@ -386,6 +386,7 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> createDraftSlotPlacementMove({
     required Map<String, dynamic> store,
     required List<Map<String, dynamic>> lines,
+    String nameSuffix = 'первичное размещение',
   }) async {
     final storeId = store['id']?.toString() ?? '';
     if (storeId.isEmpty || lines.isEmpty) {
@@ -404,16 +405,20 @@ class MoySkladApiClient {
       final assortmentHref = line['assortmentHref']?.toString() ?? '';
       final assortmentType = line['assortmentType']?.toString() ?? '';
       final slotHref = line['slotHref']?.toString() ?? '';
+      final sourceSlotHref = line['sourceSlotHref']?.toString() ?? '';
       final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      final hasTargetSlot = slotHref.isNotEmpty;
+      final hasSourceSlot = sourceSlotHref.isNotEmpty;
       if (assortmentHref.isEmpty ||
           assortmentType.isEmpty ||
-          slotHref.isEmpty ||
-          quantity <= 0) {
+          quantity <= 0 ||
+          hasTargetSlot == hasSourceSlot) {
         throw const MoySkladApiException(
-          'В размещении есть товар без номенклатуры, ячейки или корректного количества.',
+          'В перемещении должна быть номенклатура, положительное количество и ровно одна ячейка-источник или ячейка-приёмник.',
         );
       }
-      positions.add({
+
+      final position = <String, dynamic>{
         'assortment': {
           'meta': {
             'href': assortmentHref,
@@ -422,21 +427,36 @@ class MoySkladApiClient {
           },
         },
         'quantity': quantity,
-        'targetSlot': {
+      };
+      if (hasTargetSlot) {
+        position['targetSlot'] = {
           'meta': {
             'href': slotHref,
             'type': 'storeSlot',
             'mediaType': 'application/json',
           },
-        },
-      });
+        };
+      }
+      if (hasSourceSlot) {
+        position['sourceSlot'] = {
+          'meta': {
+            'href': sourceSlotHref,
+            'type': 'storeSlot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      positions.add(position);
     }
 
     final storeName = store['name']?.toString() ?? 'склад';
+    final isCorrection = nameSuffix.toLowerCase().contains('отрицательных');
+    final description = isCorrection
+        ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
+        : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
     final response = await _request('/entity/move', method: 'POST', requestBody: {
-      'name': 'LZakup — первичное размещение — $storeName',
-      'description':
-          'Черновик создан приложением LZakup для размещения существующих остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.',
+      'name': 'LZakup — $nameSuffix — $storeName',
+      'description': description,
       'applicable': false,
       'sourceStore': {'meta': storeMeta},
       'targetStore': {'meta': storeMeta},
