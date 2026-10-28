@@ -98,6 +98,12 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     if (mounted) await _loadStores();
   }
 
+  Future<void> _openApiLog() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const _MoySkladApiLogPage()),
+    );
+  }
+
   Future<void> _loadStores() async {
     setState(() {
       _loading = true;
@@ -290,7 +296,14 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
 
   List<Map<String, dynamic>> get _unplacedProducts {
     final query = _search.trim().toLowerCase();
+    final syncedProductIds = _placementLines
+        .where((line) =>
+            line['status'] == 'document_created' || line['status'] == 'completed')
+        .map((line) => line['assortment_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet();
     return _allUnplacedProducts.where((item) {
+      if (syncedProductIds.contains(item['id'])) return false;
       return matchesSmartSearch(query, [item['name']]);
     }).toList();
   }
@@ -588,16 +601,17 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         if (lossEntries.isNotEmpty) 'списание',
         if (enterEntries.isNotEmpty) 'оприходование',
       ];
-      _showMessage(
-        createdTypes.isEmpty
-            ? 'Нет изменений для синхронизации.'
-            : 'Созданы черновики: ${createdTypes.join(', ')}. Проверь документы в МойСклад и проводи вручную.',
-      );
+      final successMessage = createdTypes.isEmpty
+          ? 'Нет изменений для синхронизации.'
+          : 'Созданы черновики: ${createdTypes.join(', ')}. Проверь документы в МойСклад и проводи вручную.';
       await _loadStoreData(storeId);
+      if (!mounted) return;
+      _showMessage(successMessage);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.toString());
       await _loadStoreData(storeId);
+      if (!mounted) return;
+      setState(() => _error = 'Ошибка синхронизации: ${error.toString()}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -803,6 +817,11 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       appBar: AppBar(
         title: const Text('Размещение по ячейкам'),
         actions: [
+          IconButton(
+            tooltip: 'Лог запросов МойСклад',
+            onPressed: _openApiLog,
+            icon: const Icon(Icons.article_outlined),
+          ),
           IconButton(
             tooltip: 'Настройки МойСклад',
             onPressed: _openSettings,
@@ -1011,28 +1030,233 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                 ),
                               for (final product in products)
                                 _buildUnplacedProductCard(product),
-                              const SizedBox(height: 16),
-                              FilledButton.icon(
-                                onPressed: _saving || draftError != null
-                                    ? null
-                                    : _createDraftMovement,
-                                icon: const Icon(Icons.description_outlined),
-                                label: const Text('Синхронизировать'),
-                              ),
-                              if (draftError != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Text(
-                                    draftError,
-                                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                                  ),
-                                ),
+                               const SizedBox(height: 16),
                             ],
                           ),
                         ),
                 ),
               ],
             ),
+      bottomNavigationBar: _configured && _selectedStoreId != null
+          ? SafeArea(
+              child: Material(
+                elevation: 8,
+                color: Theme.of(context).colorScheme.surface,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (draftError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              draftError,
+                              style: TextStyle(color: Theme.of(context).colorScheme.error),
+                            ),
+                          ),
+                        ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _saving || _loading || draftError != null
+                              ? null
+                              : _createDraftMovement,
+                          icon: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.sync),
+                          label: Text(_saving ? 'Синхронизация…' : 'Синхронизировать'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+class _MoySkladApiLogPage extends StatefulWidget {
+  const _MoySkladApiLogPage();
+
+  @override
+  State<_MoySkladApiLogPage> createState() => _MoySkladApiLogPageState();
+}
+
+class _MoySkladApiLogPageState extends State<_MoySkladApiLogPage> {
+  List<Map<String, Object?>> _logs = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLogs();
+  }
+
+  Future<void> _loadLogs() async {
+    setState(() => _loading = true);
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query(
+        'moysklad_api_logs',
+        orderBy: 'id DESC',
+        limit: 500,
+      );
+      if (!mounted) return;
+      setState(() {
+        _logs = rows;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось прочитать лог: $error')),
+      );
+    }
+  }
+
+  String _formatLog(Map<String, Object?> row) {
+    final out = StringBuffer()
+      ..writeln(row['created_at'] ?? '')
+      ..writeln('${row['method'] ?? ''} ${row['path'] ?? ''}')
+      ..writeln('HTTP: ${row['status_code'] ?? 'ответ не получен'}');
+    final request = row['request_body']?.toString() ?? '';
+    final response = row['response_body']?.toString() ?? '';
+    final error = row['error']?.toString() ?? '';
+    if (request.isNotEmpty) out..writeln('ЗАПРОС:')..writeln(request);
+    if (response.isNotEmpty) out..writeln('ОТВЕТ:')..writeln(response);
+    if (error.isNotEmpty) out..writeln('ОШИБКА:')..writeln(error);
+    return out.toString().trim();
+  }
+
+  String get _allLogsText => _logs.reversed
+      .map(_formatLog)
+      .join('\n\n--------------------\n\n');
+
+  Future<void> _copyLogs() async {
+    if (_logs.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: _allLogsText));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Лог скопирован в буфер обмена.')),
+    );
+  }
+
+  Future<void> _clearLogs() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Очистить лог?'),
+        content: const Text('Записи API МойСклад будут удалены с устройства.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Очистить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final db = await DatabaseHelper.instance.database;
+    await db.delete('moysklad_api_logs');
+    await _loadLogs();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Лог МойСклад'),
+        actions: [
+          IconButton(
+            tooltip: 'Копировать весь лог',
+            onPressed: _logs.isEmpty ? null : _copyLogs,
+            icon: const Icon(Icons.copy_all_outlined),
+          ),
+          IconButton(
+            tooltip: 'Очистить лог',
+            onPressed: _logs.isEmpty ? null : _clearLogs,
+            icon: const Icon(Icons.delete_outline),
+          ),
+          IconButton(
+            tooltip: 'Обновить лог',
+            onPressed: _loadLogs,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _logs.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Записей пока нет. Вернись в «Размещение по ячейкам» и повтори действие, которое нужно проверить.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: _logs.length,
+                  itemBuilder: (context, index) {
+                    final row = _logs[index];
+                    final status = row['status_code']?.toString() ?? 'нет ответа';
+                    final error = row['error']?.toString();
+                    final statusCode = row['status_code'];
+                    final hasHttpError = statusCode is int &&
+                        (statusCode < 200 || statusCode >= 300);
+                    return Card(
+                      child: ExpansionTile(
+                        leading: Icon(
+                          error != null || hasHttpError
+                              ? Icons.error_outline
+                              : Icons.receipt_long_outlined,
+                        ),
+                        title: Text('${row['method']} ${row['path']}'),
+                        subtitle: Text(
+                          '${row['created_at']} · HTTP $status${error == null ? '' : ' · ошибка'}',
+                        ),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: SelectableText(_formatLog(row)),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: _formatLog(row)),
+                                );
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Запись скопирована.')),
+                                );
+                              },
+                              icon: const Icon(Icons.copy),
+                              label: const Text('Копировать запись'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
     );
   }
 }
