@@ -196,7 +196,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         'moysklad_slot_placement_lines',
         where: 'store_id = ?',
         whereArgs: [storeId],
-        orderBy: 'status, assortment_name COLLATE NOCASE, id',
+        orderBy: 'id ASC',
       );
 
       if (!mounted) return;
@@ -293,11 +293,16 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
 
   List<Map<String, dynamic>> get _unplacedProducts {
     final query = _search.trim().toLowerCase();
-    final syncedProductIds = _placementLines
-        .where((line) =>
-            line['status'] == 'document_created' || line['status'] == 'completed')
-        .map((line) => line['assortment_id']?.toString() ?? '')
-        .where((id) => id.isNotEmpty)
+    // Apply the latest local decision per product, so returning a line makes
+    // the product available even if older history rows remain in the database.
+    final latestStatusByProduct = <String, String>{};
+    for (final line in _placementLines) {
+      final id = line['assortment_id']?.toString() ?? '';
+      if (id.isNotEmpty) latestStatusByProduct[id] = line['status']?.toString() ?? '';
+    }
+    final syncedProductIds = latestStatusByProduct.entries
+        .where((entry) => entry.value == 'document_created' || entry.value == 'completed')
+        .map((entry) => entry.key)
         .toSet();
     return _allUnplacedProducts.where((item) {
       if (syncedProductIds.contains(item['id'])) return false;
@@ -339,9 +344,6 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
   }
 
   String? _draftValidationError() {
-    if (_hasCreatedDocument) {
-      return 'Сначала проверь уже созданные черновики в МойСклад и подтверди их после проведения.';
-    }
     final zeroOutProducts = _allUnplacedProducts
         .where((product) => _zeroOutByProduct[product['id'] as String] == true)
         .toList();
@@ -700,14 +702,14 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         'status': 'returned',
         'updated_at': DateTime.now().toIso8601String(),
       },
-      where: 'store_id = ? AND assortment_id = ? AND status = ?',
-      whereArgs: [storeId, productId, 'completed'],
+      where: 'store_id = ? AND assortment_id = ? AND status IN (?, ?)',
+      whereArgs: [storeId, productId, 'document_created', 'completed'],
     );
     await _loadStoreData(storeId);
     if (mounted) {
       _showMessage(
         changed > 0
-            ? 'Товар возвращён в список доступных для размещения. Документы в МойСклад не изменены.'
+            ? 'Товар возвращён в список доступных. Ожидание снято локально; документ в МойСклад не удалён и не изменён.'
             : 'Нет подтверждённых записей для возврата.',
       );
     }
@@ -743,14 +745,14 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         'status': 'returned',
         'updated_at': DateTime.now().toIso8601String(),
       },
-      where: 'store_id = ? AND status = ?',
-      whereArgs: [storeId, 'completed'],
+      where: 'store_id = ? AND status IN (?, ?)',
+      whereArgs: [storeId, 'document_created', 'completed'],
     );
     await _loadStoreData(storeId);
     if (mounted) {
       _showMessage(
         changed > 0
-            ? 'Возвращено записей: $changed. Документы в МойСклад не изменены.'
+            ? 'Возвращено записей: $changed. Ожидание снято локально; документы в МойСклад не изменены.'
             : 'Нет подтверждённых товаров для возврата.',
       );
     }
@@ -766,7 +768,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     final movementId = line['movement_id']?.toString();
     final statusLabel = status == 'completed'
         ? 'Размещение подтверждено'
-        : 'Черновик создан · документ ID: ${movementId ?? 'не определён'}';
+        : 'Ожидает подтверждения · документ ID: ${movementId ?? 'не определён'}';
     return Card(
       child: ListTile(
         leading: Icon(
@@ -777,7 +779,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
           '${_formatQuantity(_number(line['quantity']))} · ${line['slot_name'] ?? 'ячейка не указана'}\\n$statusLabel',
         ),
         isThreeLine: true,
-        trailing: status == 'completed'
+        trailing: (status == 'completed' || status == 'document_created')
             ? IconButton(
                 tooltip: 'Вернуть товар в доступные',
                 onPressed: _saving
@@ -1087,7 +1089,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                               if (completed.isNotEmpty) ...[
                                 const SizedBox(height: 16),
                                 ExpansionTile(
-                                  title: Text('Синхронизированные и подтверждённые (${completed.length})'),
+                                  title: Text('Синхронизированные — ожидают или подтверждены (${created.length + completed.length})'),
                                   children: [
                                     Align(
                                       alignment: Alignment.centerRight,
@@ -1100,6 +1102,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                         ),
                                       ),
                                     ),
+                                    ...created.map(_buildPlacementLine),
                                     ...completed.map(_buildPlacementLine),
                                   ],
                                 ),
