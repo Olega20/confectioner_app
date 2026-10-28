@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import '../../utils/smart_search.dart';
 
 import 'package:flutter/material.dart';
@@ -373,12 +372,12 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Создать черновики перемещения?'),
         content: Text(
-          'Склад: ${store['name']}\\n'
-          'Положительных остатков: ${positiveProducts.length}\\n'
-          'Отрицательных остатков: ${negativeProducts.length}\\n\\n'
+          'Склад: ${store['name']}\n'
+          'Положительных остатков: ${positiveProducts.length}\n'
+          'Отрицательных остатков: ${negativeProducts.length}\n\n'
           '${positiveProducts.isNotEmpty ? 'Первый документ: склад без ячейки → выбранные ячейки.' : ''}'
-          '${positiveProducts.isNotEmpty && negativeProducts.isNotEmpty ? '\\n' : ''}'
-          '${negativeProducts.isNotEmpty ? 'Корректирующий документ: выбранные ячейки → склад без ячейки, количество равно модулю отрицательного остатка. Это обнулит остаток без ячейки и перенесёт расхождение в выбранные ячейки.' : ''}\\n\\n'
+          '${positiveProducts.isNotEmpty && negativeProducts.isNotEmpty ? '\n' : ''}'
+          '${negativeProducts.isNotEmpty ? 'Корректирующий документ: выбранные ячейки → склад без ячейки, количество равно модулю отрицательного остатка. Это обнулит остаток без ячейки и перенесёт расхождение в выбранные ячейки.' : ''}\n\n'
           'Все документы останутся непроведёнными. Проверь их в МойСклад и проводи вручную.',
         ),
         actions: [
