@@ -611,7 +611,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                         children: [
                           ExpansionTile(
-                            initiallyExpanded: true,
+                            initiallyExpanded: false,
                             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
                             title: const Text('Сохранённые списки'),
                             children: [
@@ -654,7 +654,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                             ],
                           ),
                           ExpansionTile(
-                            initiallyExpanded: true,
+                            initiallyExpanded: false,
                             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
                             title: Text(_search.isEmpty ? 'Избранные товары для списания' : 'Результаты поиска'),
                             children: [
