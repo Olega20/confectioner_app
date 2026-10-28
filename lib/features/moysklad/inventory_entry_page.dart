@@ -25,7 +25,10 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
   final _api = MoySkladApiClient();
   final _quantityController = TextEditingController();
   Timer? _autoSaveTimer;
+  List<Map<String, Object?>> _allItems = [];
   List<Map<String, Object?>> _items = [];
+  String? _selectedZoneId;
+  String? _selectedSlotId;
   int _index = 0;
   bool _loading = true;
   bool _saving = false;
@@ -50,6 +53,21 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
     final href = (row['meta'] as Map?)?['href']?.toString() ?? '';
     final parts = href.split('/').where((part) => part.isNotEmpty).toList();
     return parts.isEmpty ? '' : parts.last;
+  }
+
+  String _idOf(Object? value) {
+    if (value is! Map) return '';
+    final id = value['id']?.toString();
+    if (id != null && id.isNotEmpty) return id;
+    final href = (value['meta'] as Map?)?['href']?.toString() ?? '';
+    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+    return parts.isEmpty ? '' : parts.last;
+  }
+
+  String? _nameOf(Object? value) {
+    if (value is! Map) return null;
+    final name = value['name']?.toString().trim();
+    return name == null || name.isEmpty ? null : name;
   }
 
   String? _unitName(Object? value) {
@@ -95,6 +113,12 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
               assortmentUomName ??
               'Ед. изм. не указана';
           final calculated = (row['calculatedQuantity'] as num?)?.toDouble();
+          final slot = row['slot'] as Map?;
+          final zone = slot?['zone'] as Map?;
+          final slotId = _idOf(slot);
+          final slotName = _nameOf(slot);
+          final zoneId = _idOf(zone);
+          final zoneName = _nameOf(zone);
           await txn.insert(
             'inventory_items',
             {
@@ -103,6 +127,10 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
               'product_name': productName,
               'unit': unit,
               'calculated_quantity': calculated,
+              'slot_id': slotId.isEmpty ? null : slotId,
+              'slot_name': slotName,
+              'zone_id': zoneId.isEmpty ? null : zoneId,
+              'zone_name': zoneName,
               'item_order': i,
               'updated_at': DateTime.now().toIso8601String(),
             },
@@ -114,6 +142,10 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
               'product_name': productName,
               'unit': unit,
               'calculated_quantity': calculated,
+              'slot_id': slotId.isEmpty ? null : slotId,
+              'slot_name': slotName,
+              'zone_id': zoneId.isEmpty ? null : zoneId,
+              'zone_name': zoneName,
               'updated_at': DateTime.now().toIso8601String(),
             },
             where: 'inventory_id = ? AND position_id = ?',
@@ -166,13 +198,71 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         ? 0
         : (sessions.first['current_index'] as int? ?? 0);
     if (!mounted) return;
+    _allItems = rows.map((row) => Map<String, Object?>.from(row)).toList();
+    final zones = _availableZones();
+    if (_selectedZoneId != null && !zones.any((row) => row['id'] == _selectedZoneId)) _selectedZoneId = null;
+    final slots = _availableSlots();
+    if (_selectedSlotId != null && !slots.any((row) => row['id'] == _selectedSlotId)) _selectedSlotId = null;
+    _applyFilters(savedIndex: savedIndex);
     setState(() {
-      _items = rows.map((row) => Map<String, Object?>.from(row)).toList();
-      _index = rows.isEmpty ? 0 : savedIndex.clamp(0, rows.length - 1).toInt();
       _loading = false;
-      if (_items.isEmpty) _loadError = 'В документе нет позиций для ввода.';
+      if (_allItems.isEmpty) _loadError = 'В документе нет позиций для ввода.';
+      else if (_items.isEmpty) _loadError = 'В выбранной зоне или ячейке нет позиций.';
     });
     if (_items.isNotEmpty) await _loadCurrentQuantity();
+  }
+
+  List<Map<String, String>> _availableZones() {
+    final byId = <String, String>{};
+    for (final item in _allItems) {
+      final id = item['zone_id']?.toString() ?? '', name = item['zone_name']?.toString() ?? '';
+      if (id.isNotEmpty && name.isNotEmpty) byId[id] = name;
+    }
+    final result = byId.entries.map((e) => <String, String>{'id': e.key, 'name': e.value}).toList();
+    result.sort((a, b) => a['name']!.toLowerCase().compareTo(b['name']!.toLowerCase()));
+    return result;
+  }
+
+  List<Map<String, String>> _availableSlots() {
+    final byId = <String, String>{};
+    for (final item in _allItems) {
+      final zoneId = item['zone_id']?.toString() ?? '';
+      if (_selectedZoneId != null && zoneId != _selectedZoneId) continue;
+      final id = item['slot_id']?.toString() ?? '', name = item['slot_name']?.toString() ?? '';
+      if (id.isNotEmpty && name.isNotEmpty) byId[id] = name;
+    }
+    final result = byId.entries.map((e) => <String, String>{'id': e.key, 'name': e.value}).toList();
+    result.sort((a, b) => a['name']!.toLowerCase().compareTo(b['name']!.toLowerCase()));
+    return result;
+  }
+
+  void _applyFilters({int savedIndex = 0}) {
+    _items = _allItems.where((item) {
+      final zoneId = item['zone_id']?.toString() ?? '', slotId = item['slot_id']?.toString() ?? '';
+      if (_selectedZoneId != null && zoneId != _selectedZoneId) return false;
+      if (_selectedSlotId != null && slotId != _selectedSlotId) return false;
+      return true;
+    }).toList();
+    _index = _items.isEmpty ? 0 : savedIndex.clamp(0, _items.length - 1).toInt();
+  }
+
+  Future<void> _changeFilters({String? zoneId, String? slotId, bool changeZone = false}) async {
+    if (_saving) return;
+    _autoSaveTimer?.cancel();
+    final text = _quantityController.text.trim();
+    if (text.isNotEmpty && double.tryParse(text.replaceAll(',', '.')) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сначала вычисли выражение кнопкой =.')));
+      return;
+    }
+    await _saveCurrent();
+    if (!mounted) return;
+    setState(() {
+      if (changeZone) { _selectedZoneId = zoneId; _selectedSlotId = null; }
+      else { _selectedSlotId = slotId; }
+      _applyFilters();
+      _loadError = _items.isEmpty ? 'В выбранной зоне или ячейке нет позиций.' : null;
+    });
+    await _loadCurrentQuantity();
   }
 
   Future<void> _loadCurrentQuantity() async {
@@ -310,14 +400,11 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         return;
       }
       final db = await DatabaseHelper.instance.database;
-      final rows = await db.query(
-        'inventory_items',
-        where: 'inventory_id = ?',
-        whereArgs: [widget.inventoryId],
-        orderBy: 'item_order, id',
-      );
+      final scopeIds = _items.map((item) => item['position_id']?.toString()).toSet();
+      final rows = (await db.query('inventory_items', where: 'inventory_id = ?', whereArgs: [widget.inventoryId], orderBy: 'item_order, id'))
+          .where((row) => scopeIds.contains(row['position_id']?.toString())).toList();
       if (!mounted) return;
-      // Пустые поля остаются пустыми до выбора пользователя в финальном списке.
+      // Не трогаем позиции за пределами выбранной зоны/ячейки.
       final missingRows = rows.where((row) => row['is_entered'] != 1).toList();
       final deleteIds = await showDialog<Set<String>>(
         context: context,
@@ -410,9 +497,8 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
             where: 'inventory_id = ? AND position_id = ?',
             whereArgs: [widget.inventoryId, positionId],
           );
-          _items.removeWhere(
-            (item) => item['position_id']?.toString() == positionId,
-          );
+          _items.removeWhere((item) => item['position_id']?.toString() == positionId);
+          _allItems.removeWhere((item) => item['position_id']?.toString() == positionId);
           deleted++;
         } catch (error) {
           failed++;
@@ -470,12 +556,8 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         }
       }
 
-      final rowsToSend = (await db.query(
-        'inventory_items',
-        where: 'inventory_id = ?',
-        whereArgs: [widget.inventoryId],
-        orderBy: 'item_order, id',
-      )).where((row) => !deleteFailedIds.contains(row['position_id']?.toString())).toList();
+      final rowsToSend = (await db.query('inventory_items', where: 'inventory_id = ?', whereArgs: [widget.inventoryId], orderBy: 'item_order, id'))
+          .where((row) => scopeIds.contains(row['position_id']?.toString()) && !deleteFailedIds.contains(row['position_id']?.toString())).toList();
 
       var success = 0;
       final pendingRows = rowsToSend.where((row) => row['sync_status'] != 'sent').toList();
@@ -588,6 +670,33 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                         child: Text(_loadError!, style: Theme.of(context).textTheme.bodySmall),
+                      ),
+                    if (_allItems.any((row) => (row['slot_id']?.toString() ?? '').isNotEmpty))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        child: Column(children: [
+                          DropdownButtonFormField<String?>(
+                            value: _selectedZoneId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'Зона', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                            items: [
+                              const DropdownMenuItem<String?>(value: null, child: Text('Все зоны')),
+                              ..._availableZones().map((zone) => DropdownMenuItem<String?>(value: zone['id'], child: Text(zone['name']!, overflow: TextOverflow.ellipsis))),
+                            ],
+                            onChanged: _saving ? null : (value) => _changeFilters(zoneId: value, changeZone: true),
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<String?>(
+                            value: _selectedSlotId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(labelText: 'Ячейка', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+                            items: [
+                              const DropdownMenuItem<String?>(value: null, child: Text('Все ячейки')),
+                              ..._availableSlots().map((slot) => DropdownMenuItem<String?>(value: slot['id'], child: Text(slot['name']!, overflow: TextOverflow.ellipsis))),
+                            ],
+                            onChanged: _saving ? null : (value) => _changeFilters(slotId: value),
+                          ),
+                        ]),
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),

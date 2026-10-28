@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 20,
+      version: 21,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -37,7 +37,7 @@ class DatabaseHelper {
         await _createSlotPlacementTables(db);
         await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 20}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await db.insert('app_info', {'id': 1, 'schema_version': 21}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -287,6 +287,22 @@ class DatabaseHelper {
             {'id': 1, 'schema_version': 20},
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
+        }
+        if (oldVersion < 21) {
+          final inventoryColumns = await db.rawQuery('PRAGMA table_info(inventory_items)');
+          if (!inventoryColumns.any((column) => column['name'] == 'slot_id')) {
+            await db.execute('ALTER TABLE inventory_items ADD COLUMN slot_id TEXT');
+          }
+          if (!inventoryColumns.any((column) => column['name'] == 'slot_name')) {
+            await db.execute('ALTER TABLE inventory_items ADD COLUMN slot_name TEXT');
+          }
+          if (!inventoryColumns.any((column) => column['name'] == 'zone_id')) {
+            await db.execute('ALTER TABLE inventory_items ADD COLUMN zone_id TEXT');
+          }
+          if (!inventoryColumns.any((column) => column['name'] == 'zone_name')) {
+            await db.execute('ALTER TABLE inventory_items ADD COLUMN zone_name TEXT');
+          }
+          await db.insert('app_info', {'id': 1, 'schema_version': 21}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -658,6 +674,10 @@ class DatabaseHelper {
         product_name TEXT NOT NULL,
         unit TEXT NOT NULL DEFAULT 'шт',
         calculated_quantity REAL,
+        slot_id TEXT,
+        slot_name TEXT,
+        zone_id TEXT,
+        zone_name TEXT,
         entered_quantity REAL,
         is_entered INTEGER NOT NULL DEFAULT 0,
         sync_status TEXT NOT NULL DEFAULT 'pending',
