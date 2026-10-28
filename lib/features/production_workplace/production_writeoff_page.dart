@@ -610,116 +610,116 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 20, 4, 4),
-                            child: Text(
-                              'Сохранённые списки',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          if (_templates.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
-                              child: Text('Списков пока нет. Можно списывать товары по одному или выделить несколько.'),
-                            )
-                          else
-                            ..._templates.map((template) {
-                              final items = template['items'] as List? ?? const [];
-                              return Card(
-                                child: ListTile(
-                                  leading: const CircleAvatar(
-                                    child: Icon(Icons.playlist_remove_outlined),
-                                  ),
-                                  title: Text(template['name']?.toString() ?? ''),
-                                  subtitle: Text('${items.length} поз.'),
-                                  trailing: PopupMenuButton<String>(
-                                    tooltip: 'Действия со списком',
-                                    onSelected: (value) {
-                                      if (value == 'start') _startSavedList(template);
-                                      if (value == 'delete') _deleteList(template);
-                                    },
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: 'start',
-                                        child: Text('Заполнить обязательные поля'),
+                          ExpansionTile(
+                            initiallyExpanded: true,
+                            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                            title: const Text('Сохранённые списки'),
+                            children: [
+                              if (_templates.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                  child: Text('Списков пока нет. Можно списывать товары по одному или выделить несколько.'),
+                                )
+                              else
+                                ..._templates.map((template) {
+                                  final items = template['items'] as List? ?? const [];
+                                  return Card(
+                                    child: ListTile(
+                                      leading: const CircleAvatar(
+                                        child: Icon(Icons.playlist_remove_outlined),
                                       ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text('Удалить список'),
-                                      ),
-                                    ],
-                                  ),
-                                  onTap: () => _startSavedList(template),
-                                ),
-                              );
-                            }),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                            child: Text(
-                              _search.isEmpty ? 'Избранные товары для списания' : 'Результаты поиска',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          if (products.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                              child: Text(
-                                _search.isEmpty
-                                    ? 'Избранных товаров пока нет. Найди товар через поиск и нажми на звезду.'
-                                    : 'Товары не найдены.',
-                              ),
-                            )
-                          else
-                            ...products.map((product) {
-                              final id = _id(product);
-                              final selected = _selected.containsKey(id);
-                              final favorite = _favoriteIds.contains(id);
-                              return Card(
-                                child: ListTile(
-                                  leading: Checkbox(
-                                    value: selected,
-                                    onChanged: (_) => _toggleProduct(product),
-                                  ),
-                                  title: Text(product['name']?.toString() ?? 'Без названия'),
-                                  subtitle: Text(
-                                    [
-                                      if ((product['code']?.toString() ?? '').isNotEmpty)
-                                        'Код: ${product['code']}',
-                                      'Ед. изм.: ${_unit(product)}',
-                                    ].join(' • '),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'Настройки организации и склада',
-                                        onPressed: () => _editProductDefaults(product),
-                                        icon: const Icon(Icons.tune),
-                                      ),
-                                      IconButton(
-                                        tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
-                                        onPressed: () => _toggleFavorite(product),
-                                        icon: Icon(
-                                          favorite ? Icons.star : Icons.star_border,
-                                          color: favorite ? Theme.of(context).colorScheme.primary : null,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  onLongPress: () => _toggleProduct(product),
-                                  onTap: _selected.isNotEmpty
-                                      ? () => _toggleProduct(product)
-                                      : () {
-                                          _selected[id] = {
-                                            'id': id,
-                                            'name': product['name']?.toString() ?? 'Товар',
-                                            'config': _config(product),
-                                          };
-                                          _startWriteoff(onlyId: id);
+                                      title: Text(template['name']?.toString() ?? ''),
+                                      subtitle: Text('${items.length} поз.'),
+                                      trailing: PopupMenuButton<String>(
+                                        tooltip: 'Действия со списком',
+                                        onSelected: (value) {
+                                          if (value == 'start') _startSavedList(template);
+                                          if (value == 'delete') _deleteList(template);
                                         },
-                                ),
-                              );
-                            }),
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(
+                                            value: 'start',
+                                            child: Text('Заполнить обязательные поля'),
+                                          ),
+                                          PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('Удалить список'),
+                                          ),
+                                        ],
+                                      ),
+                                      onTap: () => _startSavedList(template),
+                                    ),
+                                  );
+                                }),
+                            ],
+                          ),
+                          ExpansionTile(
+                            initiallyExpanded: true,
+                            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                            title: Text(_search.isEmpty ? 'Избранные товары для списания' : 'Результаты поиска'),
+                            children: [
+                              if (products.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                  child: Text(
+                                    _search.isEmpty
+                                        ? 'Избранных товаров пока нет. Найди товар через поиск и нажми на звезду.'
+                                        : 'Товары не найдены.',
+                                  ),
+                                )
+                              else
+                                ...products.map((product) {
+                                  final id = _id(product);
+                                  final selected = _selected.containsKey(id);
+                                  final favorite = _favoriteIds.contains(id);
+                                  return Card(
+                                    child: ListTile(
+                                      leading: Checkbox(
+                                        value: selected,
+                                        onChanged: (_) => _toggleProduct(product),
+                                      ),
+                                      title: Text(product['name']?.toString() ?? 'Без названия'),
+                                      subtitle: Text(
+                                        [
+                                          if ((product['code']?.toString() ?? '').isNotEmpty)
+                                            'Код: ${product['code']}',
+                                          'Ед. изм.: ${_unit(product)}',
+                                        ].join(' • '),
+                                      ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'Настройки организации и склада',
+                                            onPressed: () => _editProductDefaults(product),
+                                            icon: const Icon(Icons.tune),
+                                          ),
+                                          IconButton(
+                                            tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
+                                            onPressed: () => _toggleFavorite(product),
+                                            icon: Icon(
+                                              favorite ? Icons.star : Icons.star_border,
+                                              color: favorite ? Theme.of(context).colorScheme.primary : null,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      onLongPress: () => _toggleProduct(product),
+                                      onTap: _selected.isNotEmpty
+                                          ? () => _toggleProduct(product)
+                                          : () {
+                                              _selected[id] = {
+                                                'id': id,
+                                                'name': product['name']?.toString() ?? 'Товар',
+                                                'config': _config(product),
+                                              };
+                                              _startWriteoff(onlyId: id);
+                                            },
+                                    ),
+                                  );
+                                }),
+                            ],
+                          ),
                         ],
                       ),
                     ),
