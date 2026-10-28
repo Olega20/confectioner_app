@@ -693,6 +693,72 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     }
   }
 
+  Future<void> _restoreCompletedProduct(String productId) async {
+    final storeId = _selectedStoreId;
+    if (storeId == null || _saving) return;
+    final db = await DatabaseHelper.instance.database;
+    final changed = await db.update(
+      'moysklad_slot_placement_lines',
+      {
+        'status': 'returned',
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'store_id = ? AND assortment_id = ? AND status = ?',
+      whereArgs: [storeId, productId, 'completed'],
+    );
+    await _loadStoreData(storeId);
+    if (mounted) {
+      _showMessage(
+        changed > 0
+            ? 'Товар возвращён в список доступных для размещения. Документы в МойСклад не изменены.'
+            : 'Нет подтверждённых записей для возврата.',
+      );
+    }
+  }
+
+  Future<void> _restoreAllCompletedProducts() async {
+    final storeId = _selectedStoreId;
+    if (storeId == null || _saving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Вернуть все товары?'),
+        content: const Text(
+          'Все подтверждённые товары этого склада снова появятся в списке доступных для размещения. Документы в МойСклад останутся без изменений.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Вернуть все'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final db = await DatabaseHelper.instance.database;
+    final changed = await db.update(
+      'moysklad_slot_placement_lines',
+      {
+        'status': 'returned',
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'store_id = ? AND status = ?',
+      whereArgs: [storeId, 'completed'],
+    );
+    await _loadStoreData(storeId);
+    if (mounted) {
+      _showMessage(
+        changed > 0
+            ? 'Возвращено записей: $changed. Документы в МойСклад не изменены.'
+            : 'Нет подтверждённых товаров для возврата.',
+      );
+    }
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
@@ -714,6 +780,17 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
           '${_formatQuantity(_number(line['quantity']))} · ${line['slot_name'] ?? 'ячейка не указана'}\\n$statusLabel',
         ),
         isThreeLine: true,
+        trailing: status == 'completed'
+            ? IconButton(
+                tooltip: 'Вернуть товар в доступные',
+                onPressed: _saving
+                    ? null
+                    : () => _restoreCompletedProduct(
+                          line['assortment_id']?.toString() ?? '',
+                        ),
+                icon: const Icon(Icons.undo),
+              )
+            : null,
       ),
     );
   }
@@ -1014,7 +1091,20 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                 const SizedBox(height: 16),
                                 ExpansionTile(
                                   title: Text('Синхронизированные и подтверждённые (${completed.length})'),
-                                  children: completed.map(_buildPlacementLine).toList(),
+                                  children: [
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(right: 12),
+                                        child: TextButton.icon(
+                                          onPressed: _saving ? null : _restoreAllCompletedProducts,
+                                          icon: const Icon(Icons.undo),
+                                          label: const Text('Вернуть все товары'),
+                                        ),
+                                      ),
+                                    ),
+                                    ...completed.map(_buildPlacementLine),
+                                  ],
                                 ),
                               ],
                               const SizedBox(height: 16),
