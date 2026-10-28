@@ -371,45 +371,72 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
       _request('/entity/processingplan/$planId');
 
-  /// Returns the next numeric processing document number, preserving the
-  /// zero-padding used by existing MoySklad documents (for example 00481).
-  Future<String> getNextProcessingNumber() async {
-    final rows = await _getRecentRows('/entity/processing?order=moment,desc');
-    var lastNumber = 0;
-    var width = 1;
-    final numberPattern = RegExp(r'^(\d+)$');
-    for (final row in rows) {
-      final name = row['name']?.toString().trim() ?? '';
-      final match = numberPattern.firstMatch(name);
-      if (match == null) continue;
-      final digits = match.group(1) ?? '';
-      final number = int.tryParse(digits);
-      if (number == null) continue;
-      if (number > lastNumber) lastNumber = number;
-      if (digits.length > width) width = digits.length;
+  /// Returns the next number for a specific document type, using only the
+  /// latest document of that type (including unposted drafts) and preserving
+  /// its zero-padding.
+  Future<String> _getNextNumericDocumentNumber(String entity) async {
+    final rows = await _getRecentRows('/entity/$entity?order=moment,desc');
+    if (rows.isEmpty) return '001';
+
+    final name = rows.first['name']?.toString().trim() ?? '';
+    final match = RegExp(r'^(\d+)$').firstMatch(name);
+    if (match == null) {
+      throw MoySkladApiException(
+        'Не удалось определить следующий номер для $entity: '
+        'последний документ имеет номер "$name". Номер не изменён, чтобы '
+        'не создать документ с ошибочной нумерацией.',
+      );
     }
-    return (lastNumber + 1).toString().padLeft(width, '0');
+    final digits = match.group(1)!;
+    final number = int.tryParse(digits);
+    if (number == null) {
+      throw MoySkladApiException(
+        'Не удалось прочитать номер последнего документа $entity: "$name".',
+      );
+    }
+    return (number + 1).toString().padLeft(digits.length, '0');
   }
+
+  /// Independent sequences: processing, moves, enters, and losses must not
+  /// borrow numbers from one another.
+  Future<String> getNextProcessingNumber() =>
+      _getNextNumericDocumentNumber('processing');
+
+  Future<String> getNextMoveNumber() =>
+      _getNextNumericDocumentNumber('move');
+
+  Future<String> getNextEnterNumber() =>
+      _getNextNumericDocumentNumber('enter');
 
   /// Returns the next write-off number in the existing NNNNN-NNN format.
-  /// If the latest numeric loss is NNNNN, the first sub-number is NNNNN-001.
+  /// The sequence is read from the latest loss, including unposted drafts.
   Future<String> getNextLossNumber() async {
     final rows = await _getRecentRows('/entity/loss?order=moment,desc');
-    if (rows.isNotEmpty) {
-      final name = rows.first['name']?.toString().trim() ?? '';
-      final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
-      if (splitMatch != null) {
-        final prefix = splitMatch.group(1)!;
-        final suffix = splitMatch.group(2)!;
-        final next = (int.tryParse(suffix) ?? 0) + 1;
-        return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
-      }
-      final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
-      if (numberMatch != null) return '${numberMatch.group(1)}-001';
-    }
-    return '00001-001';
-  }
+    if (rows.isEmpty) return '00001-001';
 
+    final name = rows.first['name']?.toString().trim() ?? '';
+    final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
+    if (splitMatch != null) {
+      final prefix = splitMatch.group(1)!;
+      final suffix = splitMatch.group(2)!;
+      final suffixNumber = int.tryParse(suffix);
+      if (suffixNumber == null) {
+        throw MoySkladApiException(
+          'Не удалось прочитать номер последнего списания: "$name".',
+        );
+      }
+      final next = suffixNumber + 1;
+      return '$prefix-' + next.toString().padLeft(suffix.length, '0');
+    }
+
+    final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
+    if (numberMatch != null) return numberMatch.group(1)! + '-001';
+
+    throw MoySkladApiException(
+      'Не удалось определить следующий номер списания: последний документ '
+      'имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
+    );
+  }
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name');
 
@@ -570,7 +597,9 @@ class MoySkladApiClient {
     }
 
     final entity = writeOff ? 'loss' : 'enter';
-    final number = await getNextProcessingNumber();
+    final number = writeOff
+        ? await getNextLossNumber()
+        : await getNextEnterNumber();
     final organization = await _requireDefaultOrganizationMeta();
     final payload = <String, dynamic>{
       'name': number,
@@ -656,7 +685,7 @@ class MoySkladApiClient {
     final description = isCorrection
         ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
         : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
-    final number = await getNextProcessingNumber();
+    final number = await getNextMoveNumber();
     final organization = await _requireDefaultOrganizationMeta();
     final response = await _request('/entity/move', method: 'POST', requestBody: {
       'name': number,
