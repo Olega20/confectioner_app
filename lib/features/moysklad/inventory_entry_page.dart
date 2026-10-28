@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../data/database_helper.dart';
@@ -33,6 +34,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
   bool _loading = true;
   bool _saving = false;
   String? _loadError;
+  String? _operationError;
 
   @override
   void initState() {
@@ -85,7 +87,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
   Future<void> _loadItems() async {
     try {
       final db = await DatabaseHelper.instance.database;
-      final remote = await _api.getInventoryPositions(widget.inventoryId);
+      final remote = await _api.getInventoryPositions(widget.inventoryId).timeout(const Duration(seconds: 30));
       await db.transaction((txn) async {
         await txn.insert(
           'inventory_sessions',
@@ -175,6 +177,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         setState(() {
           _loading = false;
           _loadError = error.toString();
+          _operationError = 'Не удалось загрузить позиции инвентаризации:\n$error';
         });
       }
     }
@@ -390,7 +393,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
   Future<void> _submit() async {
     if (_saving || _items.isEmpty) return;
     _autoSaveTimer?.cancel();
-    setState(() => _saving = true);
+    setState(() { _saving = true; _operationError = null; });
     try {
       final text = _quantityController.text.trim();
       if (text.isNotEmpty &&
@@ -500,7 +503,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           await _api.deleteInventoryPosition(
             inventoryId: widget.inventoryId,
             positionId: positionId,
-          );
+          ).timeout(const Duration(seconds: 30));
           await db.delete(
             'inventory_items',
             where: 'inventory_id = ? AND position_id = ?',
@@ -511,6 +514,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           deleted++;
         } catch (error) {
           failed++;
+          _operationError = 'Ошибка удаления позиции ${row['product_name'] ?? positionId}:\n$error';
           deleteFailedIds.add(positionId);
           await db.update(
             'inventory_items',
@@ -582,7 +586,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
             inventoryId: widget.inventoryId,
             positionId: positionId,
             quantity: quantity,
-          );
+          ).timeout(const Duration(seconds: 30));
           success++;
           await db.update(
             'inventory_items',
@@ -599,6 +603,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           }
         } catch (error) {
           failed++;
+          _operationError = 'Ошибка отправки позиции ${row['product_name'] ?? positionId}:\n$error';
           await db.update(
             'inventory_items',
             {'sync_status': 'error', 'sync_error': error.toString()},
@@ -642,6 +647,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       if (failed == 0 && mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) {
+        setState(() => _operationError = 'Не удалось отправить инвентаризацию:\n$error');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Не удалось отправить инвентаризацию: $error')),
         );
@@ -675,10 +681,38 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_loadError ?? 'Нет позиций', textAlign: TextAlign.center)))
               : Column(
                   children: [
-                    if (_loadError != null)
+                    if (_operationError != null || _loadError != null)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        child: Text(_loadError!, style: Theme.of(context).textTheme.bodySmall),
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                        child: Material(
+                          color: Theme.of(context).colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Padding(padding: EdgeInsets.only(top: 2, right: 8), child: Icon(Icons.error_outline)),
+                                Expanded(child: SelectableText(_operationError ?? _loadError!)),
+                                IconButton(
+                                  tooltip: 'Копировать текст ошибки',
+                                  onPressed: () async {
+                                    final text = _operationError ?? _loadError!;
+                                    await Clipboard.setData(ClipboardData(text: text));
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Текст ошибки скопирован.')));
+                                  },
+                                  icon: const Icon(Icons.copy),
+                                ),
+                                IconButton(
+                                  tooltip: 'Скрыть сообщение',
+                                  onPressed: () => setState(() { _operationError = null; if (_loadError != null && !_loadError!.startsWith('Нет связи с МойСклад')) _loadError = null; }),
+                                  icon: const Icon(Icons.close),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
                     if (_allItems.any((row) => (row['slot_id']?.toString() ?? '').isNotEmpty))
                       Padding(
