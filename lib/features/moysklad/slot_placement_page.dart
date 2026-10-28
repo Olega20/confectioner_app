@@ -250,9 +250,6 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     return total - placed;
   }
 
-  bool get _hasCreatedDocument =>
-      _placementLines.any((line) => line['status'] == 'document_created');
-
   List<String> get _stockDiscrepancies {
     final ids = <String>{..._stockByProduct.keys, ..._placedByProduct.keys};
     return ids.where((id) {
@@ -722,9 +719,9 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Вернуть все товары?'),
+        title: const Text('Вернуть товары?'),
         content: const Text(
-          'Все подтверждённые товары этого склада снова появятся в списке доступных для размещения. Документы в МойСклад останутся без изменений.',
+          'Все ожидающие подтверждения и уже подтверждённые товары этого склада снова появятся в списке доступных. Документы в МойСклад не удаляются и не изменяются.',
         ),
         actions: [
           TextButton(
@@ -1099,7 +1096,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                         child: TextButton.icon(
                                           onPressed: _saving ? null : _restoreAllCompletedProducts,
                                           icon: const Icon(Icons.undo),
-                                          label: const Text('Вернуть все товары'),
+                                          label: const Text('Вернуть ожидающие и подтверждённые'),
                                         ),
                                       ),
                                     ),
