@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/smart_search.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 
@@ -72,10 +73,7 @@ class _ProductionCatalogBrowserPageState
       final name = row['name']?.toString().toLowerCase() ?? '';
       final code = row['code']?.toString().toLowerCase() ?? '';
       final article = row['article']?.toString().toLowerCase() ?? '';
-      return query.isEmpty ||
-          name.contains(query) ||
-          code.contains(query) ||
-          article.contains(query);
+      return matchesSmartSearch(query, [name, code, article]);
     }).toList();
   }
 
