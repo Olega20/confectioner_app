@@ -778,7 +778,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
-              key: ValueKey('slot-${productId}-${selectedZoneId ?? 'none'}'),
+              key: ValueKey('slot-$productId-${selectedZoneId ?? 'none'}'),
               initialValue: slotValue,
               isExpanded: true,
               decoration: const InputDecoration(
@@ -1240,11 +1240,12 @@ class _MoySkladApiLogPageState extends State<_MoySkladApiLogPage> {
                             alignment: Alignment.centerRight,
                             child: TextButton.icon(
                               onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
                                 await Clipboard.setData(
                                   ClipboardData(text: _formatLog(row)),
                                 );
                                 if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                messenger.showSnackBar(
                                   const SnackBar(content: Text('Запись скопирована.')),
                                 );
                               },
