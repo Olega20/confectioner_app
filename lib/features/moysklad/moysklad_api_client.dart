@@ -628,7 +628,7 @@ class MoySkladApiClient {
         position['targetSlot'] = {
           'meta': {
             'href': slotHref,
-            'type': 'storeSlot',
+            'type': 'store',
             'mediaType': 'application/json',
           },
         };
@@ -637,7 +637,7 @@ class MoySkladApiClient {
         position['sourceSlot'] = {
           'meta': {
             'href': sourceSlotHref,
-            'type': 'storeSlot',
+            'type': 'store',
             'mediaType': 'application/json',
           },
         };
