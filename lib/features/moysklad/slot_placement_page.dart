@@ -253,8 +253,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     }).toList();
   }
 
-  List<Map<String, dynamic>> get _unplacedProducts {
-    final query = _search.trim().toLowerCase();
+  List<Map<String, dynamic>> get _allUnplacedProducts {
     final ids = _stockByProduct.keys
         .where((id) => _unplacedQuantity(id) > 0.000001)
         .toList()
@@ -274,33 +273,14 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         'placed': _placedByProduct[id] ?? 0,
         'unplaced': _unplacedQuantity(id),
       };
-    }).where((item) {
-      return matchesSmartSearch(query, [item['name']]);
     }).toList();
   }
 
-  String _zoneNameForSlot(Map<String, dynamic> slot) {
-    final zone = slot['zone'];
-    if (zone is Map && zone['name'] != null) return zone['name'].toString();
-    var zoneHref = '';
-    if (zone is Map) {
-      final meta = zone['meta'];
-      if (meta is Map) zoneHref = meta['href']?.toString() ?? '';
-    }
-    final zoneParts = zoneHref.split('/').where((part) => part.isNotEmpty).toList();
-    final zoneId = zoneParts.isEmpty ? null : zoneParts.last;
-    if (zoneId != null) {
-      for (final row in _zones) {
-        if (_idOf(row) == zoneId) return row['name']?.toString() ?? '';
-      }
-    }
-    return '';
-  }
-
-  String _slotLabel(Map<String, dynamic> slot) {
-    final zone = _zoneNameForSlot(slot);
-    final name = slot['name']?.toString() ?? 'Ячейка без названия';
-    return zone.isEmpty ? name : '$zone / $name';
+  List<Map<String, dynamic>> get _unplacedProducts {
+    final query = _search.trim().toLowerCase();
+    return _allUnplacedProducts.where((item) {
+      return matchesSmartSearch(query, [item['name']]);
+    }).toList();
   }
 
   String? _zoneIdForSlot(Map<String, dynamic> slot) {
@@ -340,7 +320,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     if (_hasCreatedDocument) {
       return 'Сначала проверь и заверши уже созданный документ перемещения в МойСклад.';
     }
-    final selectedProducts = _unplacedProducts
+    final selectedProducts = _allUnplacedProducts
         .where((product) => _selectedSlotByProduct[product['id'] as String] != null)
         .toList();
     if (selectedProducts.isEmpty) {
@@ -375,7 +355,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     }
     final store = _selectedStore;
     if (store == null) return;
-    final selectedProducts = _unplacedProducts
+    final selectedProducts = _allUnplacedProducts
         .where((product) => _selectedSlotByProduct[product['id'] as String] != null)
         .toList();
     final confirmed = await showDialog<bool>(
@@ -383,8 +363,8 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Создать один черновик перемещения?'),
         content: Text(
-          'Склад: ${store['name']}\\n'
-          'Товаров в одном документе: ${selectedProducts.length}\\n\\n'
+          'Склад: ${store['name']}\n'
+          'Товаров в одном документе: ${selectedProducts.length}\n\n'
           'Будет создан один непроведённый документ в МойСклад со всеми выбранными товарами. Количество каждого товара равно его неразмещённому остатку. Проверь документ и ячейки в МойСклад; проведение остаётся ручным.',
         ),
         actions: [
