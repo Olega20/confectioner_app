@@ -212,8 +212,11 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
     _applyFilters(savedIndex: savedIndex);
     setState(() {
       _loading = false;
-      if (_allItems.isEmpty) _loadError = 'В документе нет позиций для ввода.';
-      else if (_items.isEmpty) _loadError = 'В выбранной зоне или ячейке нет позиций.';
+      if (_allItems.isEmpty) {
+        _loadError = 'В документе нет позиций для ввода.';
+      } else if (_items.isEmpty) {
+        _loadError = 'В выбранной зоне или ячейке нет позиций.';
+      }
     });
     if (_items.isNotEmpty) await _loadCurrentQuantity();
   }
