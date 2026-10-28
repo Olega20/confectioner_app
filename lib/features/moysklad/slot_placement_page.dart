@@ -341,8 +341,16 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       if (item == null || _hrefOf(item).isEmpty || _typeOf(item).isEmpty) {
         return 'Не удалось определить номенклатуру МойСклад для товара «${product['name']}».';
       }
-      if (_unplacedQuantity(productId).abs() <= 0.000001) {
+      final unplaced = _unplacedQuantity(productId);
+      if (unplaced.abs() <= 0.000001) {
         return 'Для товара «${product['name']}» нет неразмещённого остатка для перемещения.';
+      }
+      if (unplaced < -0.000001) {
+        final currentSlotQuantity =
+            _placedByProductAndSlot[productId]?[slotId] ?? 0;
+        if (currentSlotQuantity - unplaced.abs() >= -0.000001) {
+          return 'Для товара «${product['name']}» выбери ячейку, в которой текущий остаток меньше ${_formatQuantity(unplaced.abs())}. После корректирующего перемещения остаток в выбранной ячейке должен стать отрицательным.';
+        }
       }
     }
     return null;
