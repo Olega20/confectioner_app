@@ -47,6 +47,61 @@ class MoySkladApiClient {
 
   Future<void> clearToken() => _secureStorage.delete(key: _tokenKey);
 
+  static const _defaultOrganizationIdKey = 'moysklad_default_organization_id';
+  static const _defaultOrganizationNameKey = 'moysklad_default_organization_name';
+
+  Future<Map<String, String>> getDefaultOrganizationSetting() async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      'app_settings',
+      columns: ['setting_key', 'setting_value'],
+      where: 'setting_key IN (?, ?)',
+      whereArgs: [_defaultOrganizationIdKey, _defaultOrganizationNameKey],
+    );
+    final values = <String, String>{
+      for (final row in rows)
+        row['setting_key'].toString(): row['setting_value']?.toString() ?? '',
+    };
+    return {
+      'id': values[_defaultOrganizationIdKey] ?? '',
+      'name': values[_defaultOrganizationNameKey] ?? '',
+    };
+  }
+
+  Future<void> saveDefaultOrganization({
+    required String id,
+    required String name,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'app_settings',
+      {'setting_key': _defaultOrganizationIdKey, 'setting_value': id.trim()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await db.insert(
+      'app_settings',
+      {'setting_key': _defaultOrganizationNameKey, 'setting_value': name.trim()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Map<String, dynamic>> _requireDefaultOrganizationMeta() async {
+    final saved = await getDefaultOrganizationSetting();
+    final id = saved['id']?.trim() ?? '';
+    if (id.isEmpty) {
+      throw const MoySkladApiException(
+        'Не выбрана организация по умолчанию. Укажи её в настройках МойСклад.',
+      );
+    }
+    return {
+      'meta': {
+        'href': '$_baseUrl/entity/organization/$id',
+        'type': 'organization',
+        'mediaType': 'application/json',
+      },
+    };
+  }
+
   Future<Map<String, dynamic>> _request(
     String path, {
     String method = 'GET',
@@ -509,10 +564,7 @@ class MoySkladApiClient {
     }
 
     final entity = writeOff ? 'loss' : 'enter';
-    // The document template supplies the account's default organization where configured.
-    final template = await _request('/entity/$entity/new', method: 'PUT', requestBody: {
-      'store': {'meta': storeMeta},
-    });
+    final organization = await _requireDefaultOrganizationMeta();
     final payload = <String, dynamic>{
       'name': 'LZakup — обнуление — ${writeOff ? 'списание' : 'оприходование'} — ${store['name']?.toString() ?? 'склад'}',
       'description': writeOff
@@ -522,10 +574,7 @@ class MoySkladApiClient {
       'store': {'meta': storeMeta},
       'positions': positions,
     };
-    final organization = template['organization'];
-    if (organization is Map && organization['meta'] is Map) {
-      payload['organization'] = Map<String, dynamic>.from(organization);
-    }
+    payload['organization'] = organization;
     return _request('/entity/$entity', method: 'POST', requestBody: payload);
   }
 
@@ -600,10 +649,12 @@ class MoySkladApiClient {
     final description = isCorrection
         ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
         : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
+    final organization = await _requireDefaultOrganizationMeta();
     final response = await _request('/entity/move', method: 'POST', requestBody: {
       'name': 'LZakup — $nameSuffix — $storeName',
       'description': description,
       'applicable': false,
+      'organization': organization,
       'sourceStore': {'meta': storeMeta},
       'targetStore': {'meta': storeMeta},
       'positions': positions,
