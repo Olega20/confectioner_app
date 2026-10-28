@@ -15,6 +15,23 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
   bool _configured = false;
   bool _saving = false;
   bool _obscure = true;
+  bool _loadingOrganizations = false;
+  String? _organizationId;
+  String _organizationName = '';
+  List<Map<String, dynamic>> _organizations = [];
+  String? _organizationError;
+
+  String _organizationIdOf(Map<String, dynamic> organization) {
+    final id = organization['id']?.toString().trim() ?? '';
+    if (id.isNotEmpty) return id;
+    final meta = organization['meta'];
+    if (meta is Map) {
+      final href = meta['href']?.toString() ?? '';
+      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return '';
+  }
 
   @override
   void initState() {
@@ -24,7 +41,58 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
 
   Future<void> _loadStatus() async {
     final configured = await _api.isConfigured;
-    if (mounted) setState(() => _configured = configured);
+    final saved = await _api.getDefaultOrganizationSetting();
+    List<Map<String, dynamic>> organizations = [];
+    String? organizationError;
+    if (configured) {
+      try {
+        organizations = await _api.getOrganizations();
+      } catch (error) {
+        organizationError = 'Не удалось загрузить организации: $error';
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _configured = configured;
+      _organizationId = saved['id']?.isNotEmpty == true ? saved['id'] : null;
+      _organizationName = saved['name'] ?? '';
+      _organizations = organizations
+        ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase()
+            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
+      _organizationError = organizationError;
+    });
+  }
+
+  Future<void> _saveDefaultOrganization(String? id) async {
+    final selected = _organizations.where(
+      (organization) => _organizationIdOf(organization) == id,
+    );
+    final name = selected.isNotEmpty
+        ? selected.first['name']?.toString() ?? ''
+        : '';
+    setState(() {
+      _organizationId = id;
+      _organizationName = name;
+      _saving = true;
+    });
+    try {
+      await _api.saveDefaultOrganization(id: id ?? '', name: name);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(id == null
+              ? 'Организация по умолчанию сброшена.'
+              : 'Организация по умолчанию сохранена: $name'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить организацию: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -152,6 +220,67 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
             icon: const Icon(Icons.save_outlined),
             label: const Text('Сохранить токен'),
           ),
+          if (_configured) ...[
+            const SizedBox(height: 24),
+            Text(
+              'Организация по умолчанию для LZakup',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Будет указываться во всех документах, которые приложение создаёт в МойСклад. Позже можно будет выбирать организацию отдельно для конкретных операций.',
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              initialValue: _organizationId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Организация',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.business_outlined),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('Не выбрана'),
+                ),
+                if (_organizationId != null &&
+                    !_organizations.any((item) => _organizationIdOf(item) == _organizationId))
+                  DropdownMenuItem<String?>(
+                    value: _organizationId,
+                    child: Text(
+                      _organizationName.isEmpty ? 'Сохранённая организация' : _organizationName,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                for (final organization in _organizations)
+                  if (_organizationIdOf(organization).isNotEmpty)
+                    DropdownMenuItem<String?>(
+                      value: _organizationIdOf(organization),
+                      child: Text(
+                        organization['name']?.toString() ?? 'Без названия',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+              ],
+              onChanged: _saving ? null : _saveDefaultOrganization,
+            ),
+            if (_organizationError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _organizationError!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.error,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _saving ? null : _loadStatus,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Повторить загрузку организаций'),
+              ),
+            ],
+            const SizedBox(height: 8),
+          ],
           if (_configured) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
