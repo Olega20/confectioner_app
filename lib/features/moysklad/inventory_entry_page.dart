@@ -695,9 +695,11 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                                 IconButton(
                                   tooltip: 'Копировать текст ошибки',
                                   onPressed: () async {
-                                    await Clipboard.setData(ClipboardData(text: _operationError ?? _loadError!));
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    final text = _operationError ?? _loadError!;
+                                    await Clipboard.setData(ClipboardData(text: text));
                                     if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Текст ошибки скопирован.')));
+                                    messenger.showSnackBar(const SnackBar(content: Text('Текст ошибки скопирован.')));
                                   },
                                   icon: const Icon(Icons.copy),
                                 ),
@@ -727,10 +729,11 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                                 IconButton(
                                   tooltip: 'Копировать текст ошибки',
                                   onPressed: () async {
+                                    final messenger = ScaffoldMessenger.of(context);
                                     final text = _operationError ?? _loadError!;
                                     await Clipboard.setData(ClipboardData(text: text));
                                     if (!mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Текст ошибки скопирован.')));
+                                    messenger.showSnackBar(const SnackBar(content: Text('Текст ошибки скопирован.')));
                                   },
                                   icon: const Icon(Icons.copy),
                                 ),
