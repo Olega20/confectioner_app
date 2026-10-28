@@ -444,12 +444,8 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
   }
 
   String? _draftValidationError() {
-    final discrepancyIds = _stockDiscrepancies;
-    if (discrepancyIds.isNotEmpty) {
-      final names = discrepancyIds.take(3).map((id) =>
-          _assortmentById[id]?['name']?.toString() ?? id).join(', ');
-      return 'Отчёты по складу и ячейкам расходятся для: $names. Обнови данные и проверь остатки в МойСклад; документ пока не создаётся.';
-    }
+    // Расхождение общего остатка и суммы по ячейкам — предупреждение для последующей
+    // инвентаризации, а не блокировка размещения остальных доступных остатков.
     final drafts = _placementLines.where((line) => line['status'] == 'draft').toList();
     if (drafts.isEmpty) return 'Сначала добавь товары и назначь им ячейки.';
     if (_hasCreatedDocument) {
@@ -855,7 +851,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                   child: Padding(
                                     padding: const EdgeInsets.all(12),
                                     child: Text(
-                                      'Внимание: сумма по ячейкам больше остатка склада для ${_stockDiscrepancies.length} позиций. Размещение заблокировано до проверки отчётов МойСклад.',
+                                      'Внимание: сумма по ячейкам больше остатка склада для ${_stockDiscrepancies.length} позиций. Это расхождение можно проверить при инвентаризации; оно не блокирует размещение остальных остатков.',
                                     ),
                                   ),
                                 ),
