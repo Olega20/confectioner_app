@@ -120,7 +120,12 @@ class MoySkladApiClient {
             ));
             return;
           } on MoySkladApiException catch (error) {
-            if (error.statusCode != 429 || attempt >= 3) rethrow;
+            // Retry safe GET requests after rate limits or temporary service
+            // outages. Never automatically retry writes: a 503 can occur after
+            // the server has already processed a POST/PUT.
+            final canRetry = method == 'GET' &&
+                (error.statusCode == 429 || error.statusCode == 503);
+            if (!canRetry || attempt >= 3) rethrow;
             final seconds = error.retryAfterSeconds ?? (1 << attempt);
             await Future<void>.delayed(
               Duration(seconds: seconds.clamp(1, 60).toInt()),
