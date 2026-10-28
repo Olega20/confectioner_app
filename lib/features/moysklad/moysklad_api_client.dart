@@ -405,37 +405,14 @@ class MoySkladApiClient {
   Future<String> getNextMoveNumber() =>
       _getNextNumericDocumentNumber('move');
 
-  /// Enter documents can use the same compound number format as losses
-  /// (for example 00139-00005), so continue the format already in use.
-  /// Enter documents can use the same compound number format as losses
-  /// (for example 00139-00005), so continue the format already in use.
+  /// Continue the compound numbering used by existing enter documents.
   Future<String> getNextEnterNumber() async {
     final rows = await _getRecentRows('/entity/enter?order=moment,desc');
     if (rows.isEmpty) return '00001-001';
 
     final name = rows.first['name']?.toString().trim() ?? '';
-    final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
-    if (splitMatch != null) {
-      final prefix = splitMatch.group(1)!;
-      final suffix = splitMatch.group(2)!;
-      final suffixNumber = int.tryParse(suffix);
-      if (suffixNumber == null) {
-        throw MoySkladApiException(
-          'Не удалось прочитать номер последнего приходного документа: "$name".',
-        );
-      }
-      final next = suffixNumber + 1;
-      return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
-    }
+    final splitMatch = RegExp(r'^(\d+)-(\d+)
 
-    final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
-    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
-
-    throw MoySkladApiException(
-      'Не удалось определить следующий номер приходного документа: последний '
-      'документ имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
-    );
-  }
   /// Returns the next write-off number in the existing NNNNN-NNN format.
   /// The sequence is read from the latest loss, including unposted drafts.
   Future<String> getNextLossNumber() async {
@@ -864,10 +841,11 @@ class MoySkladApiClient {
           'Не удалось прочитать номер последнего приходного документа: "$name".',
         );
       }
-      return '$prefix-${(suffixNumber + 1).toString().padLeft(suffix.length, '0')}';
+      final next = suffixNumber + 1;
+      return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
     }
 
-    final numberMatch = RegExp(r'^(\\d+)
+    final numberMatch = RegExp(r'^(\d+)
 
   /// Returns the next write-off number in the existing NNNNN-NNN format.
   /// The sequence is read from the latest loss, including unposted drafts.
@@ -1288,9 +1266,7 @@ class MoySkladApiClient {
 
 }
 ).firstMatch(name);
-    if (numberMatch != null) {
-      return '${numberMatch.group(1)!}-001';
-    }
+    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
 
     throw MoySkladApiException(
       'Не удалось определить следующий номер приходного документа: последний '
