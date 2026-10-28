@@ -255,7 +255,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
   }
 
   List<Map<String, dynamic>> get _allUnplacedProducts {
-    final ids = _stockByProduct.keys
+    final ids = <String>{..._stockByProduct.keys, ..._placedByProduct.keys}
         .where((id) => _unplacedQuantity(id).abs() > 0.000001)
         .toList()
       ..sort((a, b) {
