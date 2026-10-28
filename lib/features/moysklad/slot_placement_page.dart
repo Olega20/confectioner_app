@@ -514,10 +514,11 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         for (final entry in slotBalances.entries) {
           final balance = entry.value;
           if (balance.abs() <= 0.000001) continue;
-          final slot = _slots.where((row) => _idOf(row) == entry.key).firstOrNull;
-          if (slot == null) {
+          final matchingSlots = _slots.where((row) => _idOf(row) == entry.key).toList();
+          if (matchingSlots.isEmpty) {
             throw Exception('Не удалось найти ячейку для товара «${product['name']}». Обнови данные и повтори.');
           }
+          final slot = matchingSlots.first;
           final row = {
             'product': product,
             'balance': balance,
