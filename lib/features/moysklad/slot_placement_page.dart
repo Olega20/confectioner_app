@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../utils/smart_search.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -279,8 +280,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         'unplaced': _unplacedQuantity(id),
       };
     }).where((item) {
-      if (query.isEmpty) return true;
-      return (item['name'] as String).toLowerCase().contains(query);
+      return matchesSmartSearch(query, [item['name']]);
     }).toList();
   }
 
