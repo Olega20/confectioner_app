@@ -383,6 +383,78 @@ class MoySkladApiClient {
   }) =>
       _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
 
+  /// Creates one unposted Enter or Loss document with optional warehouse-slot positions.
+  /// Each line represents the balance in one specific slot, or the balance outside slots.
+  Future<Map<String, dynamic>> createDraftSlotBalanceDocument({
+    required Map<String, dynamic> store,
+    required List<Map<String, dynamic>> lines,
+    required bool writeOff,
+  }) async {
+    final storeId = store['id']?.toString() ?? '';
+    if (storeId.isEmpty || lines.isEmpty) {
+      throw const MoySkladApiException('Не удалось подготовить документ обнуления: нет склада или позиций.');
+    }
+    final storeMeta = store['meta'] is Map
+        ? Map<String, dynamic>.from(store['meta'] as Map)
+        : <String, dynamic>{
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          };
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final assortmentHref = line['assortmentHref']?.toString() ?? '';
+      final assortmentType = line['assortmentType']?.toString() ?? '';
+      final slotHref = line['slotHref']?.toString() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      if (assortmentHref.isEmpty || assortmentType.isEmpty || quantity <= 0) {
+        throw const MoySkladApiException(
+          'В документе обнуления должны быть номенклатура и положительное количество.',
+        );
+      }
+      final position = <String, dynamic>{
+        'assortment': {
+          'meta': {
+            'href': assortmentHref,
+            'type': assortmentType,
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+      };
+      if (slotHref.isNotEmpty) {
+        position['slot'] = {
+          'meta': {
+            'href': slotHref,
+            'type': 'storeSlot',
+            'mediaType': 'application/json',
+          },
+        };
+      }
+      positions.add(position);
+    }
+
+    final entity = writeOff ? 'loss' : 'enter';
+    // The document template supplies the account's default organization where configured.
+    final template = await _request('/entity/$entity/new', method: 'PUT', requestBody: {
+      'store': {'meta': storeMeta},
+    });
+    final payload = <String, dynamic>{
+      'name': 'LZakup — обнуление — ${writeOff ? 'списание' : 'оприходование'} — ${store['name']?.toString() ?? 'склад'}',
+      'description': writeOff
+          ? 'Черновик LZakup для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
+          : 'Черновик LZakup для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
+      'applicable': false,
+      'store': {'meta': storeMeta},
+      'positions': positions,
+    };
+    final organization = template['organization'];
+    if (organization is Map && organization['meta'] is Map) {
+      payload['organization'] = Map<String, dynamic>.from(organization);
+    }
+    return _request('/entity/$entity', method: 'POST', requestBody: payload);
+  }
+
   Future<Map<String, dynamic>> createDraftSlotPlacementMove({
     required Map<String, dynamic> store,
     required List<Map<String, dynamic>> lines,

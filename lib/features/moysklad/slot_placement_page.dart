@@ -36,6 +36,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
   String? _selectionStoreId;
   final Map<String, String> _selectedZoneByProduct = {};
   final Map<String, String> _selectedSlotByProduct = {};
+  final Map<String, bool> _zeroOutByProduct = {};
 
   final Map<String, Map<String, dynamic>> _assortmentById = {};
   final Map<String, double> _stockByProduct = {};
@@ -196,6 +197,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       if (_selectionStoreId != storeId) {
         _selectedZoneByProduct.clear();
         _selectedSlotByProduct.clear();
+        _zeroOutByProduct.clear();
         _selectionStoreId = storeId;
       }
       setState(() {
@@ -255,9 +257,18 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
   }
 
   List<Map<String, dynamic>> get _allUnplacedProducts {
-    final ids = <String>{..._stockByProduct.keys, ..._placedByProduct.keys}
-        .where((id) => _unplacedQuantity(id).abs() > 0.000001)
-        .toList()
+    final ids = <String>{..._stockByProduct.keys, ..._placedByProduct.keys,
+      ..._placedByProductAndSlot.keys}
+        .where((id) {
+          final stock = _stockByProduct[id] ?? 0;
+          final placed = _placedByProduct[id] ?? 0;
+          final unplaced = _unplacedQuantity(id);
+          final slotBalances = _placedByProductAndSlot[id]?.values ?? const <double>[];
+          return stock.abs() > 0.000001 ||
+              placed.abs() > 0.000001 ||
+              unplaced.abs() > 0.000001 ||
+              slotBalances.any((value) => value.abs() > 0.000001);
+        }).toList()
       ..sort((a, b) {
         final aName = (_assortmentById[a]?['name']?.toString() ?? a).toLowerCase();
         final bName = (_assortmentById[b]?['name']?.toString() ?? b).toLowerCase();
@@ -319,15 +330,28 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
 
   String? _draftValidationError() {
     if (_hasCreatedDocument) {
-      return 'Сначала проверь и заверши уже созданный документ перемещения в МойСклад.';
+      return 'Сначала проверь уже созданные черновики в МойСклад и подтверди их после проведения.';
     }
-    final selectedProducts = _allUnplacedProducts
-        .where((product) => _selectedSlotByProduct[product['id'] as String] != null)
+    final zeroOutProducts = _allUnplacedProducts
+        .where((product) => _zeroOutByProduct[product['id'] as String] == true)
         .toList();
-    if (selectedProducts.isEmpty) {
-      return 'Сначала выбери зону и ячейку хотя бы для одного товара.';
+    final placementProducts = _allUnplacedProducts.where((product) {
+      final id = product['id'] as String;
+      return _zeroOutByProduct[id] != true &&
+          _selectedSlotByProduct[id] != null &&
+          _number(product['unplaced']).abs() > 0.000001;
+    }).toList();
+    if (zeroOutProducts.isEmpty && placementProducts.isEmpty) {
+      return 'Выбери ячейку для размещения товара или отметь товар «Свести к 0».';
     }
-    for (final product in selectedProducts) {
+
+    for (final product in [...zeroOutProducts, ...placementProducts]) {
+      final item = product['item'] as Map<String, dynamic>?;
+      if (item == null || _hrefOf(item).isEmpty || _typeOf(item).isEmpty) {
+        return 'Не удалось определить номенклатуру МойСклад для товара «${product['name']}».';
+      }
+    }
+    for (final product in placementProducts) {
       final productId = product['id'] as String;
       final zoneId = _selectedZoneByProduct[productId];
       final slotId = _selectedSlotByProduct[productId];
@@ -337,19 +361,11 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       if (!_slotsForZone(zoneId).any((slot) => _idOf(slot) == slotId)) {
         return 'Ячейка товара «${product['name']}» не относится к выбранной зоне. Выбери её заново.';
       }
-      final item = product['item'] as Map<String, dynamic>?;
-      if (item == null || _hrefOf(item).isEmpty || _typeOf(item).isEmpty) {
-        return 'Не удалось определить номенклатуру МойСклад для товара «${product['name']}».';
-      }
       final unplaced = _unplacedQuantity(productId);
-      if (unplaced.abs() <= 0.000001) {
-        return 'Для товара «${product['name']}» нет неразмещённого остатка для перемещения.';
-      }
       if (unplaced < -0.000001) {
-        final currentSlotQuantity =
-            _placedByProductAndSlot[productId]?[slotId] ?? 0;
+        final currentSlotQuantity = _placedByProductAndSlot[productId]?[slotId] ?? 0;
         if (currentSlotQuantity - unplaced.abs() >= -0.000001) {
-          return 'Для товара «${product['name']}» выбери ячейку, в которой текущий остаток меньше ${_formatQuantity(unplaced.abs())}. После корректирующего перемещения остаток в выбранной ячейке должен стать отрицательным.';
+          return 'Для товара «${product['name']}» выбери ячейку, в которой текущий остаток меньше ${_formatQuantity(unplaced.abs())}.';
         }
       }
     }
@@ -365,27 +381,25 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
     final store = _selectedStore;
     if (store == null) return;
 
-    final selectedProducts = _allUnplacedProducts
-        .where((product) => _selectedSlotByProduct[product['id'] as String] != null)
+    final zeroOutProducts = _allUnplacedProducts
+        .where((product) => _zeroOutByProduct[product['id'] as String] == true)
         .toList();
-    final positiveProducts = selectedProducts
-        .where((product) => _number(product['unplaced']) > 0.000001)
-        .toList();
-    final negativeProducts = selectedProducts
-        .where((product) => _number(product['unplaced']) < -0.000001)
-        .toList();
+    final placementProducts = _allUnplacedProducts.where((product) {
+      final id = product['id'] as String;
+      return _zeroOutByProduct[id] != true &&
+          _selectedSlotByProduct[id] != null &&
+          _number(product['unplaced']).abs() > 0.000001;
+    }).toList();
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Создать черновики перемещения?'),
+        title: const Text('Синхронизировать размещение?'),
         content: Text(
           'Склад: ${store['name']}\n'
-          'Положительных остатков: ${positiveProducts.length}\n'
-          'Отрицательных остатков: ${negativeProducts.length}\n\n'
-          '${positiveProducts.isNotEmpty ? 'Первый документ: склад без ячейки → выбранные ячейки.' : ''}'
-          '${positiveProducts.isNotEmpty && negativeProducts.isNotEmpty ? '\n' : ''}'
-          '${negativeProducts.isNotEmpty ? 'Корректирующий документ: выбранные ячейки → склад без ячейки, количество равно модулю отрицательного остатка. Это обнулит остаток без ячейки и перенесёт расхождение в выбранные ячейки.' : ''}\n\n'
+          'Товаров для размещения: ${placementProducts.length}\n'
+          'Товаров для обнуления: ${zeroOutProducts.length}\n\n'
+          'Будут созданы только необходимые черновики: один документ перемещения, одно списание для положительных остатков и одно оприходование для отрицательных. В документах обнуления остатки будут разбиты по ячейкам и по остатку без ячейки.\n\n'
           'Все документы останутся непроведёнными. Проверь их в МойСклад и проводи вручную.',
         ),
         actions: [
@@ -416,132 +430,173 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         whereArgs: [storeId, 'draft'],
       );
 
-      Future<void> saveCreatedLines({
+      String slotHref(Map<String, dynamic> slot) {
+        final href = _hrefOf(slot);
+        if (href.isNotEmpty) return href;
+        return 'https://api.moysklad.ru/api/remap/1.2/entity/store/$storeId/slots/${_idOf(slot)}';
+      }
+
+      Future<void> saveLine({
+        required Map<String, dynamic> product,
         required Map<String, dynamic> response,
-        required List<Map<String, dynamic>> products,
-        required Map<String, Map<String, dynamic>> slotsByProduct,
-        required bool correction,
+        required String? slotId,
+        required String? slotName,
+        required String? slotUrl,
+        required double baseline,
+        required double expectedChange,
+        required String fallbackName,
       }) async {
-        final movementId = _idOf(response);
-        final movementName = response['name']?.toString() ??
-            (correction
-                ? 'LZakup — корректировка отрицательных остатков'
-                : 'LZakup — первичное размещение');
-        await db.transaction((txn) async {
-          for (final product in products) {
-            final productId = product['id'] as String;
-            final item = product['item'] as Map<String, dynamic>;
-            final slot = slotsByProduct[productId]!;
-            final slotId = _idOf(slot);
-            final quantity = _number(product['unplaced']);
-            await txn.insert('moysklad_slot_placement_lines', {
-              'store_id': storeId,
-              'store_name': store['name']?.toString() ?? '',
-              'assortment_id': productId,
-              'assortment_name': product['name'] as String,
-              'assortment_href': _hrefOf(item),
-              'assortment_type': _typeOf(item),
-              'slot_id': slotId,
-              'slot_name': slot['name']?.toString() ?? '',
-              'slot_href': _hrefOf(slot).isNotEmpty
-                  ? _hrefOf(slot)
-                  : 'https://api.moysklad.ru/api/remap/1.2/entity/store/$storeId/slots/$slotId',
-              'baseline_slot_quantity': _placedByProductAndSlot[productId]?[slotId] ?? 0,
-              // Signed quantity records the expected change in the selected slot.
-              'quantity': correction ? -quantity.abs() : quantity,
-              'status': 'document_created',
-              'movement_id': movementId,
-              'movement_name': movementName,
-              'updated_at': DateTime.now().toIso8601String(),
-            });
-          }
+        final item = product['item'] as Map<String, dynamic>;
+        await db.insert('moysklad_slot_placement_lines', {
+          'store_id': storeId,
+          'store_name': store['name']?.toString() ?? '',
+          'assortment_id': product['id'] as String,
+          'assortment_name': product['name'] as String,
+          'assortment_href': _hrefOf(item),
+          'assortment_type': _typeOf(item),
+          'slot_id': slotId,
+          'slot_name': slotName,
+          'slot_href': slotUrl,
+          'baseline_slot_quantity': baseline,
+          'quantity': expectedChange,
+          'status': 'document_created',
+          'movement_id': _idOf(response),
+          'movement_name': response['name']?.toString() ?? fallbackName,
+          'updated_at': DateTime.now().toIso8601String(),
         });
       }
 
-      Map<String, Map<String, dynamic>> slotsFor(List<Map<String, dynamic>> products) {
-        final result = <String, Map<String, dynamic>>{};
-        for (final product in products) {
+      if (placementProducts.isNotEmpty) {
+        final lines = <Map<String, dynamic>>[];
+        final slotsByProduct = <String, Map<String, dynamic>>{};
+        for (final product in placementProducts) {
           final productId = product['id'] as String;
+          final item = product['item'] as Map<String, dynamic>;
           final slotId = _selectedSlotByProduct[productId]!;
-          result[productId] = _slots.firstWhere((row) => _idOf(row) == slotId);
-        }
-        return result;
-      }
-
-      if (positiveProducts.isNotEmpty) {
-        final selectedSlots = slotsFor(positiveProducts);
-        final lines = <Map<String, dynamic>>[];
-        for (final product in positiveProducts) {
-          final productId = product['id'] as String;
-          final item = product['item'] as Map<String, dynamic>;
-          final slot = selectedSlots[productId]!;
-          final slotId = _idOf(slot);
+          final slot = _slots.firstWhere((row) => _idOf(row) == slotId);
+          slotsByProduct[productId] = slot;
+          final unplaced = _number(product['unplaced']);
           lines.add({
             'assortmentHref': _hrefOf(item),
             'assortmentType': _typeOf(item),
-            'quantity': _number(product['unplaced']),
-            'slotHref': _hrefOf(slot).isNotEmpty
-                ? _hrefOf(slot)
-                : 'https://api.moysklad.ru/api/remap/1.2/entity/store/$storeId/slots/$slotId',
+            'quantity': unplaced.abs(),
+            if (unplaced > 0) 'slotHref': slotHref(slot),
+            if (unplaced < 0) 'sourceSlotHref': slotHref(slot),
           });
         }
         final response = await _api.createDraftSlotPlacementMove(
           store: store,
           lines: lines,
-          nameSuffix: 'первичное размещение',
+          nameSuffix: 'размещение по ячейкам',
         );
-        await saveCreatedLines(
-          response: response,
-          products: positiveProducts,
-          slotsByProduct: selectedSlots,
-          correction: false,
-        );
+        for (final product in placementProducts) {
+          final productId = product['id'] as String;
+          final slot = slotsByProduct[productId]!;
+          final quantity = _number(product['unplaced']);
+          await saveLine(
+            product: product,
+            response: response,
+            slotId: _idOf(slot),
+            slotName: slot['name']?.toString() ?? '',
+            slotUrl: slotHref(slot),
+            baseline: _placedByProductAndSlot[productId]?[_idOf(slot)] ?? 0,
+            expectedChange: quantity,
+            fallbackName: 'LZakup — размещение по ячейкам',
+          );
+        }
       }
 
-      if (negativeProducts.isNotEmpty) {
-        final selectedSlots = slotsFor(negativeProducts);
-        final lines = <Map<String, dynamic>>[];
-        for (final product in negativeProducts) {
-          final productId = product['id'] as String;
-          final item = product['item'] as Map<String, dynamic>;
-          final slot = selectedSlots[productId]!;
-          final slotId = _idOf(slot);
-          lines.add({
+      final lossEntries = <Map<String, dynamic>>[];
+      final enterEntries = <Map<String, dynamic>>[];
+      for (final product in zeroOutProducts) {
+        final productId = product['id'] as String;
+        final item = product['item'] as Map<String, dynamic>;
+        final slotBalances = _placedByProductAndSlot[productId] ?? const <String, double>{};
+        for (final entry in slotBalances.entries) {
+          final balance = entry.value;
+          if (balance.abs() <= 0.000001) continue;
+          final matchingSlots = _slots.where((row) => _idOf(row) == entry.key).toList();
+          if (matchingSlots.isEmpty) {
+            throw Exception('Не удалось найти ячейку для товара «${product['name']}». Обнови данные и повтори.');
+          }
+          final slot = matchingSlots.first;
+          final row = {
+            'product': product,
+            'balance': balance,
+            'slot': slot,
             'assortmentHref': _hrefOf(item),
             'assortmentType': _typeOf(item),
-            'quantity': _number(product['unplaced']).abs(),
-            'sourceSlotHref': _hrefOf(slot).isNotEmpty
-                ? _hrefOf(slot)
-                : 'https://api.moysklad.ru/api/remap/1.2/entity/store/$storeId/slots/$slotId',
-          });
+            'quantity': balance.abs(),
+            'slotHref': slotHref(slot),
+          };
+          (balance > 0 ? lossEntries : enterEntries).add(row);
         }
-        final response = await _api.createDraftSlotPlacementMove(
-          store: store,
-          lines: lines,
-          nameSuffix: 'корректировка отрицательных остатков',
-        );
-        await saveCreatedLines(
-          response: response,
-          products: negativeProducts,
-          slotsByProduct: selectedSlots,
-          correction: true,
-        );
+        final unplaced = _unplacedQuantity(productId);
+        if (unplaced.abs() > 0.000001) {
+          final row = {
+            'product': product,
+            'balance': unplaced,
+            'slot': null,
+            'assortmentHref': _hrefOf(item),
+            'assortmentType': _typeOf(item),
+            'quantity': unplaced.abs(),
+          };
+          (unplaced > 0 ? lossEntries : enterEntries).add(row);
+        }
       }
+
+      Future<void> createZeroOutDocument(
+        List<Map<String, dynamic>> entries, {
+        required bool writeOff,
+      }) async {
+        if (entries.isEmpty) return;
+        final response = await _api.createDraftSlotBalanceDocument(
+          store: store,
+          lines: entries.map((entry) => <String, dynamic>{
+            'assortmentHref': entry['assortmentHref'],
+            'assortmentType': entry['assortmentType'],
+            'quantity': entry['quantity'],
+            if (entry['slotHref'] != null) 'slotHref': entry['slotHref'],
+          }).toList(),
+          writeOff: writeOff,
+        );
+        for (final entry in entries) {
+          final product = entry['product'] as Map<String, dynamic>;
+          final slot = entry['slot'] as Map<String, dynamic>?;
+          final balance = _number(entry['balance']);
+          await saveLine(
+            product: product,
+            response: response,
+            slotId: slot == null ? null : _idOf(slot),
+            slotName: slot == null ? 'Без ячейки' : slot['name']?.toString() ?? '',
+            slotUrl: slot == null ? null : slotHref(slot),
+            baseline: balance,
+            expectedChange: -balance,
+            fallbackName: writeOff
+                ? 'LZakup — обнуление — списание'
+                : 'LZakup — обнуление — оприходование',
+          );
+        }
+      }
+
+      await createZeroOutDocument(lossEntries, writeOff: true);
+      await createZeroOutDocument(enterEntries, writeOff: false);
 
       if (!mounted) return;
+      final createdTypes = <String>[
+        if (placementProducts.isNotEmpty) 'перемещение',
+        if (lossEntries.isNotEmpty) 'списание',
+        if (enterEntries.isNotEmpty) 'оприходование',
+      ];
       _showMessage(
-        positiveProducts.isNotEmpty && negativeProducts.isNotEmpty
-            ? 'Созданы два непроведённых черновика: размещение положительных остатков и корректировка отрицательных. Проверь оба документа и проводи вручную.'
-            : negativeProducts.isNotEmpty
-                ? 'Создан черновик корректировки отрицательных остатков. Проверь документ и проводи вручную.'
-                : 'Создан черновик размещения. Проверь документ и проводи вручную.',
+        createdTypes.isEmpty
+            ? 'Нет изменений для синхронизации.'
+            : 'Созданы черновики: ${createdTypes.join(', ')}. Проверь документы в МойСклад и проводи вручную.',
       );
       await _loadStoreData(storeId);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error.toString());
-      // If the first document was created before a later request failed, reload
-      // its saved lines so it remains visible and can still be checked.
       await _loadStoreData(storeId);
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -553,7 +608,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         .where((line) => line['status'] == 'document_created')
         .toList();
     if (created.isEmpty) {
-      _showMessage('Нет созданного документа для проверки.');
+      _showMessage('Нет созданных черновиков для проверки.');
       return;
     }
     final storeId = _selectedStoreId;
@@ -566,15 +621,22 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         .toList();
     final expected = <String, double>{};
     final baseline = <String, double>{};
+    final zeroOutProductIds = <String>{};
     for (final line in freshCreated) {
       final productId = line['assortment_id']?.toString() ?? '';
+      final movementName = line['movement_name']?.toString().toLowerCase() ?? '';
+      if (movementName.contains('обнуление')) {
+        zeroOutProductIds.add(productId);
+        continue;
+      }
       final slotId = line['slot_id']?.toString() ?? '';
+      if (slotId.isEmpty) continue;
       final key = '$productId|$slotId';
       expected[key] = (expected[key] ?? 0) + _number(line['quantity']);
       baseline[key] = _number(line['baseline_slot_quantity']);
     }
 
-    var allFound = expected.isNotEmpty;
+    var allFound = expected.isNotEmpty || zeroOutProductIds.isNotEmpty;
     for (final entry in expected.entries) {
       final parts = entry.key.split('|');
       final productId = parts.first;
@@ -584,6 +646,19 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       if ((current - expectedQuantity).abs() > 0.000001) {
         allFound = false;
         break;
+      }
+    }
+    if (allFound) {
+      for (final productId in zeroOutProductIds) {
+        if ((_stockByProduct[productId] ?? 0).abs() > 0.000001 ||
+            (_placedByProduct[productId] ?? 0).abs() > 0.000001 ||
+            (_placedByProductAndSlot[productId]?.values.any(
+                  (value) => value.abs() > 0.000001,
+                ) ??
+                false)) {
+          allFound = false;
+          break;
+        }
       }
     }
 
@@ -596,10 +671,10 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
         whereArgs: [storeId, 'document_created'],
       );
       await _loadStoreData(storeId);
-      _showMessage('Размещение подтверждено отчётом остатков по ячейкам.');
+      _showMessage('Проверка подтверждена отчётом остатков МойСклад.');
     } else {
       _showMessage(
-        'В отчёте пока не видно всех ожидаемых количеств. Проверь, проведён ли документ в МойСклад, и повтори проверку.',
+        'Ожидаемые остатки пока не подтверждены. Проверь, что все черновики проведены в МойСклад, и повтори проверку.',
       );
     }
   }
@@ -655,7 +730,20 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
               'В ячейках: ${_formatQuantity(product['placed'] as double)} · '
               'Без ячейки: ${_formatQuantity(product['unplaced'] as double)}',
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _zeroOutByProduct[productId] == true,
+              title: const Text('Свести остаток к 0'),
+              subtitle: const Text('Списание положительного и/или оприходование отрицательного остатка по складу и всем ячейкам'),
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() {
+                        _zeroOutByProduct[productId] = value == true;
+                      }),
+            ),
+            const SizedBox(height: 4),
             DropdownButtonFormField<String>(
               initialValue: zoneExists ? selectedZoneId : null,
               isExpanded: true,
@@ -670,7 +758,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                   child: Text(zone['name']?.toString() ?? 'Зона без названия'),
                 );
               }).toList(),
-              onChanged: _saving || _zones.isEmpty
+              onChanged: _saving || _zones.isEmpty || _zeroOutByProduct[productId] == true
                   ? null
                   : (value) => _selectZoneForProduct(productId, value),
             ),
@@ -689,7 +777,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                   child: Text(slot['name']?.toString() ?? 'Ячейка без названия'),
                 );
               }).toList(),
-              onChanged: _saving || availableSlots.isEmpty
+              onChanged: _saving || availableSlots.isEmpty || _zeroOutByProduct[productId] == true
                   ? null
                   : (value) => _selectSlotForProduct(productId, value),
             ),
@@ -846,7 +934,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                 child: Padding(
                                   padding: EdgeInsets.all(12),
                                   child: Text(
-                                    'Для каждого товара выбери зону и ячейку. Положительные остатки попадут в документ размещения (склад без ячейки → ячейка). Для отрицательного остатка создаётся отдельный корректирующий документ (выбранная ячейка → склад без ячейки), чтобы обнулить остаток без ячейки и перенести минус в выбранную ячейку. Все документы останутся черновиками; проведение — вручную в МойСклад.',
+                                    'Для размещения выбери зону и ячейку. Если товар не должен числиться на этом складе, отметь «Свести остаток к 0»: положительные остатки попадут в списание, отрицательные — в оприходование. Обнуление учитывает остаток без ячейки и остаток в каждой ячейке. Все документы останутся черновиками; проведение — вручную в МойСклад.',
                                   ),
                                 ),
                               ),
@@ -897,10 +985,10 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                 OutlinedButton.icon(
                                   onPressed: _saving ? null : _verifyCreatedMovement,
                                   icon: const Icon(Icons.fact_check_outlined),
-                                  label: const Text('Проверить после проведения'),
+                                  label: const Text('Проверить после проведения черновиков'),
                                 ),
                                 const Text(
-                                  'Сначала открой «МойСклад → Перемещения», найди черновик по названию «LZakup — первичное размещение», проверь строки и только затем проведи его.',
+                                  'Открой соответствующие разделы МойСклад, проверь созданные черновики перемещения, списания и оприходования и проводи только после проверки строк и количеств.',
                                 ),
                               ],
                               if (completed.isNotEmpty) ...[
@@ -911,13 +999,13 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                 ),
                               ],
                               const SizedBox(height: 16),
-                              Text('Остатки без ячейки (${products.length})',
+                              Text('Товары для размещения или обнуления (${products.length})',
                                   style: Theme.of(context).textTheme.titleMedium),
                               if (products.isEmpty)
                                 const Padding(
                                   padding: EdgeInsets.all(20),
                                   child: Text(
-                                    'Неразмещённых остатков не найдено. Если это неожиданно, обнови данные и проверь отчёт остатков в МойСклад.',
+                                    'Ненулевых остатков для размещения или обнуления не найдено. Если это неожиданно, обнови данные и проверь отчёт остатков в МойСклад.',
                                     textAlign: TextAlign.center,
                                   ),
                                 ),
@@ -929,7 +1017,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
                                     ? null
                                     : _createDraftMovement,
                                 icon: const Icon(Icons.description_outlined),
-                                label: const Text('Создать черновики перемещения'),
+                                label: const Text('Синхронизировать'),
                               ),
                               if (draftError != null)
                                 Padding(
