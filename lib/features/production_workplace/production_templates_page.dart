@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../utils/smart_search.dart';
 
 import 'package:flutter/material.dart';
 
@@ -981,9 +982,7 @@ class _ProductionTemplateEditorPageState
       final name = row['name']?.toString() ?? '';
       final code = row['code']?.toString() ?? '';
       final group = row['pathName']?.toString().trim() ?? '';
-      final matchesQuery = query.isEmpty ||
-          name.toLowerCase().contains(query) ||
-          code.toLowerCase().contains(query);
+      final matchesQuery = matchesSmartSearch(query, [name, code]);
       final matchesGroup = !_isWriteoff ||
           _selectedGroup == null ||
           group == _selectedGroup;
