@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../utils/smart_search.dart';
 
 import 'package:flutter/material.dart';
 
@@ -124,7 +125,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     return source.where((plan) {
       final name = plan['name']?.toString().toLowerCase() ?? '';
       final code = plan['code']?.toString().toLowerCase() ?? '';
-      return query.isEmpty || name.contains(query) || code.contains(query);
+      return matchesSmartSearch(query, [name, code]);
     }).toList();
   }
 
