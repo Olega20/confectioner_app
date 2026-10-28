@@ -1,6 +1,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../utils/smart_search.dart';
+
 import '../../data/database_helper.dart';
 
 class ProductsPage extends StatefulWidget {
