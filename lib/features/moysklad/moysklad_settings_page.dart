@@ -112,6 +112,7 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
     setState(() => _saving = true);
     try {
       await _api.saveToken(token);
+      await _loadStatus();
       if (!mounted) return;
       setState(() {
         _configured = true;
