@@ -39,6 +39,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   String _defaultMaterialsStoreName = '';
   final Set<String> _selectedIds = {};
   String _search = '';
+  bool _savedListsExpanded = false;
+  bool _favoritesExpanded = false;
   bool _loading = true;
   final bool _saving = false;
   String? _error;
@@ -468,23 +470,97 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                         children: [
-                          if (_search.isEmpty) ...[
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                              child: Text(
-                                'Избранные техкарты',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
+                          ListTile(
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                            title: Text(
+                              'Сохранённые списки (${_templates.length})',
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                            if (favorites.isEmpty)
+                            trailing: Icon(
+                              _savedListsExpanded
+                                  ? Icons.keyboard_arrow_up
+                                  : Icons.keyboard_arrow_down,
+                            ),
+                            onTap: () => setState(
+                              () => _savedListsExpanded = !_savedListsExpanded,
+                            ),
+                          ),
+                          if (_savedListsExpanded)
+                            if (_templates.isEmpty)
                               const Padding(
                                 padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
                                 child: Text(
-                                  'Избранных пока нет. Найди техкарту через поиск и нажми на звезду.',
+                                  'Списков пока нет. Выдели техкарты долгим нажатием и создай список.',
                                 ),
                               )
                             else
-                              ...favorites.map(_planTile),
+                              ..._templates.map((template) {
+                                final items =
+                                    template['items'] as List? ?? const [];
+                                return Card(
+                                  child: ListTile(
+                                    leading: const CircleAvatar(
+                                      child: Icon(Icons.playlist_add_check),
+                                    ),
+                                    title: Text(
+                                      template['name']?.toString() ?? '',
+                                    ),
+                                    subtitle: Text('${items.length} техкарт'),
+                                    trailing: PopupMenuButton<String>(
+                                      tooltip: 'Действия со списком',
+                                      onSelected: (value) {
+                                        if (value == 'delete') {
+                                          _deleteList(template);
+                                        }
+                                        if (value == 'start') {
+                                          _startList(template);
+                                        }
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                          value: 'start',
+                                          child: Text(
+                                            'Заполнить обязательные поля',
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text('Удалить список'),
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () => _startList(template),
+                                  ),
+                                );
+                              }),
+                          if (_search.isEmpty) ...[
+                            const SizedBox(height: 8),
+                            ListTile(
+                              contentPadding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              title: Text(
+                                'Избранные техкарты (${favorites.length})',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              trailing: Icon(
+                                _favoritesExpanded
+                                    ? Icons.keyboard_arrow_up
+                                    : Icons.keyboard_arrow_down,
+                              ),
+                              onTap: () => setState(
+                                () => _favoritesExpanded = !_favoritesExpanded,
+                              ),
+                            ),
+                            if (_favoritesExpanded)
+                              if (favorites.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                  child: Text(
+                                    'Избранных пока нет. Найди техкарту через поиск и нажми на звезду.',
+                                  ),
+                                )
+                              else
+                                ...favorites.map(_planTile),
                           ] else ...[
                             Padding(
                               padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
@@ -501,49 +577,6 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                             else
                               ...allPlans.map(_planTile),
                           ],
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 20, 4, 4),
-                            child: Text(
-                              'Сохранённые списки',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                          if (_templates.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
-                              child: Text('Списков пока нет. Выдели техкарты долгим нажатием и создай список.'),
-                            )
-                          else
-                            ..._templates.map((template) {
-                              final items = template['items'] as List? ?? const [];
-                              return Card(
-                                child: ListTile(
-                                  leading: const CircleAvatar(
-                                    child: Icon(Icons.playlist_add_check),
-                                  ),
-                                  title: Text(template['name']?.toString() ?? ''),
-                                  subtitle: Text('${items.length} техкарт'),
-                                  trailing: PopupMenuButton<String>(
-                                    tooltip: 'Действия со списком',
-                                    onSelected: (value) {
-                                      if (value == 'delete') _deleteList(template);
-                                      if (value == 'start') _startList(template);
-                                    },
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: 'start',
-                                        child: Text('Заполнить обязательные поля'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text('Удалить список'),
-                                      ),
-                                    ],
-                                  ),
-                                  onTap: () => _startList(template),
-                                ),
-                              );
-                            }),
                         ],
                       ),
                     ),

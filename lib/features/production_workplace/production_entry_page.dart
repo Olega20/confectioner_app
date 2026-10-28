@@ -1,10 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'production_quantity_rules.dart';
+import '../purchases/quantity_keyboard.dart';
 import 'production_catalog_browser_page.dart';
 import 'production_templates_page.dart';
 import 'production_workplace_repository.dart';
@@ -74,7 +73,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       ProductionWorkplaceSyncService();
   final TextEditingController _sourceQuantityController =
       TextEditingController();
+  final FocusNode _sourceQuantityFocusNode = FocusNode();
   final FocusNode _quantityFocusNode = FocusNode();
+  bool _sourceQuantityActive = false;
 
   late List<_EntryDraft> _entries;
   late Map<String, dynamic> _activeTemplate;
@@ -261,6 +262,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   @override
   void dispose() {
     _sourceQuantityController.dispose();
+    _sourceQuantityFocusNode.dispose();
     _quantityFocusNode.dispose();
     for (final entry in _entries) {
       entry.dispose();
@@ -294,14 +296,30 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
   void _focusQuantityField() {
     if (!mounted) return;
+    if (_sourceQuantityActive) {
+      setState(() => _sourceQuantityActive = false);
+    }
     FocusScope.of(context).requestFocus(_quantityFocusNode);
     _quantityFocusNode.requestFocus();
-    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
+  }
+
+  void _focusSourceQuantityField() {
+    if (!mounted) return;
+    setState(() => _sourceQuantityActive = true);
+    FocusScope.of(context).requestFocus(_sourceQuantityFocusNode);
+    _sourceQuantityFocusNode.requestFocus();
+  }
+
+  void _onQuantityKeyboardChanged() {
+    if (mounted) setState(() {});
   }
 
   void _setCurrentIndex(int index) {
     if (index < 0 || index >= _entries.length) return;
-    setState(() => _currentIndex = index);
+    setState(() {
+      _currentIndex = index;
+      _sourceQuantityActive = false;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusQuantityField();
     });
@@ -876,9 +894,12 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+      body: Column(
         children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+              children: [
           Row(
             children: [
               Expanded(
@@ -908,11 +929,13 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                     ),
                     const SizedBox(height: 8),
                     TextField(
-                      controller: _sourceQuantityController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => _focusQuantityField(),
-                      decoration: InputDecoration(
+                        controller: _sourceQuantityController,
+                        focusNode: _sourceQuantityFocusNode,
+                        readOnly: true,
+                        showCursor: true,
+                        enableInteractiveSelection: false,
+                        onTap: _focusSourceQuantityField,
+                        decoration: InputDecoration(
                         labelText: 'Сколько исходного продукта использовано',
                         suffixText: entry.config['sourceUnit']?.toString() ?? 'кг',
                         border: const OutlineInputBorder(),
@@ -953,23 +976,15 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                     controller: entry.quantityController,
                     focusNode: _quantityFocusNode,
                     autofocus: true,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    textInputAction: _currentIndex < _entries.length - 1
-                        ? TextInputAction.next
-                        : TextInputAction.done,
+                    readOnly: true,
+                    showCursor: true,
+                    enableInteractiveSelection: false,
+                    onTap: _focusQuantityField,
                     decoration: InputDecoration(
                       labelText: 'Сколько сделано',
                       suffixText: entry.entryUnit,
                       border: const OutlineInputBorder(),
                     ),
-                    onSubmitted: (_) {
-                      if (_currentIndex < _entries.length - 1) {
-                        _setCurrentIndex(_currentIndex + 1);
-                      } else {
-                        _saveRecord();
-                      }
-                    },
                   ),
                   if (entry.hasConversion) ...[
                     const SizedBox(height: 16),
@@ -1012,51 +1027,64 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              if (_currentIndex > 0)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _saving
-                        ? null
-                        : () => _setCurrentIndex(_currentIndex - 1),
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('Назад'),
+              ],
+            ),
+          ),
+          QuantityKeyboard(
+            controller: _sourceQuantityActive
+                ? _sourceQuantityController
+                : entry.quantityController,
+            enabled: !_saving,
+            onChanged: _onQuantityKeyboardChanged,
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  if (_currentIndex > 0)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _saving
+                            ? null
+                            : () => _setCurrentIndex(_currentIndex - 1),
+                        icon: const Icon(Icons.arrow_back),
+                        label: const Text('Назад'),
+                      ),
+                    ),
+                  if (_currentIndex > 0) const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton.icon(
+                      onPressed: _saving
+                          ? null
+                          : _currentIndex < _entries.length - 1
+                              ? () => _setCurrentIndex(_currentIndex + 1)
+                              : _saveRecord,
+                      icon: _saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              _currentIndex < _entries.length - 1
+                                  ? Icons.arrow_forward
+                                  : Icons.fact_check_outlined,
+                            ),
+                      label: Text(
+                        _saving
+                            ? 'Сохранение…'
+                            : _currentIndex < _entries.length - 1
+                                ? 'Следующая техкарта'
+                                : 'Проверить список',
+                      ),
+                    ),
                   ),
-                ),
-              if (_currentIndex > 0) const SizedBox(width: 10),
-              Expanded(
-                flex: 2,
-                child: FilledButton.icon(
-                  onPressed: _saving
-                      ? null
-                      : _currentIndex < _entries.length - 1
-                          ? () {
-                              _setCurrentIndex(_currentIndex + 1);
-                            }
-                          : _saveRecord,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          _currentIndex < _entries.length - 1
-                              ? Icons.arrow_forward
-                              : Icons.fact_check_outlined,
-                        ),
-                  label: Text(
-                    _saving
-                        ? 'Сохранение…'
-                        : _currentIndex < _entries.length - 1
-                            ? 'Следующая техкарта'
-                            : 'Проверить список',
-                  ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
