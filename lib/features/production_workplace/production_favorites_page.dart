@@ -32,6 +32,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   List<Map<String, dynamic>> _templates = [];
   Set<String> _favoriteIds = {};
   Map<String, Map<String, dynamic>> _planDefaults = {};
+  Map<String, dynamic> _employeeTechCardConfigs = {};
+  String _employeeKey = '';
   String _defaultOrganizationId = '';
   String _defaultOrganizationName = '';
   String _defaultProductsStoreId = '';
@@ -100,6 +102,10 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
             .toLowerCase()
             .compareTo((b['name']?.toString() ?? '').toLowerCase()));
       _templates = values[3];
+      final profile = await _repository.loadProfile();
+      _employeeKey = _repository.employeeProfileKey(profile);
+      _employeeTechCardConfigs =
+          await _repository.loadEmployeeTechCardConfigs(_employeeKey);
       _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
       _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
       _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
@@ -140,6 +146,10 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
 
   Map<String, dynamic> _configFor(Map<String, dynamic> plan) {
     final defaults = _planDefaults[_id(plan)] ?? const <String, dynamic>{};
+    final rawEmployeeConfig = _employeeTechCardConfigs[_id(plan)];
+    final employeeConfig = rawEmployeeConfig is Map
+        ? Map<String, dynamic>.from(rawEmployeeConfig)
+        : const <String, dynamic>{};
     String value(String key, String fallback) {
       final saved = defaults[key]?.toString().trim() ?? '';
       return saved.isNotEmpty ? saved : fallback;
@@ -153,10 +163,11 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
       'materialsStoreId': value('materialsStoreId', _defaultMaterialsStoreId),
       'materialsStoreName': value('materialsStoreName', _defaultMaterialsStoreName),
-      'piecesPerWhole': 1.0,
-      'entryUnit': 'шт',
-      'outputUnit': 'шт',
-      'needsMoySklad': true,
+      'piecesPerWhole': employeeConfig['piecesPerWhole'] ?? 1.0,
+      'defaultQuantity': employeeConfig['defaultQuantity'] ?? 0.0,
+      'entryUnit': employeeConfig['entryUnit'] ?? 'шт',
+      'outputUnit': employeeConfig['outputUnit'] ?? 'шт',
+      'needsMoySklad': employeeConfig['needsMoySklad'] ?? true,
     };
   }
 
@@ -196,8 +207,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       'products_store_name': config['productsStoreName'],
       'materials_store_id': config['materialsStoreId'],
       'materials_store_name': config['materialsStoreName'],
-      'quantity_multiplier': 1.0,
-      'default_quantity': 0.0,
+      'quantity_multiplier': config['piecesPerWhole'] ?? 1.0,
+      'default_quantity': config['defaultQuantity'] ?? 0.0,
       'quantity_unit': 'шт',
       'source_unit': 'шт',
       'config': config,
