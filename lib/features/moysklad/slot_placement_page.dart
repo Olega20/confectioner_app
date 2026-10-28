@@ -197,6 +197,7 @@ class _SlotPlacementPageState extends State<SlotPlacementPage> {
       if (_selectionStoreId != storeId) {
         _selectedZoneByProduct.clear();
         _selectedSlotByProduct.clear();
+        _zeroOutByProduct.clear();
         _selectionStoreId = storeId;
       }
       setState(() {
