@@ -406,11 +406,11 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       if (!mounted) return;
       // Не трогаем позиции за пределами выбранной зоны/ячейки.
       final missingRows = rows.where((row) => row['is_entered'] != 1).toList();
-      final deleteIds = await showDialog<Set<String>>(
+      final zeroIds = await showDialog<Set<String>>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) {
-          final selectedForDeletion = <String>{};
+          final selectedForZero = <String>{};
           return StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
               title: const Text('Пустые строки инвентаризации'),
@@ -421,7 +421,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Пустых строк: ${missingRows.length}. Отметь те, которые нужно удалить из документа МойСклад. Остальные будут отправлены с количеством 0.',
+                      'Пустых строк: ${missingRows.length}. Отметь галочкой позиции, которые нужно оставить в инвентаризации с количеством 0. Строки без галочки будут удалены из документа МойСклад.',
                     ),
                     const SizedBox(height: 8),
                     Expanded(
@@ -433,7 +433,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                                 final row = missingRows[index];
                                 final positionId = row['position_id']?.toString() ?? '';
                                 return CheckboxListTile(
-                                  value: selectedForDeletion.contains(positionId),
+                                  value: selectedForZero.contains(positionId),
                                   controlAffinity: ListTileControlAffinity.leading,
                                   title: Text(row['product_name']?.toString() ?? 'Номенклатура'),
                                   subtitle: Text(
@@ -445,9 +445,9 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                                       ? null
                                       : (checked) => setDialogState(() {
                                           if (checked == true) {
-                                            selectedForDeletion.add(positionId);
+                                            selectedForZero.add(positionId);
                                           } else {
-                                            selectedForDeletion.remove(positionId);
+                                            selectedForZero.remove(positionId);
                                           }
                                         }),
                                 );
@@ -455,7 +455,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                             ),
                     ),
                     const SizedBox(height: 8),
-                    Text('Отмечено для удаления: ${selectedForDeletion.length}'),
+                    Text('Отмечено для обнуления: ${selectedForZero.length}'),
                   ],
                 ),
               ),
@@ -467,7 +467,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                 FilledButton(
                   onPressed: () => Navigator.pop(
                     dialogContext,
-                    Set<String>.from(selectedForDeletion),
+                    Set<String>.from(selectedForZero),
                   ),
                   child: const Text('Продолжить'),
                 ),
@@ -476,7 +476,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           );
         },
       );
-      if (deleteIds == null || !mounted) return;
+      if (zeroIds == null || !mounted) return;
 
       final deleteFailedIds = <String>{};
       var deleted = 0;
@@ -486,7 +486,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       // превращаем такую позицию в ноль: это было бы неожиданным действием.
       for (final row in missingRows) {
         final positionId = row['position_id']?.toString() ?? '';
-        if (!deleteIds.contains(positionId)) continue;
+        if (zeroIds.contains(positionId)) continue;
         try {
           await _api.deleteInventoryPosition(
             inventoryId: widget.inventoryId,
@@ -529,7 +529,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       for (final row in missingRows) {
         final positionId = row['position_id']?.toString() ?? '';
         if (positionId.isEmpty ||
-            deleteIds.contains(positionId) ||
+            !zeroIds.contains(positionId) ||
             deleteFailedIds.contains(positionId)) {
           continue;
         }
