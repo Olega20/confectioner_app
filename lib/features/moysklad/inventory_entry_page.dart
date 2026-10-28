@@ -168,7 +168,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
         if (cached.isNotEmpty) {
           await _readLocalItems(db);
           if (mounted) {
-            setState(() => _loadError = 'Нет связи с МойСклад. Используются сохранённые позиции; отправка потребует соединения.');
+            setState(() => _loadError = 'Нет связи с МойСклад. Ошибка: $error\nИспользуются сохранённые позиции; отправка потребует соединения.');
           }
           return;
         }
@@ -678,7 +678,37 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _items.isEmpty
-              ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_loadError ?? 'Нет позиций', textAlign: TextAlign.center)))
+              ? Column(
+                  children: [
+                    if (_operationError != null || _loadError != null)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Material(
+                          color: Theme.of(context).colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: SelectableText(_operationError ?? _loadError!)),
+                                IconButton(
+                                  tooltip: 'Копировать текст ошибки',
+                                  onPressed: () async {
+                                    await Clipboard.setData(ClipboardData(text: _operationError ?? _loadError!));
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Текст ошибки скопирован.')));
+                                  },
+                                  icon: const Icon(Icons.copy),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_loadError ?? 'Нет позиций', textAlign: TextAlign.center)))),
+                  ],
+                )
               : Column(
                   children: [
                     if (_operationError != null || _loadError != null)
