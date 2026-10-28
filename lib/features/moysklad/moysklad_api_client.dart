@@ -565,9 +565,10 @@ class MoySkladApiClient {
     }
 
     final entity = writeOff ? 'loss' : 'enter';
+    final number = await getNextProcessingNumber();
     final organization = await _requireDefaultOrganizationMeta();
     final payload = <String, dynamic>{
-      'name': 'LZakup — обнуление — ${writeOff ? 'списание' : 'оприходование'} — ${store['name']?.toString() ?? 'склад'}',
+      'name': number,
       'description': writeOff
           ? 'Черновик LZakup для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
           : 'Черновик LZakup для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
@@ -650,9 +651,10 @@ class MoySkladApiClient {
     final description = isCorrection
         ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
         : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
+    final number = await getNextProcessingNumber();
     final organization = await _requireDefaultOrganizationMeta();
     final response = await _request('/entity/move', method: 'POST', requestBody: {
-      'name': 'LZakup — $nameSuffix — $storeName',
+      'name': number,
       'description': description,
       'applicable': false,
       'organization': organization,
