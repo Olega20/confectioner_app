@@ -15,7 +15,6 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
   bool _configured = false;
   bool _saving = false;
   bool _obscure = true;
-  bool _loadingOrganizations = false;
   String? _organizationId;
   String _organizationName = '';
   List<Map<String, dynamic>> _organizations = [];
