@@ -200,9 +200,15 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
     if (!mounted) return;
     _allItems = rows.map((row) => Map<String, Object?>.from(row)).toList();
     final zones = _availableZones();
-    if (_selectedZoneId != null && !zones.any((row) => row['id'] == _selectedZoneId)) _selectedZoneId = null;
+    if (_selectedZoneId != null &&
+        !zones.any((row) => row['id'] == _selectedZoneId)) {
+      _selectedZoneId = null;
+    }
     final slots = _availableSlots();
-    if (_selectedSlotId != null && !slots.any((row) => row['id'] == _selectedSlotId)) _selectedSlotId = null;
+    if (_selectedSlotId != null &&
+        !slots.any((row) => row['id'] == _selectedSlotId)) {
+      _selectedSlotId = null;
+    }
     _applyFilters(savedIndex: savedIndex);
     setState(() {
       _loading = false;
@@ -676,7 +682,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                         child: Column(children: [
                           DropdownButtonFormField<String?>(
-                            value: _selectedZoneId,
+                            initialValue: _selectedZoneId,
                             isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Зона', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
                             items: [
@@ -687,7 +693,7 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                           ),
                           const SizedBox(height: 8),
                           DropdownButtonFormField<String?>(
-                            value: _selectedSlotId,
+                            initialValue: _selectedSlotId,
                             isExpanded: true,
                             decoration: const InputDecoration(labelText: 'Ячейка', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
                             items: [
