@@ -726,15 +726,24 @@ class MoySkladApiClient {
   /// Quantities start at zero so the user must enter actual counts in the app.
   Future<Map<String, dynamic>> createInventoryForProducts({
     required String storeId,
+    required String organizationId,
     required List<Map<String, dynamic>> products,
     String description = '',
   }) async {
-    if (storeId.trim().isEmpty || products.isEmpty) {
+    if (storeId.trim().isEmpty ||
+        organizationId.trim().isEmpty ||
+        products.isEmpty) {
       throw const MoySkladApiException(
-        'Для создания инвентаризации нужны склад и хотя бы один товар.',
+        'Для создания инвентаризации нужны организация, склад и хотя бы один товар.',
       );
     }
-    final organization = await _requireDefaultOrganizationMeta();
+    final organization = <String, dynamic>{
+      'meta': {
+        'href': '$_baseUrl/entity/organization/$organizationId',
+        'type': 'organization',
+        'mediaType': 'application/json',
+      },
+    };
     final store = <String, dynamic>{
       'meta': {
         'href': '$_baseUrl/entity/store/$storeId',
