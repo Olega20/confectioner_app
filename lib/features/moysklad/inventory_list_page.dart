@@ -94,6 +94,18 @@ class _InventoryListPageState extends State<InventoryListPage> {
         }
         return result;
       }
+      int depthOf(String groupId) {
+        var depth = 0;
+        var current = groupMap[groupId];
+        final seen = <String>{groupId};
+        while (current != null) {
+          final parentId = parentOf(current);
+          if (parentId.isEmpty || !seen.add(parentId)) break;
+          depth++;
+          current = groupMap[parentId];
+        }
+        return depth.clamp(0, 8);
+      }
       final sortedGroups = [...groups]..sort((x, y) =>
           (x['name']?.toString() ?? '').toLowerCase().compareTo(
               (y['name']?.toString() ?? '').toLowerCase()));
@@ -149,6 +161,10 @@ class _InventoryListPageState extends State<InventoryListPage> {
                             for (final group in sortedGroups)
                               CheckboxListTile(
                                 dense: true,
+                                contentPadding: EdgeInsets.only(
+                                  left: 8 + depthOf(idOf(group)) * 14,
+                                  right: 8,
+                                ),
                                 value: selectedGroups.contains(idOf(group)),
                                 title: Text(group['name']?.toString() ?? 'Без названия'),
                                 controlAffinity: ListTileControlAffinity.leading,
