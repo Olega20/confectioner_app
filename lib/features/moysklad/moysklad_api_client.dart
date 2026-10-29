@@ -462,7 +462,18 @@ class MoySkladApiClient {
     if (rows.isEmpty) return '001';
 
     final name = rows.first['name']?.toString().trim() ?? '';
-    final match = RegExp(r'^(\\d+)
+    final match = RegExp(r'^(\d+)$').firstMatch(name);
+    if (match == null) return '001';
+
+    final digits = match.group(1)!;
+    final number = int.tryParse(digits);
+    if (number == null) {
+      throw MoySkladApiException(
+        'Не удалось прочитать номер последней инвентаризации: "$name".',
+      );
+    }
+    return (number + 1).toString().padLeft(digits.length, '0');
+  }
 
   Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
       _request('/entity/uom/$unitId');
