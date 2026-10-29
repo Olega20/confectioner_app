@@ -197,7 +197,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
                       child: ListView.separated(
                         padding: const EdgeInsets.all(12),
                         itemCount: _documents.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
                           final document = _documents[index];
                           final id = _idOf(document);
@@ -677,7 +677,7 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String?>(
-                              value: _zoneId,
+                              initialValue: _zoneId,
                               isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Выбрать зону',
@@ -701,7 +701,7 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: DropdownButtonFormField<String?>(
-                              value: _slotId,
+                              initialValue: _slotId,
                               isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Выбрать ячейку',
