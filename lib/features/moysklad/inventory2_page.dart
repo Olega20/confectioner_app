@@ -1,0 +1,781 @@
+import 'package:flutter/material.dart';
+
+import '../purchases/quantity_keyboard.dart';
+import 'moysklad_api_client.dart';
+import 'moysklad_settings_page.dart';
+
+/// Independent inventory workflow. It deliberately owns its list, filters,
+/// entry state, and final review instead of routing through InventoryListPage.
+class Inventory2Page extends StatefulWidget {
+  const Inventory2Page({super.key});
+
+  @override
+  State<Inventory2Page> createState() => _Inventory2PageState();
+}
+
+class _Inventory2PageState extends State<Inventory2Page> {
+  final MoySkladApiClient _api = MoySkladApiClient();
+  List<Map<String, dynamic>> _documents = [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  String _idOf(Map row) {
+    final id = row['id']?.toString();
+    if (id != null && id.isNotEmpty) return id;
+    final href = ((row['meta'] as Map?)?['href'])?.toString() ?? '';
+    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+    return parts.isEmpty ? '' : parts.last;
+  }
+
+  DateTime _moment(Map<String, dynamic> row) =>
+      DateTime.tryParse(row['moment']?.toString() ?? '') ??
+      DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const MoySkladSettingsPage()),
+    );
+    if (mounted) await _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      if (!await _api.isConfigured) {
+        if (!mounted) return;
+        setState(() {
+          _documents = [];
+          _loading = false;
+          _error = 'Сначала подключи МойСклад и сохрани токен в настройках.';
+        });
+        return;
+      }
+      final documents = await _api.getInventories().timeout(
+        const Duration(seconds: 90),
+      );
+      documents.sort((a, b) => _moment(b).compareTo(_moment(a)));
+      if (!mounted) return;
+      setState(() {
+        _documents = documents;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(seconds: 10),
+          content: Text('Инвента 2: не удалось получить список из МойСклад: $error'),
+        ),
+      );
+    }
+  }
+
+  String _displayDate(Map<String, dynamic> row) {
+    final value = row['moment']?.toString() ?? '';
+    final date = DateTime.tryParse(value);
+    if (date == null) return value.isEmpty ? 'Дата не указана' : value;
+    final local = date.toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${two(local.day)}.${two(local.month)}.${local.year} '
+        '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Инвента 2'),
+        actions: [
+          IconButton(
+            tooltip: 'Настройки МойСклад',
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
+            tooltip: 'Обновить список',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Card(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.error_outline_rounded, size: 32),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Не удалось загрузить инвентаризации',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 8),
+                            SelectableText(_error!),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: _refresh,
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Повторить'),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _openSettings,
+                                  icon: const Icon(Icons.settings),
+                                  label: const Text('Настройки'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : _documents.isEmpty
+                  ? RefreshIndicator(
+                      onRefresh: _refresh,
+                      child: ListView(
+                        children: const [
+                          SizedBox(height: 180),
+                          Center(child: Text('МойСклад не вернул ни одной инвентаризации.')),
+                        ],
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _refresh,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(12),
+                        itemCount: _documents.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        itemBuilder: (context, index) {
+                          final document = _documents[index];
+                          final id = _idOf(document);
+                          final name = document['name']?.toString().trim().isNotEmpty == true
+                              ? document['name'].toString()
+                              : 'Инвентаризация ${document['code'] ?? ''}';
+                          final store = (document['store'] as Map?)?['name']?.toString()
+                              ?? 'Склад не указан';
+                          final state = document['applicable'] == true
+                              ? 'Проведена'
+                              : 'Черновик / не проведена';
+                          return Card(
+                            child: ListTile(
+                              leading: const CircleAvatar(
+                                child: Icon(Icons.fact_check_outlined),
+                              ),
+                              title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              subtitle: Text('${_displayDate(document)} · $store\n$state'),
+                              isThreeLine: true,
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: id.isEmpty
+                                  ? null
+                                  : () async {
+                                      await Navigator.of(context).push<void>(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => _Inventory2EntryPage(
+                                            api: _api,
+                                            inventoryId: id,
+                                            inventoryName: name,
+                                          ),
+                                        ),
+                                      );
+                                      if (mounted) await _refresh();
+                                    },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+    );
+  }
+}
+
+class _Inventory2EntryPage extends StatefulWidget {
+  const _Inventory2EntryPage({
+    required this.api,
+    required this.inventoryId,
+    required this.inventoryName,
+  });
+
+  final MoySkladApiClient api;
+  final String inventoryId;
+  final String inventoryName;
+
+  @override
+  State<_Inventory2EntryPage> createState() => _Inventory2EntryPageState();
+}
+
+class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
+  final TextEditingController _quantity = TextEditingController();
+  List<Map<String, dynamic>> _allPositions = [];
+  List<Map<String, dynamic>> _visiblePositions = [];
+  final Map<String, String> _values = {};
+  final Map<String, String> _zoneNames = {};
+  final Map<String, String> _slotNames = {};
+  String? _zoneId;
+  String? _slotId;
+  int _index = 0;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _quantity.dispose();
+    super.dispose();
+  }
+
+  String _idOf(Object? value) {
+    if (value is! Map) return '';
+    final id = value['id']?.toString();
+    if (id != null && id.isNotEmpty) return id;
+    final href = value['meta']?['href']?.toString() ?? '';
+    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+    return parts.isEmpty ? '' : parts.last;
+  }
+
+  String _nameOf(Object? value, {String fallback = ''}) {
+    if (value is! Map) return fallback;
+    final name = value['name']?.toString().trim() ?? '';
+    return name.isEmpty ? fallback : name;
+  }
+
+  String _positionId(Map<String, dynamic> row) => _idOf(row);
+
+  String _productName(Map<String, dynamic> row) =>
+      _nameOf(row['assortment'], fallback: row['name']?.toString() ?? 'Номенклатура');
+
+  String _unit(Map<String, dynamic> row) {
+    final direct = row['uom'];
+    final fromAssortment = (row['assortment'] as Map?)?['uom'];
+    return _nameOf(direct, fallback: _nameOf(fromAssortment, fallback: 'Ед. изм. не указана'));
+  }
+
+  double? _parseQuantity(String value) {
+    final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
+    if (parsed == null || !parsed.isFinite || parsed < 0) return null;
+    return parsed;
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final positions = await widget.api.getInventoryPositions(widget.inventoryId)
+          .timeout(const Duration(seconds: 90));
+      final zones = <String, String>{};
+      final slots = <String, String>{};
+      for (final row in positions) {
+        final slot = row['slot'];
+        final zone = slot is Map ? slot['zone'] : null;
+        final zoneId = _idOf(zone);
+        final slotId = _idOf(slot);
+        if (zoneId.isNotEmpty) zones[zoneId] = _nameOf(zone, fallback: 'Зона без названия');
+        if (slotId.isNotEmpty) slots[slotId] = _nameOf(slot, fallback: 'Ячейка без названия');
+      }
+      positions.sort((a, b) {
+        final zoneA = _nameOf((a['slot'] as Map?)?['zone']).toLowerCase();
+        final zoneB = _nameOf((b['slot'] as Map?)?['zone']).toLowerCase();
+        final zoneCompare = zoneA.compareTo(zoneB);
+        if (zoneCompare != 0) return zoneCompare;
+        final slotA = _nameOf(a['slot']).toLowerCase();
+        final slotB = _nameOf(b['slot']).toLowerCase();
+        final slotCompare = slotA.compareTo(slotB);
+        if (slotCompare != 0) return slotCompare;
+        return _productName(a).toLowerCase().compareTo(_productName(b).toLowerCase());
+      });
+      if (!mounted) return;
+      setState(() {
+        _allPositions = positions;
+        _zoneNames
+          ..clear()
+          ..addAll(zones);
+        _slotNames
+          ..clear()
+          ..addAll(slots);
+        _loading = false;
+        _applyFilters();
+        _loadCurrentValue();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.toString();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(seconds: 10),
+          content: Text('Не удалось загрузить позиции инвентаризации: $error'),
+        ),
+      );
+    }
+  }
+
+  void _applyFilters() {
+    _visiblePositions = _allPositions.where((row) {
+      final slot = row['slot'];
+      final zone = slot is Map ? slot['zone'] : null;
+      final zoneId = _idOf(zone);
+      final slotId = _idOf(slot);
+      if (_zoneId != null && zoneId != _zoneId) return false;
+      if (_slotId != null && slotId != _slotId) return false;
+      return true;
+    }).toList();
+    _index = _visiblePositions.isEmpty
+        ? 0
+        : _index.clamp(0, _visiblePositions.length - 1).toInt();
+  }
+
+  void _loadCurrentValue() {
+    if (_visiblePositions.isEmpty) {
+      _quantity.clear();
+      return;
+    }
+    final id = _positionId(_visiblePositions[_index]);
+    _quantity.text = _values[id] ?? '';
+  }
+
+  void _rememberCurrent() {
+    if (_visiblePositions.isEmpty) return;
+    final id = _positionId(_visiblePositions[_index]);
+    _values[id] = _quantity.text.trim();
+  }
+
+  List<MapEntry<String, String>> get _sortedZones {
+    final values = _zoneNames.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    return values;
+  }
+
+  List<MapEntry<String, String>> get _sortedSlots {
+    final values = _slotNames.entries.where((entry) {
+      if (_zoneId == null) return true;
+      final match = _allPositions.any((row) {
+        final slot = row['slot'];
+        final zone = slot is Map ? slot['zone'] : null;
+        return _idOf(slot) == entry.key && _idOf(zone) == _zoneId;
+      });
+      return match;
+    }).toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    return values;
+  }
+
+  Future<void> _changeZone(String? id) async {
+    if (_busy) return;
+    _rememberCurrent();
+    setState(() {
+      _zoneId = id;
+      _slotId = null;
+      _applyFilters();
+      _loadCurrentValue();
+    });
+  }
+
+  Future<void> _changeSlot(String? id) async {
+    if (_busy) return;
+    _rememberCurrent();
+    setState(() {
+      _slotId = id;
+      _applyFilters();
+      _loadCurrentValue();
+    });
+  }
+
+  Future<void> _goTo(int next) async {
+    if (_busy || next < 0 || next >= _visiblePositions.length) return;
+    _rememberCurrent();
+    final text = _quantity.text.trim();
+    if (text.isNotEmpty && _parseQuantity(text) == null) {
+      _message('Введи корректное количество или очисти поле, чтобы пропустить позицию.');
+      return;
+    }
+    setState(() {
+      _index = next;
+      _loadCurrentValue();
+    });
+  }
+
+  void _message(String text, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        content: Text(text),
+      ),
+    );
+  }
+
+  Future<Set<String>?> _reviewMissing(List<Map<String, dynamic>> missing) async {
+    final selected = <String>{};
+    return showDialog<Set<String>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Проверить пропущенные позиции'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: MediaQuery.of(context).size.height * 0.58,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Не заполнено: ${missing.length}. Галочка означает «записать 0». '
+                  'Без галочки позиция будет удалена из этой инвентаризации в МойСклад.',
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: missing.isEmpty
+                      ? const Center(child: Text('Пропущенных позиций нет.'))
+                      : ListView.builder(
+                          itemCount: missing.length,
+                          itemBuilder: (context, index) {
+                            final row = missing[index];
+                            final id = _positionId(row);
+                            return CheckboxListTile(
+                              value: selected.contains(id),
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(_productName(row)),
+                              subtitle: Text(_unit(row)),
+                              onChanged: (checked) => setDialogState(() {
+                                if (checked == true) {
+                                  selected.add(id);
+                                } else {
+                                  selected.remove(id);
+                                }
+                              }),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, Set<String>.from(selected)),
+              child: const Text('Подтвердить'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _finish() async {
+    if (_busy || _visiblePositions.isEmpty) return;
+    _rememberCurrent();
+    final invalid = _values.entries.where((entry) {
+      return entry.value.isNotEmpty && _parseQuantity(entry.value) == null;
+    }).toList();
+    if (invalid.isNotEmpty) {
+      _message('Есть некорректные количества. Исправь их перед завершением.', error: true);
+      return;
+    }
+
+    final missing = _visiblePositions.where((row) {
+      return (_values[_positionId(row)] ?? '').isEmpty;
+    }).toList();
+    final zeroIds = await _reviewMissing(missing);
+    if (zeroIds == null || !mounted) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var updated = 0;
+    var deleted = 0;
+    final failures = <String>[];
+    try {
+      for (final row in _visiblePositions) {
+        final id = _positionId(row);
+        if (id.isEmpty) {
+          failures.add('${_productName(row)}: нет ID позиции');
+          continue;
+        }
+        final raw = _values[id] ?? '';
+        final isMissing = raw.isEmpty;
+        try {
+          if (isMissing && !zeroIds.contains(id)) {
+            await widget.api.deleteInventoryPosition(
+              inventoryId: widget.inventoryId,
+              positionId: id,
+            ).timeout(const Duration(seconds: 35));
+            deleted++;
+          } else {
+            final value = isMissing ? 0.0 : _parseQuantity(raw)!;
+            await widget.api.updateInventoryPosition(
+              inventoryId: widget.inventoryId,
+              positionId: id,
+              quantity: value,
+            ).timeout(const Duration(seconds: 35));
+            updated++;
+          }
+        } catch (error) {
+          failures.add('${_productName(row)}: $error');
+        }
+      }
+      if (!mounted) return;
+      if (failures.isEmpty) {
+        _message('Готово. Обновлено: $updated, удалено из документа: $deleted. '
+            'Документ не проводился — проверь его в МойСклад.');
+        Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _error = 'Часть операций не выполнена (${failures.length}):\n'
+              '${failures.take(8).join('\n')}';
+        });
+        _message('Завершено с ошибками. Проверь красное сообщение и повтори после проверки МойСклад.', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final current = _visiblePositions.isEmpty ? null : _visiblePositions[_index];
+    final zones = _sortedZones;
+    final slots = _sortedSlots;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.inventoryName, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            tooltip: 'Перезагрузить позиции',
+            onPressed: _busy ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null && _allPositions.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.error_outline, color: colors.error, size: 40),
+                        const SizedBox(height: 10),
+                        SelectableText(_error!),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Повторить'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String?>(
+                              value: _zoneId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Выбрать зону',
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              ),
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text('Все зоны'),
+                                ),
+                                for (final zone in zones)
+                                  DropdownMenuItem<String?>(
+                                    value: zone.key,
+                                    child: Text(zone.value, overflow: TextOverflow.ellipsis),
+                                  ),
+                              ],
+                              onChanged: _busy ? null : _changeZone,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String?>(
+                              value: _slotId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Выбрать ячейку',
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              ),
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text('Все ячейки'),
+                                ),
+                                for (final slot in slots)
+                                  DropdownMenuItem<String?>(
+                                    value: slot.key,
+                                    child: Text(slot.value, overflow: TextOverflow.ellipsis),
+                                  ),
+                              ],
+                              onChanged: _busy ? null : _changeSlot,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_error != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: colors.errorContainer,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: SelectableText(_error!),
+                      ),
+                    Expanded(
+                      child: current == null
+                          ? const Center(child: Text('В выбранной зоне или ячейке нет позиций.'))
+                          : ListView(
+                              padding: const EdgeInsets.all(12),
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Позиция ${_index + 1} из ${_visiblePositions.length}',
+                                        style: Theme.of(context).textTheme.labelLarge,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: _busy || _index == 0 ? null : () => _goTo(_index - 1),
+                                      child: const Text('Назад'),
+                                    ),
+                                    TextButton(
+                                      onPressed: _busy || _index >= _visiblePositions.length - 1
+                                          ? null
+                                          : () => _goTo(_index + 1),
+                                      child: const Text('Далее'),
+                                    ),
+                                  ],
+                                ),
+                                Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _productName(current),
+                                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text('Единица: ${_unit(current)}'),
+                                        Text('Зона: ${_nameOf((current['slot'] as Map?)?['zone'], fallback: 'Не указана')}'),
+                                        Text('Ячейка: ${_nameOf(current['slot'], fallback: 'Не указана')}'),
+                                        Text('По документу: ${current['quantity'] ?? current['calculatedQuantity'] ?? '—'}'),
+                                        const SizedBox(height: 16),
+                                        TextField(
+                                          controller: _quantity,
+                                          readOnly: true,
+                                          showCursor: false,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Фактическое количество',
+                                            border: OutlineInputBorder(),
+                                            suffixText: 'ввод с клавиатуры ниже',
+                                          ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        QuantityKeyboard(
+                                          controller: _quantity,
+                                          enabled: !_busy,
+                                          onChanged: _rememberCurrent,
+                                          height: 270,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        OutlinedButton.icon(
+                                          onPressed: _busy ? null : () {
+                                            _quantity.clear();
+                                            _rememberCurrent();
+                                          },
+                                          icon: const Icon(Icons.skip_next_rounded),
+                                          label: const Text('Пропустить позицию'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _busy ? null : _finish,
+                            icon: _busy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.check_circle_outline),
+                            label: Text(_busy ? 'Сохранение в МойСклад…' : 'Завершить и проверить пропуски'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+    );
+  }
+}
