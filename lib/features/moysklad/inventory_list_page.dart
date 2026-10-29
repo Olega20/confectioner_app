@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'moysklad_api_client.dart';
+import 'moysklad_settings_page.dart';
+import 'inventory_entry_page.dart';
 
-/// Read-only list of all inventory documents in MoySklad.
 class InventoryListPage extends StatefulWidget {
   const InventoryListPage({super.key});
 
@@ -11,7 +12,7 @@ class InventoryListPage extends StatefulWidget {
 }
 
 class _InventoryListPageState extends State<InventoryListPage> {
-  final MoySkladApiClient _api = MoySkladApiClient();
+  final _api = MoySkladApiClient();
   List<Map<String, dynamic>> _inventories = [];
   bool _loading = true;
   String? _error;
@@ -19,24 +20,30 @@ class _InventoryListPageState extends State<InventoryListPage> {
   @override
   void initState() {
     super.initState();
-    _loadInventories();
+    _load();
   }
 
-  Future<void> _loadInventories() async {
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const MoySkladSettingsPage()),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       if (!await _api.isConfigured) {
-        throw const MoySkladApiException(
-          'МойСклад не настроен. Добавь токен в настройках МойСклад.',
-        );
+        if (mounted) setState(() => _loading = false);
+        return;
       }
-      final rows = await _api.getInventories();
+      final inventories = await _api.getInventories();
       if (!mounted) return;
       setState(() {
-        _inventories = rows;
+        _inventories = inventories;
         _loading = false;
       });
     } catch (error) {
@@ -48,98 +55,129 @@ class _InventoryListPageState extends State<InventoryListPage> {
     }
   }
 
-  String _documentId(Map<String, dynamic> row) {
-    final directId = row['id']?.toString().trim() ?? '';
-    if (directId.isNotEmpty) return directId;
-    final href = ((row['meta'] as Map?)?['href'])?.toString() ?? '';
+  String _inventoryId(Map<String, dynamic> row) {
+    final id = row['id']?.toString();
+    if (id != null && id.isNotEmpty) return id;
+    final href = (row['meta'] as Map?)?['href']?.toString() ?? '';
     final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-    return parts.isEmpty ? 'ID не указан' : parts.last;
+    return parts.isEmpty ? '' : parts.last;
   }
 
   @override
   Widget build(BuildContext context) {
+    final configuredFuture = _api.isConfigured;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Просмотр инвентаризаций'),
+        title: const Text('Инвентаризация'),
         actions: [
           IconButton(
+            tooltip: 'Настройки МойСклад',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _openSettings,
+          ),
+          IconButton(
             tooltip: 'Обновить список',
-            onPressed: _loading ? null : _loadInventories,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _loading ? null : _load,
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, size: 40, color: Colors.red),
-                        const SizedBox(height: 12),
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _loadInventories,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Повторить'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : _inventories.isEmpty
-                  ? const Center(child: Text('Инвентаризации не найдены.'))
-                  : RefreshIndicator(
-                      onRefresh: _loadInventories,
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.all(12),
-                        itemCount: _inventories.length,
-                        separatorBuilder: (context, index) => const SizedBox(height: 6),
-                        itemBuilder: (context, index) {
-                          final row = _inventories[index];
-                          final number = row['name']?.toString().trim();
-                          final displayNumber =
-                              number == null || number.isEmpty ? 'Без номера' : number;
-                          return Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Номер: $displayNumber',
-                                    style: Theme.of(context).textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  SelectableText(
-                                    'ID: ${_documentId(row)}',
-                                    style: Theme.of(context).textTheme.bodyMedium,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-      bottomNavigationBar: !_loading && _error == null
-          ? SafeArea(
+      body: FutureBuilder<bool>(
+        future: configuredFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done || _loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.data != true) {
+            return Center(
               child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  'Всего инвентаризаций: ${_inventories.length}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined, size: 48),
+                    const SizedBox(height: 12),
+                    const Text('Сначала подключи МойСклад и сохрани токен.'),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _openSettings,
+                      icon: const Icon(Icons.link_rounded),
+                      label: const Text('Настроить подключение'),
+                    ),
+                  ],
                 ),
               ),
-            )
-          : null,
+            );
+          }
+          if (_error != null) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.error_outline_rounded, size: 42),
+                    const SizedBox(height: 12),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Повторить'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (_inventories.isEmpty) {
+            return const Center(child: Text('В МойСклад нет доступных инвентаризаций.'));
+          }
+          return RefreshIndicator(
+            onRefresh: _load,
+            child: ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: _inventories.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 6),
+              itemBuilder: (context, index) {
+                final inventory = _inventories[index];
+                final name = inventory['name']?.toString().trim().isNotEmpty == true
+                    ? inventory['name'].toString()
+                    : 'Инвентаризация ${inventory['code'] ?? ''}';
+                final store = (inventory['store'] as Map?)?['name']?.toString() ?? 'Склад не указан';
+                final moment = inventory['moment']?.toString() ?? '';
+                return Card(
+                  child: ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.fact_check_outlined)),
+                    title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('$store${moment.isEmpty ? '' : '\n$moment'}'),
+                    isThreeLine: moment.isNotEmpty,
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () {
+                      final id = _inventoryId(inventory);
+                      if (id.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('У документа отсутствует идентификатор API.')),
+                        );
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => InventoryEntryPage(
+                            inventoryId: id,
+                            inventoryName: name,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }
+
