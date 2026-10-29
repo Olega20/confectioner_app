@@ -14,6 +14,9 @@ class MoySkladProductsPage extends StatefulWidget {
 class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   final _api = MoySkladApiClient();
   final _searchController = TextEditingController();
+  // Keep the product list's scroll position stable when a product is hidden
+  // or its storage assignment is updated.
+  final _productsScrollController = ScrollController();
   List<Map<String, dynamic>> _products = [];
   List<Map<String, dynamic>> _groups = [];
   List<Map<String, Object?>> _warehouses = [];
@@ -34,6 +37,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _productsScrollController.dispose();
     super.dispose();
   }
 
@@ -533,6 +537,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
                       child: RefreshIndicator(
                         onRefresh: _load,
                         child: ListView(
+                          controller: _productsScrollController,
                           padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                           children: [
                             if (filtered.isEmpty)
