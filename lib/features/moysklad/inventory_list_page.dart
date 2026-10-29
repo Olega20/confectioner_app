@@ -17,6 +17,58 @@ class _InventoryListPageState extends State<InventoryListPage> {
   bool _loading = true;
   String? _error;
 
+  Future<void> _searchByNumber() async {
+    final controller = TextEditingController();
+    final number = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Найти инвентаризацию'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Номер документа'),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Найти')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (number == null || number.trim().isEmpty || !mounted) return;
+    try {
+      final matches = await _api.searchInventoriesByNumber(number);
+      if (!mounted) return;
+      if (matches.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Инвентаризация №$number не найдена в ответе МойСклад.')),
+        );
+        return;
+      }
+      final match = matches.first;
+      final id = _inventoryId(match);
+      final name = match['name']?.toString().trim().isNotEmpty == true
+          ? match['name'].toString()
+          : 'Инвентаризация $number';
+      if (id.isEmpty) {
+        throw const MoySkladApiException('У документа отсутствует идентификатор API.');
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => InventoryEntryPage(inventoryId: id, inventoryName: name),
+        ),
+      );
+      if (mounted) await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось открыть инвентаризацию: $error'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -74,6 +126,11 @@ class _InventoryListPageState extends State<InventoryListPage> {
             tooltip: 'Настройки МойСклад',
             icon: const Icon(Icons.settings_outlined),
             onPressed: _openSettings,
+          ),
+          IconButton(
+            tooltip: 'Найти по номеру',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: _searchByNumber,
           ),
           IconButton(
             tooltip: 'Обновить список',
