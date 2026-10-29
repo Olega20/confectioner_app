@@ -394,6 +394,6 @@ class _LocalLocationOption {
   final String locationName;
   final bool clearAssignment;
 
-  String get key => '${warehouseId}:${locationId ?? 'all'}';
+  String get key => '$warehouseId:${locationId ?? 'all'}';
   String get label => '$warehouseName · $locationName';
 }
