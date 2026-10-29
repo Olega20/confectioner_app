@@ -336,6 +336,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
           'Места хранения приложения: ${locations.where((row) => selectedLocations.contains(row['id'])).map((row) => row['name']).join(', ')}',
       ].join('; ');
       final stockRows = await _api.getStockByStoreCurrent(storeId!);
+      if (!mounted) return;
       final stockByProductId = <String, double>{};
       for (final row in stockRows) {
         final productId = row['assortmentId']?.toString() ?? '';
