@@ -728,6 +728,7 @@ class MoySkladApiClient {
     required String storeId,
     required String organizationId,
     required List<Map<String, dynamic>> products,
+    Map<String, double> quantitiesByProductId = const {},
     String description = '',
   }) async {
     if (storeId.trim().isEmpty ||
@@ -793,7 +794,7 @@ class MoySkladApiClient {
             'mediaType': 'application/json',
           },
         },
-        'quantity': 0,
+        'quantity': quantitiesByProductId[productId] ?? 0,
       });
     }
     if (positions.isEmpty) {
