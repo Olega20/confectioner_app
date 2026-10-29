@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 24,
+      version: 25,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -40,7 +40,7 @@ class DatabaseHelper {
         await _createMoySkladHiddenProductsTable(db);
         await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 24}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await db.insert('app_info', {'id': 1, 'schema_version': 25}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -318,6 +318,19 @@ class DatabaseHelper {
         if (oldVersion < 24) {
           await _createMoySkladHiddenProductsTable(db);
           await db.insert('app_info', {'id': 1, 'schema_version': 24}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 25) {
+          final sessionColumns = await db.rawQuery('PRAGMA table_info(inventory_sessions)');
+          if (!sessionColumns.any((column) => column['name'] == 'store_id')) {
+            await db.execute('ALTER TABLE inventory_sessions ADD COLUMN store_id TEXT');
+          }
+          if (!sessionColumns.any((column) => column['name'] == 'organization_id')) {
+            await db.execute('ALTER TABLE inventory_sessions ADD COLUMN organization_id TEXT');
+          }
+          if (!sessionColumns.any((column) => column['name'] == 'description')) {
+            await db.execute("ALTER TABLE inventory_sessions ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+          }
+          await db.insert('app_info', {'id': 1, 'schema_version': 25}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -678,6 +691,9 @@ class DatabaseHelper {
         inventory_name TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'draft',
         current_index INTEGER NOT NULL DEFAULT 0,
+        store_id TEXT,
+        organization_id TEXT,
+        description TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL
       )
     ''');
