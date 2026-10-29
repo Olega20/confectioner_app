@@ -332,6 +332,13 @@ class _InventoryListPageState extends State<InventoryListPage> {
   Widget build(BuildContext context) {
     final configuredFuture = _api.isConfigured;
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _creating || _loading ? null : _createInventoryByFilter,
+        icon: _creating
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.playlist_add_rounded),
+        label: Text(_creating ? 'Создание…' : 'Создать по фильтру'),
+      ),
       appBar: AppBar(
         title: const Text('Инвентаризация'),
         actions: [
