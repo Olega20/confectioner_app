@@ -104,7 +104,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
           depth++;
           current = groupMap[parentId];
         }
-        return depth.clamp(0, 8);
+        return depth.clamp(0, 8).toInt();
       }
       final sortedGroups = [...groups]..sort((x, y) =>
           (x['name']?.toString() ?? '').toLowerCase().compareTo(
