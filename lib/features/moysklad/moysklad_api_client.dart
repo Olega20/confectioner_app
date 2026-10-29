@@ -769,12 +769,14 @@ class MoySkladApiClient {
       if (page.isEmpty || added == 0) break;
       offset += page.length;
 
-      // Use the server's reported total when available. Some responses can
-      // return a short page before all documents have been traversed.
-      if (reportedSize >= 0) {
-        if (offset >= reportedSize) break;
-      } else if (page.length < pageSize) {
-        break;
+      // Do not stop based only on meta.size: depending on the API response,
+      // it can describe the current collection/page rather than the full
+      // number of records available through offset pagination. Continue while
+      // a full page is returned; the duplicate-page guard above prevents loops.
+      if (page.length < pageSize) {
+        if (reportedSize < 0 || offset >= reportedSize) break;
+        // If the server reports more records than have been traversed, try the
+        // next offset even when this page was shorter than requested.
       }
     }
 
@@ -808,6 +810,11 @@ class MoySkladApiClient {
         .toList();
     return rows;
   }
+
+  /// Fetch one inventory with its warehouse relation expanded. This is
+  /// used when the list endpoint returned only a partial relation or no store.
+  Future<Map<String, dynamic>> getInventory(String inventoryId) =>
+      _request('/entity/inventory/$inventoryId?expand=store');
 
   Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
     const pageSize = 100;
