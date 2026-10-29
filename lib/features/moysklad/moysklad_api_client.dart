@@ -722,6 +722,90 @@ class MoySkladApiClient {
     return response;
   }
 
+  /// Creates an unposted inventory document and adds the selected products.
+  /// Quantities start at zero so the user must enter actual counts in the app.
+  Future<Map<String, dynamic>> createInventoryForProducts({
+    required String storeId,
+    required List<Map<String, dynamic>> products,
+    String description = '',
+  }) async {
+    if (storeId.trim().isEmpty || products.isEmpty) {
+      throw const MoySkladApiException(
+        'Для создания инвентаризации нужны склад и хотя бы один товар.',
+      );
+    }
+    final organization = await _requireDefaultOrganizationMeta();
+    final store = <String, dynamic>{
+      'meta': {
+        'href': '$_baseUrl/entity/store/$storeId',
+        'type': 'store',
+        'mediaType': 'application/json',
+      },
+    };
+    final now = DateTime.now();
+    final documentName =
+        'LZakup-${now.year.toString().padLeft(4, '0')}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+    final created = await _request(
+      '/entity/inventory',
+      method: 'POST',
+      requestBody: {
+        'name': documentName,
+        'description': description,
+        'applicable': false,
+        'organization': organization,
+        'store': store,
+      },
+    );
+    final inventoryId = created['id']?.toString().trim() ??
+        ((created['meta'] as Map?)?['href']?.toString().split('/').last ?? '');
+    if (inventoryId.isEmpty) {
+      throw const MoySkladApiException(
+        'Инвентаризация создана, но API не вернул её идентификатор.',
+      );
+    }
+
+    final positions = <Map<String, dynamic>>[];
+    final seenIds = <String>{};
+    for (final product in products) {
+      final id = product['id']?.toString().trim() ?? '';
+      final meta = product['meta'];
+      final href = meta is Map ? meta['href']?.toString() ?? '' : '';
+      final productId = id.isNotEmpty
+          ? id
+          : (href.split('/').where((part) => part.isNotEmpty).toList().isNotEmpty
+              ? href.split('/').where((part) => part.isNotEmpty).toList().last
+              : '');
+      if (productId.isEmpty || !seenIds.add(productId)) continue;
+      positions.add({
+        'assortment': {
+          'meta': {
+            'href': href.isNotEmpty ? href : '$_baseUrl/entity/product/$productId',
+            'type': 'product',
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': 0,
+      });
+    }
+    if (positions.isEmpty) {
+      throw const MoySkladApiException(
+        'Не удалось получить идентификаторы выбранных товаров.',
+      );
+    }
+    try {
+      final updated = await _request(
+        '/entity/inventory/$inventoryId',
+        method: 'PUT',
+        requestBody: {'positions': positions},
+      );
+      return updated.isNotEmpty ? updated : created;
+    } catch (error) {
+      throw MoySkladApiException(
+        'Документ $documentName создан в МойСклад, но добавить позиции не удалось: $error',
+      );
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getInventories() async {
     // This screen displays only inventory number and ID, so do not expand
     // store relations. Without expand, request the API maximum page size and
