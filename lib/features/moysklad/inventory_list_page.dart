@@ -175,7 +175,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Text('Размещение в программе: \${selectedLocations.length} выбрано',
+                      Text('Размещение в программе: ${selectedLocations.length} выбрано',
                           style: Theme.of(context).textTheme.titleMedium),
                       if (locations.isEmpty)
                         const Text('Места хранения не настроены.')
