@@ -36,7 +36,9 @@ class _InventoryListPageState extends State<InventoryListPage> {
         _api.getProductCatalog(),
         _api.getProductFolders(),
         _api.getStores(),
+        _api.getOrganizations(),
       ]);
+      final savedOrganization = await _api.getDefaultOrganizationSetting();
       final locations = await db.query(
         'storage_locations',
         orderBy: 'name COLLATE NOCASE',
@@ -48,13 +50,16 @@ class _InventoryListPageState extends State<InventoryListPage> {
       final products = results[0];
       final groups = results[1];
       final stores = results[2];
+      final organizations = results[3];
       if (!mounted) return;
-      if (products.isEmpty || stores.isEmpty) {
+      if (products.isEmpty || stores.isEmpty || organizations.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(products.isEmpty
                 ? 'В МойСклад не найдено товаров.'
-                : 'В МойСклад не найдено складов.'),
+                : stores.isEmpty
+                    ? 'В МойСклад не найдено складов.'
+                    : 'В МойСклад не найдена ни одна организация.'),
             backgroundColor: Colors.red,
           ),
         );
@@ -65,6 +70,12 @@ class _InventoryListPageState extends State<InventoryListPage> {
       String? selectedGroupId;
       int? selectedLocationId;
       String? selectedStoreId = _rowId(stores.first);
+      final savedOrganizationId = savedOrganization['id'] ?? '';
+      String? selectedOrganizationId = organizations.any(
+        (organization) => _rowId(organization) == savedOrganizationId,
+      )
+          ? savedOrganizationId
+          : _rowId(organizations.first);
       final confirmed = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -143,6 +154,21 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
+                        initialValue: selectedOrganizationId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Организация в МойСклад',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: organizations.map((organization) => DropdownMenuItem<String>(
+                          value: _rowId(organization),
+                          child: Text(organization['name']?.toString() ?? 'Без названия',
+                              overflow: TextOverflow.ellipsis),
+                        )).toList(),
+                        onChanged: (value) => setDialogState(() => selectedOrganizationId = value),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
                         initialValue: selectedStoreId,
                         isExpanded: true,
                         decoration: const InputDecoration(
@@ -173,7 +199,9 @@ class _InventoryListPageState extends State<InventoryListPage> {
                   child: const Text('Отмена'),
                 ),
                 FilledButton.icon(
-                  onPressed: filteredProducts.isEmpty || selectedStoreId == null
+                  onPressed: filteredProducts.isEmpty ||
+                          selectedStoreId == null ||
+                          selectedOrganizationId == null
                       ? null
                       : () => Navigator.pop(dialogContext, true),
                   icon: const Icon(Icons.add_task_rounded),
@@ -196,10 +224,15 @@ class _InventoryListPageState extends State<InventoryListPage> {
         return selectedLocationId != null &&
             assignment?['storage_location_id'] == selectedLocationId;
       }).toList();
-      if (selectedProducts.isEmpty || selectedStoreId == null) return;
+      if (selectedProducts.isEmpty ||
+          selectedStoreId == null ||
+          selectedOrganizationId == null) {
+        return;
+      }
 
       final created = await _api.createInventoryForProducts(
         storeId: selectedStoreId!,
+        organizationId: selectedOrganizationId!,
         products: selectedProducts,
         description: filterType == 'group'
             ? 'Создано в LZakup по группе товаров МойСклад.'
