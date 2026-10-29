@@ -447,7 +447,6 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
       final zones = <String, String>{};
       final slots = <String, String>{};
       final slotZoneIds = <String, String>{};
-      var catalogsLoaded = false;
 
       // The selected inventory's warehouse is the source of truth for zone
       // and slot selectors. Position-level references can be stale or contain
@@ -472,7 +471,6 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
             final zoneId = _idOf(slot['zone']);
             if (zoneId.isNotEmpty) slotZoneIds[id] = zoneId;
           }
-          catalogsLoaded = true;
         } catch (error) {
           throw Exception(
             'Не удалось загрузить зоны и ячейки склада выбранной инвентаризации: $error',
