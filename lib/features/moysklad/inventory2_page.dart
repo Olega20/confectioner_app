@@ -433,9 +433,12 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
       final zones = <String, String>{};
       final slots = <String, String>{};
       final slotZoneIds = <String, String>{};
+      var catalogsLoaded = false;
 
-      // Load the complete warehouse zone/slot catalogs. If either catalog
-      // endpoint is unavailable, retain references present on the positions.
+      // The selected inventory's warehouse is the source of truth for zone
+      // and slot selectors. Position-level references can be stale or contain
+      // incomplete expansions, so they must not pollute another warehouse's
+      // catalog when the catalog endpoints succeed.
       if (widget.storeId.isNotEmpty) {
         try {
           final catalogs = await Future.wait<List<Map<String, dynamic>>>([
@@ -455,28 +458,33 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
             final zoneId = _idOf(slot['zone']);
             if (zoneId.isNotEmpty) slotZoneIds[id] = zoneId;
           }
+          catalogsLoaded = true;
         } catch (_) {
-          // The position-level references below are a safe fallback.
+          // Fall back to the zone/slot references expanded on inventory lines.
         }
       }
 
-      for (final row in positions) {
-        final slot = row['slot'];
-        final zone = slot is Map ? slot['zone'] : null;
-        final zoneId = _idOf(zone);
-        final slotId = _idOf(slot);
-        if (zoneId.isNotEmpty) {
-          zones.putIfAbsent(
-            zoneId,
-            () => _nameOf(zone, fallback: 'Зона без названия'),
-          );
-        }
-        if (slotId.isNotEmpty) {
-          slots.putIfAbsent(
-            slotId,
-            () => _nameOf(slot, fallback: 'Ячейка без названия'),
-          );
-          if (zoneId.isNotEmpty) slotZoneIds.putIfAbsent(slotId, () => zoneId);
+      if (!catalogsLoaded) {
+        for (final row in positions) {
+          final slot = row['slot'];
+          final zone = slot is Map ? slot['zone'] : null;
+          final zoneId = _idOf(zone);
+          final slotId = _idOf(slot);
+          if (zoneId.isNotEmpty) {
+            zones.putIfAbsent(
+              zoneId,
+              () => _nameOf(zone, fallback: 'Зона без названия'),
+            );
+          }
+          if (slotId.isNotEmpty) {
+            slots.putIfAbsent(
+              slotId,
+              () => _nameOf(slot, fallback: 'Ячейка без названия'),
+            );
+            if (zoneId.isNotEmpty) {
+              slotZoneIds.putIfAbsent(slotId, () => zoneId);
+            }
+          }
         }
       }
 
@@ -517,9 +525,12 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
   void _applyFilters() {
     _visiblePositions = _allPositions.where((row) {
       final slot = row['slot'];
-      final zone = slot is Map ? slot['zone'] : null;
-      final zoneId = _idOf(zone);
       final slotId = _idOf(slot);
+      final zone = slot is Map ? slot['zone'] : null;
+      // Inventory rows often contain only a slot reference, without an
+      // expanded zone. Resolve the zone from the selected warehouse's slot
+      // catalog first, then fall back to the expanded position reference.
+      final zoneId = _slotZoneIds[slotId] ?? _idOf(zone);
       if (_zoneId != null && zoneId != _zoneId) return false;
       if (_slotId != null && slotId != _slotId) return false;
       return true;
