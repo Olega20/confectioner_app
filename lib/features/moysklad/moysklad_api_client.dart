@@ -761,7 +761,7 @@ class MoySkladApiClient {
             'МойСклад вернул некорректную ссылку на следующую страницу инвентаризаций.',
           );
         }
-        requestPath = '/entity/inventory?\${nextUri.query}';
+        requestPath = '/entity/inventory?${nextUri.query}';
         continue;
       }
 
