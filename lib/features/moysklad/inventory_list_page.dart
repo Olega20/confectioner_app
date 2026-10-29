@@ -99,7 +99,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(12),
                         itemCount: _inventories.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        separatorBuilder: (context, index) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
                           final row = _inventories[index];
                           final number = row['name']?.toString().trim();
