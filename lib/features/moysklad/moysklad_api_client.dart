@@ -764,7 +764,7 @@ class MoySkladApiClient {
     }
     final encodedNumber = Uri.encodeQueryComponent(query);
     final response = await _request(
-      '/entity/inventory?filter=name=$encodedNumber&limit=100&order=moment,desc',
+      '/entity/inventory?filter=name=$encodedNumber&limit=100&order=moment,desc&expand=store',
     );
     final rows = (response['rows'] as List? ?? const [])
         .whereType<Map>()
