@@ -38,10 +38,11 @@ class _InventoryListPageState extends State<InventoryListPage> {
           ON warehouses.id = storage_locations.warehouse_id
         ORDER BY warehouses.name COLLATE NOCASE, storage_locations.name COLLATE NOCASE
       ''');
-      final assignmentRows = await db.query('moysklad_product_locations');
-      final assignments = <String, Map<String, Object?>>{
-        for (final row in assignmentRows) row['product_id'].toString(): row,
-      };
+      final assignmentRows = await db.query('moysklad_product_warehouse_locations');
+      final assignments = <String, List<Map<String, Object?>>>{};
+      for (final row in assignmentRows) {
+        (assignments[row['product_id'].toString()] ??= <Map<String, Object?>>[]).add(row);
+      }
       final products = data[0];
       final groups = data[1];
       final stores = data[2];
@@ -121,10 +122,12 @@ class _InventoryListPageState extends State<InventoryListPage> {
             for (final product in products) {
               final folder = product['productFolder'] as Map?;
               final productGroup = folder == null ? '' : idOf(folder);
-              final assigned = assignments[idOf(product)];
-              final locationId = assigned?['storage_location_id'];
-              if (groupProductIds.contains(productGroup) ||
-                  (locationId is int && selectedLocations.contains(locationId))) {
+              final assigned = assignments[idOf(product)] ?? const <Map<String, Object?>>[];
+              final hasSelectedLocation = assigned.any((row) {
+                final locationId = row['storage_location_id'];
+                return locationId is int && selectedLocations.contains(locationId);
+              });
+              if (groupProductIds.contains(productGroup) || hasSelectedLocation) {
                 final productId = idOf(product);
                 if (productId.isNotEmpty) chosen[productId] = product;
               }
@@ -267,10 +270,12 @@ class _InventoryListPageState extends State<InventoryListPage> {
       for (final product in products) {
         final folder = product['productFolder'] as Map?;
         final productGroup = folder == null ? '' : idOf(folder);
-        final assignment = assignments[idOf(product)];
-        final locationId = assignment?['storage_location_id'];
-        if (includedGroups.contains(productGroup) ||
-            (locationId is int && selectedLocations.contains(locationId))) {
+        final assigned = assignments[idOf(product)] ?? const <Map<String, Object?>>[];
+        final hasSelectedLocation = assigned.any((row) {
+          final locationId = row['storage_location_id'];
+          return locationId is int && selectedLocations.contains(locationId);
+        });
+        if (includedGroups.contains(productGroup) || hasSelectedLocation) {
           final productId = idOf(product);
           if (productId.isNotEmpty) selected[productId] = product;
         }
