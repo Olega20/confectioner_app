@@ -714,6 +714,19 @@ class MoySkladApiClient {
     return response;
   }
 
+  /// Returns recent API requests and responses for troubleshooting.
+  /// Authorization headers and access tokens are never stored in this table.
+  Future<List<Map<String, dynamic>>> getRecentDiagnosticLogs({
+    int limit = 30,
+  }) async {
+    final db = await DatabaseHelper.instance.database;
+    return db.query(
+      'moysklad_api_logs',
+      orderBy: 'id DESC',
+      limit: limit.clamp(1, 100),
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getInventories() async {
     const pageSize = 100;
     var offset = 0;
