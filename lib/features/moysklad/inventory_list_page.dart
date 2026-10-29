@@ -32,16 +32,18 @@ class _InventoryListPageState extends State<InventoryListPage> {
         _api.getOrganizations(),
       ]);
       final savedOrg = await _api.getDefaultOrganizationSetting();
+      final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
       final locations = await db.rawQuery('''
         SELECT storage_locations.*, warehouses.name AS warehouse_name
         FROM storage_locations LEFT JOIN warehouses
           ON warehouses.id = storage_locations.warehouse_id
         ORDER BY warehouses.name COLLATE NOCASE, storage_locations.name COLLATE NOCASE
       ''');
-      final assignmentRows = await db.query('moysklad_product_locations');
-      final assignments = <String, Map<String, Object?>>{
-        for (final row in assignmentRows) row['product_id'].toString(): row,
-      };
+      final assignmentRows = await db.query('moysklad_product_warehouse_locations');
+      final assignments = <String, List<Map<String, Object?>>>{};
+      for (final row in assignmentRows) {
+        (assignments[row['product_id'].toString()] ??= <Map<String, Object?>>[]).add(row);
+      }
       final products = data[0];
       final groups = data[1];
       final stores = data[2];
@@ -121,10 +123,12 @@ class _InventoryListPageState extends State<InventoryListPage> {
             for (final product in products) {
               final folder = product['productFolder'] as Map?;
               final productGroup = folder == null ? '' : idOf(folder);
-              final assigned = assignments[idOf(product)];
-              final locationId = assigned?['storage_location_id'];
-              if (groupProductIds.contains(productGroup) ||
-                  (locationId is int && selectedLocations.contains(locationId))) {
+              final assigned = assignments[idOf(product)] ?? const <Map<String, Object?>>[];
+              final hasSelectedLocation = assigned.any((row) {
+                final locationId = row['storage_location_id'];
+                return locationId is int && selectedLocations.contains(locationId);
+              });
+              if (groupProductIds.contains(productGroup) || hasSelectedLocation) {
                 final productId = idOf(product);
                 if (productId.isNotEmpty) chosen[productId] = product;
               }
@@ -178,33 +182,54 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         const Text('Места хранения не настроены.')
                       else
                         Container(
-                          height: 200,
+                          height: 220,
                           decoration: BoxDecoration(
                             border: Border.all(color: Theme.of(context).dividerColor),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: ListView(
                             children: [
-                              for (final location in locations)
-                                CheckboxListTile(
-                                  dense: true,
-                                  value: selectedLocations.contains(location['id']),
-                                  title: Text(location['name']?.toString() ?? ''),
-                                  subtitle: Text('Склад: ${location['warehouse_name'] ?? 'не указан'}'),
-                                  controlAffinity: ListTileControlAffinity.leading,
-                                  onChanged: (value) => setDialogState(() {
-                                    final locationId = location['id'] as int;
-                                    if (value == true) {
-                                      selectedLocations.add(locationId);
-                                    } else {
-                                      selectedLocations.remove(locationId);
-                                    }
-                                  }),
+                              for (final warehouse in warehouses)
+                                ExpansionTile(
+                                  tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                                  title: Text(warehouse['name']?.toString() ?? 'Склад'),
+                                  children: [
+                                    for (final location in locations.where(
+                                      (row) => row['warehouse_id'] == warehouse['id']))
+                                      CheckboxListTile(
+                                        dense: true,
+                                        value: selectedLocations.contains(location['id']),
+                                        title: Text(location['name']?.toString() ?? ''),
+                                        controlAffinity: ListTileControlAffinity.leading,
+                                        onChanged: (value) => setDialogState(() {
+                                          final locationId = location['id'] as int;
+                                          if (value == true) {
+                                            selectedLocations.add(locationId);
+                                          } else {
+                                            selectedLocations.remove(locationId);
+                                          }
+                                        }),
+                                      ),
+                                  ],
                                 ),
                             ],
                           ),
                         ),
                       const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        initialValue: storeId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Склад инвентаризации',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: stores.map((item) => DropdownMenuItem<String>(
+                          value: idOf(item),
+                          child: Text(item['name']?.toString() ?? 'Склад'),
+                        )).toList(),
+                        onChanged: (value) => setDialogState(() => storeId = value),
+                      ),
+                      const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: orgId,
                         isExpanded: true,
@@ -219,19 +244,6 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         onChanged: (value) => setDialogState(() => orgId = value),
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: storeId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Склад инвентаризации',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: stores.map((item) => DropdownMenuItem<String>(
-                          value: idOf(item),
-                          child: Text(item['name']?.toString() ?? 'Склад'),
-                        )).toList(),
-                        onChanged: (value) => setDialogState(() => storeId = value),
-                      ),
                       const SizedBox(height: 12),
                       Text('Товаров для пересчёта: ${chosen.length}'),
                       if (chosen.isEmpty)
@@ -267,10 +279,12 @@ class _InventoryListPageState extends State<InventoryListPage> {
       for (final product in products) {
         final folder = product['productFolder'] as Map?;
         final productGroup = folder == null ? '' : idOf(folder);
-        final assignment = assignments[idOf(product)];
-        final locationId = assignment?['storage_location_id'];
-        if (includedGroups.contains(productGroup) ||
-            (locationId is int && selectedLocations.contains(locationId))) {
+        final assigned = assignments[idOf(product)] ?? const <Map<String, Object?>>[];
+        final hasSelectedLocation = assigned.any((row) {
+          final locationId = row['storage_location_id'];
+          return locationId is int && selectedLocations.contains(locationId);
+        });
+        if (includedGroups.contains(productGroup) || hasSelectedLocation) {
           final productId = idOf(product);
           if (productId.isNotEmpty) selected[productId] = product;
         }

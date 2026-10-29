@@ -50,7 +50,41 @@ void main() {
           'production_record_items',
           'production_reports',
           'moysklad_slot_placement_lines',
+          'moysklad_product_warehouse_locations',
         ]),
+      );
+    });
+
+    test('MoySklad products can be assigned to multiple warehouses', () async {
+      final now = DateTime.now().toIso8601String();
+      await db.insert('moysklad_product_warehouse_locations', {
+        'product_id': 'product-1',
+        'product_name': 'Лосось',
+        'warehouse_id': 1,
+        'warehouse_name': 'Основной склад',
+        'storage_location_id': 10,
+        'storage_location_name': 'Холодильник 1',
+        'updated_at': now,
+      });
+      await db.insert('moysklad_product_warehouse_locations', {
+        'product_id': 'product-1',
+        'product_name': 'Лосось',
+        'warehouse_id': 2,
+        'warehouse_name': 'Склад кухни',
+        'storage_location_id': 20,
+        'storage_location_name': 'Холодильник 2',
+        'updated_at': now,
+      });
+
+      final rows = await db.query(
+        'moysklad_product_warehouse_locations',
+        where: 'product_id = ?',
+        whereArgs: ['product-1'],
+      );
+      expect(rows, hasLength(2));
+      expect(
+        rows.map((row) => row['warehouse_id']).toSet(),
+        {1, 2},
       );
     });
 

@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:sqflite/sqflite.dart';
-
 import '../../data/database_helper.dart';
 import 'moysklad_api_client.dart';
 import 'moysklad_settings_page.dart';
@@ -19,7 +17,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   List<Map<String, dynamic>> _groups = [];
   List<Map<String, Object?>> _warehouses = [];
   List<Map<String, Object?>> _locations = [];
-  Map<String, Map<String, Object?>> _assignments = {};
+  Map<String, List<Map<String, Object?>>> _assignments = {};
   String? _selectedGroupId;
   String _search = '';
   bool _loading = true;
@@ -69,10 +67,11 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       final db = await DatabaseHelper.instance.database;
       final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
       final locations = await db.query('storage_locations', orderBy: 'name COLLATE NOCASE');
-      final assignmentRows = await db.query('moysklad_product_locations');
-      final assignments = <String, Map<String, Object?>>{
-        for (final row in assignmentRows) row['product_id'].toString(): row,
-      };
+      final assignmentRows = await db.query('moysklad_product_warehouse_locations');
+      final assignments = <String, List<Map<String, Object?>>>{};
+      for (final row in assignmentRows) {
+        (assignments[row['product_id'].toString()] ??= <Map<String, Object?>>[]).add(row);
+      }
       if (!mounted) return;
       setState(() {
         _products = results[0];
@@ -105,12 +104,13 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase().compareTo((b['name']?.toString() ?? '').toLowerCase()));
   }
 
-  String _locationLabel(Map<String, Object?>? assignment) {
-    if (assignment == null) return 'Место хранения не назначено';
-    final warehouse = assignment['warehouse_name']?.toString() ?? '';
-    final location = assignment['storage_location_name']?.toString() ?? '';
-    if (location.isEmpty) return warehouse.isEmpty ? 'Место хранения не назначено' : '$warehouse · весь склад';
-    return warehouse.isEmpty ? location : '$warehouse · $location';
+  String _locationLabel(List<Map<String, Object?>>? assignments) {
+    if (assignments == null || assignments.isEmpty) return 'Склады и места хранения не назначены';
+    return assignments.map((assignment) {
+      final warehouse = assignment['warehouse_name']?.toString() ?? 'Склад';
+      final location = assignment['storage_location_name']?.toString() ?? '';
+      return location.isEmpty ? '$warehouse · место не выбрано' : '$warehouse · $location';
+    }).join('\n');
   }
 
   Future<void> _editLocation(Map<String, dynamic> product) async {
@@ -121,92 +121,179 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       );
       return;
     }
-    final current = _assignments[productId];
-    final options = <_LocalLocationOption>[
-      for (final warehouse in _warehouses)
-        _LocalLocationOption(
-          warehouseId: warehouse['id'] as int,
-          warehouseName: warehouse['name'].toString(),
-          locationId: null,
-          locationName: 'Весь склад',
-        ),
-      for (final location in _locations)
-        _LocalLocationOption(
-          warehouseId: location['warehouse_id'] as int,
-          warehouseName: _warehouses.firstWhere(
-            (warehouse) => warehouse['id'] == location['warehouse_id'],
-            orElse: () => {'name': 'Склад'},
-          )['name'].toString(),
-          locationId: location['id'] as int,
-          locationName: location['name'].toString(),
-        ),
-    ];
-    String? selectedKey = current == null
-        ? null
-        : '${current['warehouse_id']}:${current['storage_location_id'] ?? 'all'}';
-    final result = await showDialog<_LocalLocationOption?>(
+    if (_warehouses.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Сначала создай склады в разделе «Список складов».')),
+      );
+      return;
+    }
+    final current = _assignments[productId] ?? const <Map<String, Object?>>[];
+    final selectedWarehouses = <int>{
+      for (final row in current)
+        if (row['warehouse_id'] is int) row['warehouse_id'] as int,
+    };
+    final selectedLocations = <int, int>{
+      for (final row in current)
+        if (row['warehouse_id'] is int && row['storage_location_id'] is int)
+          row['warehouse_id'] as int: row['storage_location_id'] as int,
+    };
+    final saved = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text('Место хранения\n${product['name'] ?? ''}'),
+          title: Text('Где хранится товар?\n${product['name'] ?? ''}'),
           content: SizedBox(
-            width: 480,
-            child: options.isEmpty
-                ? const Text('Сначала создай склад и места хранения в разделе «Список складов».')
-                : DropdownButtonFormField<String>(
-                    initialValue: selectedKey != null && options.any((option) => option.key == selectedKey)
-                        ? selectedKey
-                        : null,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Место в приложении',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: options.map((option) => DropdownMenuItem<String>(
-                      value: option.key,
-                      child: Text(option.label, overflow: TextOverflow.ellipsis),
-                    )).toList(),
-                    onChanged: (value) => setDialogState(() => selectedKey = value),
-                  ),
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Отметь каждый склад, на котором есть товар, затем выбери для него одно место хранения.'),
+                  const SizedBox(height: 8),
+                  for (final warehouse in _warehouses)
+                    Builder(builder: (context) {
+                      final warehouseId = warehouse['id'] as int;
+                      final warehouseName = warehouse['name'].toString();
+                      final options = _locations.where((location) =>
+                          location['warehouse_id'] == warehouseId).toList();
+                      final checked = selectedWarehouses.contains(warehouseId);
+                      return Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                dense: true,
+                                title: Text(warehouseName),
+                                value: checked,
+                                controlAffinity: ListTileControlAffinity.leading,
+                                onChanged: (value) => setDialogState(() {
+                                  if (value == true) {
+                                    selectedWarehouses.add(warehouseId);
+                                  } else {
+                                    selectedWarehouses.remove(warehouseId);
+                                    selectedLocations.remove(warehouseId);
+                                  }
+                                }),
+                              ),
+                              if (checked)
+                                if (options.isEmpty)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 12, bottom: 8),
+                                    child: Text('Для этого склада нет мест хранения. Создай их в «Списке складов».'),
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 12, bottom: 8),
+                                    child: DropdownButtonFormField<int>(
+                                      initialValue: options.any((location) =>
+                                              location['id'] == selectedLocations[warehouseId])
+                                          ? selectedLocations[warehouseId]
+                                          : null,
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Место хранения',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      items: options.map((location) => DropdownMenuItem<int>(
+                                        value: location['id'] as int,
+                                        child: Text(location['name'].toString(),
+                                            overflow: TextOverflow.ellipsis),
+                                      )).toList(),
+                                      onChanged: (value) => setDialogState(() {
+                                        if (value == null) {
+                                          selectedLocations.remove(warehouseId);
+                                        } else {
+                                          selectedLocations[warehouseId] = value;
+                                        }
+                                      }),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Отмена')),
-            if (current != null)
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, _LocalLocationOption.clear()),
-                child: const Text('Убрать место'),
-              ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            TextButton(
+              onPressed: () => setDialogState(() {
+                selectedWarehouses.clear();
+                selectedLocations.clear();
+              }),
+              child: const Text('Снять все отметки'),
+            ),
             FilledButton(
-              onPressed: selectedKey == null
-                  ? null
-                  : () => Navigator.pop(
-                        dialogContext,
-                        options.firstWhere((option) => option.key == selectedKey),
-                      ),
+              onPressed: selectedWarehouses.isEmpty ||
+                      selectedWarehouses.every((warehouseId) =>
+                          selectedLocations[warehouseId] != null &&
+                          _locations.any((location) =>
+                              location['id'] == selectedLocations[warehouseId] &&
+                              location['warehouse_id'] == warehouseId))
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
               child: const Text('Сохранить'),
             ),
           ],
         ),
       ),
     );
-    if (result == null || !mounted) return;
+    if (saved != true || !mounted) return;
+
     final db = await DatabaseHelper.instance.database;
-    if (result.clearAssignment) {
-      await db.delete('moysklad_product_locations', where: 'product_id = ?', whereArgs: [productId]);
-      setState(() => _assignments.remove(productId));
-    } else {
-      final values = <String, Object?>{
-        'product_id': productId,
-        'product_name': product['name']?.toString() ?? '',
-        'warehouse_id': result.warehouseId,
-        'warehouse_name': result.warehouseName,
-        'storage_location_id': result.locationId,
-        'storage_location_name': result.locationId == null ? '' : result.locationName,
-        'updated_at': DateTime.now().toIso8601String(),
-      };
-      await db.insert('moysklad_product_locations', values, conflictAlgorithm: ConflictAlgorithm.replace);
-      setState(() => _assignments[productId] = values);
-    }
+    await db.transaction((txn) async {
+      await txn.delete('moysklad_product_warehouse_locations',
+          where: 'product_id = ?', whereArgs: [productId]);
+      await txn.delete('moysklad_product_locations',
+          where: 'product_id = ?', whereArgs: [productId]);
+      for (final warehouse in _warehouses) {
+        final warehouseId = warehouse['id'] as int;
+        if (!selectedWarehouses.contains(warehouseId)) continue;
+        final locationId = selectedLocations[warehouseId];
+        Map<String, Object?>? location;
+        for (final row in _locations) {
+          if (row['id'] == locationId && row['warehouse_id'] == warehouseId) {
+            location = row;
+            break;
+          }
+        }
+        if (location == null) continue;
+        await txn.insert('moysklad_product_warehouse_locations', {
+          'product_id': productId,
+          'product_name': product['name']?.toString() ?? '',
+          'warehouse_id': warehouseId,
+          'warehouse_name': warehouse['name']?.toString() ?? '',
+          'storage_location_id': locationId,
+          'storage_location_name': location['name']?.toString() ?? '',
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+      }
+    });
+    final refreshed = await db.query(
+      'moysklad_product_warehouse_locations',
+      where: 'product_id = ?',
+      whereArgs: [productId],
+      orderBy: 'warehouse_name COLLATE NOCASE',
+    );
+    if (!mounted) return;
+    setState(() {
+      if (refreshed.isEmpty) {
+        _assignments.remove(productId);
+      } else {
+        _assignments[productId] = refreshed;
+      }
+    });
   }
 
   @override
@@ -321,7 +408,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
                       child: Row(
                         children: [
                           Expanded(child: Text('Товаров: ${filtered.length} из ${_products.length}')),
-                          Text('Назначено мест: ${_assignments.length}'),
+                          Text('Товаров с размещением: ${_assignments.length}'),
                         ],
                       ),
                     ),
@@ -351,7 +438,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
                                           Text(groupName, maxLines: 1, overflow: TextOverflow.ellipsis),
                                           if (code.isNotEmpty) Text('Код: $code'),
                                           Text(_locationLabel(assignment), style: TextStyle(
-                                            color: assignment == null ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.primary,
+                                            color: assignment == null || assignment.isEmpty ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.primary,
                                             fontWeight: FontWeight.w600,
                                           )),
                                         ],
@@ -373,27 +460,3 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   }
 }
 
-class _LocalLocationOption {
-  const _LocalLocationOption({
-    required this.warehouseId,
-    required this.warehouseName,
-    required this.locationId,
-    required this.locationName,
-  }) : clearAssignment = false;
-
-  const _LocalLocationOption.clear()
-      : warehouseId = null,
-        warehouseName = '',
-        locationId = null,
-        locationName = '',
-        clearAssignment = true;
-
-  final int? warehouseId;
-  final String warehouseName;
-  final int? locationId;
-  final String locationName;
-  final bool clearAssignment;
-
-  String get key => '$warehouseId:${locationId ?? 'all'}';
-  String get label => '$warehouseName · $locationName';
-}
