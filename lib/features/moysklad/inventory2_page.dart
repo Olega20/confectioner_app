@@ -43,6 +43,57 @@ class _Inventory2PageState extends State<Inventory2Page> {
     if (mounted) await _refresh();
   }
 
+  /// Resolves warehouse names for both the recent list and number search.
+  /// If a list/search response omits the relation, fetch the individual
+  /// inventory once to recover its warehouse reference.
+  Future<void> _resolveStoreNames(
+    List<Map<String, dynamic>> documents,
+  ) async {
+    try {
+      final stores = await _api.getStores().timeout(
+        const Duration(seconds: 45),
+      );
+      final storeNames = <String, String>{
+        for (final store in stores)
+          if (_idOf(store).isNotEmpty)
+            _idOf(store): store['name']?.toString() ?? '',
+      };
+
+      for (final document in documents) {
+        var store = document['store'];
+        var storeMap = store is Map
+            ? Map<String, dynamic>.from(store)
+            : <String, dynamic>{};
+        var storeId = storeMap.isEmpty ? '' : _idOf(storeMap);
+
+        if (storeId.isEmpty && document['id']?.toString().isNotEmpty == true) {
+          try {
+            final fullDocument = await _api
+                .getInventory(document['id'].toString())
+                .timeout(const Duration(seconds: 30));
+            final fullStore = fullDocument['store'];
+            if (fullStore is Map) {
+              storeMap = Map<String, dynamic>.from(fullStore);
+              storeId = _idOf(storeMap);
+              document['store'] = storeMap;
+            }
+          } catch (_) {
+            // Keep the document visible if a single fallback request fails.
+          }
+        }
+
+        final existingName = storeMap['name']?.toString().trim() ?? '';
+        if (storeId.isNotEmpty &&
+            (existingName.isEmpty || existingName == 'Склад не указан') &&
+            (storeNames[storeId]?.trim().isNotEmpty ?? false)) {
+          document['store'] = {...storeMap, 'name': storeNames[storeId]};
+        }
+      }
+    } catch (_) {
+      // The list remains useful even if warehouse names cannot be resolved.
+    }
+  }
+
   Future<void> _refresh() async {
     setState(() {
       _loading = true;
@@ -62,30 +113,8 @@ class _Inventory2PageState extends State<Inventory2Page> {
         const Duration(seconds: 90),
       );
 
-      // Resolve warehouse names separately. Failure here must not hide the
-      // inventory documents returned successfully by the inventory endpoint.
-      try {
-        final stores = await _api.getStores().timeout(const Duration(seconds: 45));
-        final storeNames = <String, String>{
-          for (final store in stores)
-            if (_idOf(store).isNotEmpty)
-              _idOf(store): store['name']?.toString() ?? 'Склад не указан',
-        };
-        for (final document in documents) {
-          final store = document['store'];
-          if (store is Map && (store['name']?.toString().trim().isEmpty ?? true)) {
-            final href = (store['meta'] as Map?)?['href']?.toString() ?? '';
-            final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-            final storeId = store['id']?.toString() ??
-                (parts.isEmpty ? '' : parts.last);
-            if (storeId.isNotEmpty && storeNames.containsKey(storeId)) {
-              document['store'] = {...Map<String, dynamic>.from(store), 'name': storeNames[storeId]};
-            }
-          }
-        }
-      } catch (_) {
-        // The list remains useful even if warehouse names cannot be resolved.
-      }
+      await _resolveStoreNames(documents);
+
 
       documents.sort((a, b) => _moment(b).compareTo(_moment(a)));
       if (documents.length > 20) {
@@ -127,6 +156,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
     try {
       final matches = await _api.searchInventoriesByNumber(query)
           .timeout(const Duration(seconds: 45));
+      await _resolveStoreNames(matches);
       if (!mounted) return;
       setState(() {
         _documents = matches;
