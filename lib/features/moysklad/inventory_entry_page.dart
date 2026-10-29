@@ -56,6 +56,26 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
     try {
       final db = await DatabaseHelper.instance.database;
       final remote = await _api.getInventoryPositions(widget.inventoryId);
+      final unitNamesById = <String, String>{};
+      if (remote.any((row) {
+        final positionUnit = row['uom'];
+        final assortmentUnit = (row['assortment'] as Map?)?['uom'];
+        return (positionUnit is! Map || (positionUnit['name']?.toString().trim().isEmpty ?? true)) &&
+            (assortmentUnit is! Map || (assortmentUnit['name']?.toString().trim().isEmpty ?? true));
+      })) {
+        try {
+          for (final unitRow in await _api.getUnitsOfMeasure()) {
+            final directId = unitRow['id']?.toString().trim() ?? '';
+            final href = (unitRow['meta'] as Map?)?['href']?.toString() ?? '';
+            final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+            final id = directId.isNotEmpty ? directId : (parts.isEmpty ? '' : parts.last);
+            final name = unitRow['name']?.toString().trim() ?? '';
+            if (id.isNotEmpty && name.isNotEmpty) unitNamesById[id] = name;
+          }
+        } catch (_) {
+          // Keep loading inventory positions even if the unit catalog is unavailable.
+        }
+      }
       await db.transaction((txn) async {
         await txn.insert(
           'inventory_sessions',
@@ -77,12 +97,24 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
               'Номенклатура';
           final positionUnit = row['uom'];
           final assortmentUnit = assortment?['uom'];
-          final unitMap = positionUnit is Map
-              ? positionUnit
-              : assortmentUnit is Map
-                  ? assortmentUnit
-                  : null;
-          final unit = unitMap?['name']?.toString() ?? 'шт';
+          String unit = '';
+          for (final unitCandidate in [positionUnit, assortmentUnit]) {
+            if (unitCandidate is! Map) continue;
+            final candidateName = unitCandidate['name']?.toString().trim() ?? '';
+            if (candidateName.isNotEmpty) {
+              unit = candidateName;
+              break;
+            }
+            final href = (unitCandidate['meta'] as Map?)?['href']?.toString() ?? '';
+            final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+            final unitId = unitCandidate['id']?.toString() ?? (parts.isEmpty ? '' : parts.last);
+            final resolved = unitNamesById[unitId];
+            if (resolved != null && resolved.isNotEmpty) {
+              unit = resolved;
+              break;
+            }
+          }
+          if (unit.isEmpty) unit = 'шт';
           final rawCalculated = row['calculatedQuantity'];
           final calculated = rawCalculated is num
               ? rawCalculated.toDouble()
