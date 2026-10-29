@@ -715,18 +715,28 @@ class MoySkladApiClient {
   }
 
   Future<List<Map<String, dynamic>>> getInventories() async {
+    // Use creation time for stable paging. Sorting only by document moment can
+    // put many inventories with the same moment on adjacent pages; offset
+    // pagination with a non-unique sort key may then skip documents.
     const pageSize = 100;
     var offset = 0;
     final rows = <Map<String, dynamic>>[];
+    final seenIds = <String>{};
     while (true) {
       final response = await _request(
-        '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc&expand=store',
+        '/entity/inventory?limit=$pageSize&offset=$offset&order=created,desc&expand=store',
       );
       final page = (response['rows'] as List? ?? const [])
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      rows.addAll(page);
+      for (final row in page) {
+        final id = row['id']?.toString().trim() ??
+            ((row['meta'] as Map?)?['href']?.toString().split('/').last ?? '');
+        if (id.isEmpty || seenIds.add(id)) {
+          rows.add(row);
+        }
+      }
       if (page.length < pageSize) break;
       offset += page.length;
     }
