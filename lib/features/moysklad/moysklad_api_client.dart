@@ -715,68 +715,45 @@ class MoySkladApiClient {
   }
 
   Future<List<Map<String, dynamic>>> getInventories() async {
-    // Follow the collection's nextHref from MoySklad instead of guessing that
-    // offset pagination is complete from the number of rows in a response.
-    // Keep the page size at 100 because expand is supported only up to 100.
-    const pageSize = 100;
+    // This screen displays only inventory number and ID, so do not expand
+    // store relations. Without expand, request the API maximum page size and
+    // use explicit offsets to avoid truncating the collection at 100 rows.
+    const pageSize = 1000;
     var offset = 0;
-    var requestPath =
-        '/entity/inventory?limit=$pageSize&offset=0&order=created,desc&expand=store';
-    final visitedPages = <String>{};
     final rows = <Map<String, dynamic>>[];
     final seenIds = <String>{};
 
     while (true) {
-      if (!visitedPages.add(requestPath)) {
-        throw const MoySkladApiException(
-          'МойСклад повторно вернул одну и ту же страницу инвентаризаций. '
-          'Загрузка остановлена, чтобы не зациклиться.',
-        );
-      }
-
-      final response = await _request(requestPath);
+      final response = await _request(
+        '/entity/inventory?limit=$pageSize&offset=$offset&order=created,desc',
+      );
       final page = (response['rows'] as List? ?? const [])
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
+
       for (final row in page) {
         final meta = row['meta'];
         final hrefId = meta is Map
             ? meta['href']?.toString().split('/').last ?? ''
             : '';
-        final id = row['id']?.toString().trim() ?? hrefId;
+        final directId = row['id']?.toString().trim() ?? '';
+        final id = directId.isNotEmpty ? directId : hrefId;
         if (id.isEmpty || seenIds.add(id)) {
           rows.add(row);
         }
       }
 
+      offset += page.length;
       final collectionMeta = response['meta'];
-      final nextHref = collectionMeta is Map
-          ? collectionMeta['nextHref']?.toString() ?? ''
-          : '';
-      if (nextHref.isNotEmpty) {
-        final nextUri = Uri.tryParse(nextHref);
-        if (nextUri == null || nextUri.query.isEmpty) {
-          throw const MoySkladApiException(
-            'МойСклад вернул некорректную ссылку на следующую страницу инвентаризаций.',
-          );
-        }
-        requestPath = '/entity/inventory?${nextUri.query}';
-        continue;
-      }
-
-      // Compatibility fallback for responses without nextHref.
       final total = collectionMeta is Map
           ? int.tryParse(collectionMeta['size']?.toString() ?? '')
           : null;
-      offset += page.length;
       if (page.isEmpty ||
           page.length < pageSize ||
-          (total != null && rows.length >= total)) {
+          (total != null && offset >= total)) {
         break;
       }
-      requestPath =
-          '/entity/inventory?limit=$pageSize&offset=$offset&order=created,desc&expand=store';
     }
     return rows;
   }
