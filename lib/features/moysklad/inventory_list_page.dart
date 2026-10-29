@@ -53,6 +53,13 @@ class _InventoryListPageState extends State<InventoryListPage> {
         _error = error.toString();
         _loading = false;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text('Ошибка загрузки инвентаризаций: $error'),
+          duration: const Duration(seconds: 8),
+        ),
+      );
     }
   }
 
