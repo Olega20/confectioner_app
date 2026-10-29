@@ -465,11 +465,13 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                               padding: const EdgeInsets.only(bottom: 8),
                               child: Text('Единица измерения: ${current?['unit'] ?? 'шт'}'),
                             ),
-                            if (current?['calculated_quantity'] != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Text('Остаток на выбранном складе: ${current!['calculated_quantity']} ${current['unit'] ?? ''}'),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'Остаток на выбранном складе: ${current?['calculated_quantity'] ?? 'нет данных'} ${current?['unit'] ?? ''}',
+                                textAlign: TextAlign.center,
                               ),
+                            ),
                             TextField(
                               controller: _quantityController,
                               readOnly: true,
