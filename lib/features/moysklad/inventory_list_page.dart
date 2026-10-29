@@ -20,14 +20,6 @@ class _InventoryListPageState extends State<InventoryListPage> {
   bool _creating = false;
   String? _error;
 
-  String _rowId(Map row) {
-    final direct = row['id']?.toString().trim() ?? '';
-    if (direct.isNotEmpty) return direct;
-    final href = (row['meta'] as Map?)?['href']?.toString() ?? '';
-    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-    return parts.isEmpty ? '' : parts.last;
-  }
-
   Future<void> _createInventoryByFilter() async {
     if (_creating) return;
     setState(() => _creating = true);
