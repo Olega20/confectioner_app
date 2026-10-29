@@ -59,9 +59,35 @@ class _Inventory2PageState extends State<Inventory2Page> {
         });
         return;
       }
-      final documents = await _api.getInventories().timeout(
+      final documents = await _api.getInventoriesForInventory2().timeout(
         const Duration(seconds: 90),
       );
+
+      // Resolve warehouse names separately. Failure here must not hide the
+      // inventory documents returned successfully by the inventory endpoint.
+      try {
+        final stores = await _api.getStores().timeout(const Duration(seconds: 45));
+        final storeNames = <String, String>{
+          for (final store in stores)
+            if (_idOf(store).isNotEmpty)
+              _idOf(store): store['name']?.toString() ?? 'Склад не указан',
+        };
+        for (final document in documents) {
+          final store = document['store'];
+          if (store is Map && (store['name']?.toString().trim().isEmpty ?? true)) {
+            final href = (store['meta'] as Map?)?['href']?.toString() ?? '';
+            final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+            final storeId = store['id']?.toString() ??
+                (parts.isEmpty ? '' : parts.last);
+            if (storeId.isNotEmpty && storeNames.containsKey(storeId)) {
+              document['store'] = {...Map<String, dynamic>.from(store), 'name': storeNames[storeId]};
+            }
+          }
+        }
+      } catch (_) {
+        // The list remains useful even if warehouse names cannot be resolved.
+      }
+
       documents.sort((a, b) => _moment(b).compareTo(_moment(a)));
       if (!mounted) return;
       setState(() {
