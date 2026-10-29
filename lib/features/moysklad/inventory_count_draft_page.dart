@@ -161,9 +161,11 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
       try {
         await _persistLocalDraft();
       } catch (error) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Не удалось сохранить пересчёт: $error')),
         );
+      }
       }
     });
   }
@@ -203,9 +205,11 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
       _load();
       await _persistLocalDraft();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось сохранить строку товара: $error'), backgroundColor: Colors.red),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось сохранить строку товара: $error'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
@@ -255,13 +259,15 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
     try {
       await _persistLocalDraft();
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Не удалось сохранить пересчёт перед отправкой: $error'), backgroundColor: Colors.red,
       ));
       return;
     }
     final included = widget.products.where((row) => _quantities[_id(row)] != null).toList();
     if (included.isEmpty) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Нет пересчитанных товаров. Документ не создан.')));
       return;
     }
