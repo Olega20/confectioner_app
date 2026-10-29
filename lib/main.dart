@@ -13,6 +13,7 @@ import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/moysklad/inventory_list_page.dart';
+import 'features/moysklad/inventory2_page.dart';
 import 'features/moysklad/slot_placement_page.dart';
 import 'features/production_workplace/production_workplace_page.dart';
 
@@ -67,6 +68,13 @@ class HomePage extends StatelessWidget {
     if (title == 'Инвентаризация') {
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const InventoryListPage()),
+      );
+      return;
+    }
+
+    if (title == 'Инвента 2') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const Inventory2Page()),
       );
       return;
     }
@@ -185,6 +193,12 @@ class HomePage extends StatelessWidget {
         subtitle: 'Сверить фактические остатки с МойСклад',
         icon: Icons.fact_check_outlined,
         accent: Color(0xFF3F7C59),
+      ),
+      const _HomeSection(
+        title: 'Инвента 2',
+        subtitle: 'Новая инвентаризация с фильтрами зон и ячеек',
+        icon: Icons.fact_check_rounded,
+        accent: Color(0xFFB33C45),
       ),
       const _HomeSection(
         title: 'Размещение по ячейкам',
