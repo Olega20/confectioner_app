@@ -35,6 +35,7 @@ class DatabaseHelper {
         await _createAppSettingsTable(db);
         await _createInventoryTables(db);
         await _createSlotPlacementTables(db);
+        await _createMoySkladProductLocationsTable(db);
         await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
         await db.insert('app_info', {'id': 1, 'schema_version': 21}, conflictAlgorithm: ConflictAlgorithm.replace);
