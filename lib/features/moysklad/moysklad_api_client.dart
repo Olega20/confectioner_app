@@ -496,7 +496,7 @@ class MoySkladApiClient {
 
   /// Product groups (folders) from MoySklad.
   Future<List<Map<String, dynamic>>> getProductFolders() =>
-      _getRows('/entity/productfolder?order=name', pageSize: 1000);
+      _getRows('/entity/productfolder?order=name&expand=parentFolder', pageSize: 1000);
 
   Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
       _getRows('/entity/assortment?expand=uom', pageSize: 1000);
