@@ -739,7 +739,10 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getInventoriesForInventory2() async {
     const pageSize = 100;
     var offset = 0;
+    var reportedSize = -1;
     final rows = <Map<String, dynamic>>[];
+    final seenIds = <String>{};
+
     while (true) {
       final response = await _request(
         '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc',
@@ -748,10 +751,33 @@ class MoySkladApiClient {
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      rows.addAll(page);
-      if (page.length < pageSize) break;
+      final meta = response['meta'];
+      if (meta is Map && meta['size'] is num) {
+        reportedSize = (meta['size'] as num).toInt();
+      }
+
+      var added = 0;
+      for (final row in page) {
+        final id = row['id']?.toString() ??
+            ((row['meta'] as Map?)?['href']?.toString() ?? '');
+        // Guard against an API response that repeats a page for a given offset.
+        if (id.isNotEmpty && !seenIds.add(id)) continue;
+        rows.add(row);
+        added++;
+      }
+
+      if (page.isEmpty || added == 0) break;
       offset += page.length;
+
+      // Use the server's reported total when available. Some responses can
+      // return a short page before all documents have been traversed.
+      if (reportedSize >= 0) {
+        if (offset >= reportedSize) break;
+      } else if (page.length < pageSize) {
+        break;
+      }
     }
+
     rows.sort((a, b) {
       final aDate = DateTime.tryParse(a['moment']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0);
