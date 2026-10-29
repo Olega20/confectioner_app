@@ -142,7 +142,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text('Где хранится товар?\n\${product['name'] ?? ''}'),
+          title: Text('Где хранится товар?\n${product['name'] ?? ''}'),
           content: SizedBox(
             width: 520,
             child: SingleChildScrollView(
