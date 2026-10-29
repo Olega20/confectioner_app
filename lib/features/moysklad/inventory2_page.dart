@@ -201,6 +201,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
                                             api: _api,
                                             inventoryId: id,
                                             inventoryName: name,
+                                            storeId: _idOf((document['store'] as Map?) ?? <String, dynamic>{}),
                                           ),
                                         ),
                                       );
@@ -220,11 +221,13 @@ class _Inventory2EntryPage extends StatefulWidget {
     required this.api,
     required this.inventoryId,
     required this.inventoryName,
+    required this.storeId,
   });
 
   final MoySkladApiClient api;
   final String inventoryId;
   final String inventoryName;
+  final String storeId;
 
   @override
   State<_Inventory2EntryPage> createState() => _Inventory2EntryPageState();
@@ -237,6 +240,7 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
   final Map<String, String> _values = {};
   final Map<String, String> _zoneNames = {};
   final Map<String, String> _slotNames = {};
+  final Map<String, String> _slotZoneIds = {};
   String? _zoneId;
   String? _slotId;
   int _index = 0;
@@ -298,14 +302,54 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
           .timeout(const Duration(seconds: 90));
       final zones = <String, String>{};
       final slots = <String, String>{};
+      final slotZoneIds = <String, String>{};
+
+      // Load the complete warehouse zone/slot catalogs. If either catalog
+      // endpoint is unavailable, retain references present on the positions.
+      if (widget.storeId.isNotEmpty) {
+        try {
+          final catalogs = await Future.wait<List<Map<String, dynamic>>>([
+            widget.api.getStoreZones(widget.storeId),
+            widget.api.getStoreSlots(widget.storeId),
+          ]).timeout(const Duration(seconds: 45));
+          for (final zone in catalogs[0]) {
+            final id = _idOf(zone);
+            if (id.isNotEmpty) {
+              zones[id] = _nameOf(zone, fallback: 'Зона без названия');
+            }
+          }
+          for (final slot in catalogs[1]) {
+            final id = _idOf(slot);
+            if (id.isEmpty) continue;
+            slots[id] = _nameOf(slot, fallback: 'Ячейка без названия');
+            final zoneId = _idOf(slot['zone']);
+            if (zoneId.isNotEmpty) slotZoneIds[id] = zoneId;
+          }
+        } catch (_) {
+          // The position-level references below are a safe fallback.
+        }
+      }
+
       for (final row in positions) {
         final slot = row['slot'];
         final zone = slot is Map ? slot['zone'] : null;
         final zoneId = _idOf(zone);
         final slotId = _idOf(slot);
-        if (zoneId.isNotEmpty) zones[zoneId] = _nameOf(zone, fallback: 'Зона без названия');
-        if (slotId.isNotEmpty) slots[slotId] = _nameOf(slot, fallback: 'Ячейка без названия');
+        if (zoneId.isNotEmpty) {
+          zones.putIfAbsent(
+            zoneId,
+            () => _nameOf(zone, fallback: 'Зона без названия'),
+          );
+        }
+        if (slotId.isNotEmpty) {
+          slots.putIfAbsent(
+            slotId,
+            () => _nameOf(slot, fallback: 'Ячейка без названия'),
+          );
+          if (zoneId.isNotEmpty) slotZoneIds.putIfAbsent(slotId, () => zoneId);
+        }
       }
+
       // Keep the exact position order returned by the inventory document.
       // Only the zone and slot selector choices are alphabetically sorted.
       if (!mounted) return;
@@ -317,6 +361,9 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
         _slotNames
           ..clear()
           ..addAll(slots);
+        _slotZoneIds
+          ..clear()
+          ..addAll(slotZoneIds);
         _loading = false;
         _applyFilters();
         _loadCurrentValue();
@@ -376,12 +423,7 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
   List<MapEntry<String, String>> get _sortedSlots {
     final values = _slotNames.entries.where((entry) {
       if (_zoneId == null) return true;
-      final match = _allPositions.any((row) {
-        final slot = row['slot'];
-        final zone = slot is Map ? slot['zone'] : null;
-        return _idOf(slot) == entry.key && _idOf(zone) == _zoneId;
-      });
-      return match;
+      return _slotZoneIds[entry.key] == _zoneId;
     }).toList()
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
     return values;
