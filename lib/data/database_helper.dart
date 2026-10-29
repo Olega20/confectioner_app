@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 23,
+      version: 24,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -37,9 +37,10 @@ class DatabaseHelper {
         await _createSlotPlacementTables(db);
         await _createMoySkladProductLocationsTable(db);
         await _createMoySkladProductWarehouseLocationsTable(db);
+        await _createMoySkladHiddenProductsTable(db);
         await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 23}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await db.insert('app_info', {'id': 1, 'schema_version': 24}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -313,6 +314,10 @@ class DatabaseHelper {
         if (oldVersion < 23) {
           await _createMoySkladProductWarehouseLocationsTable(db);
           await db.insert('app_info', {'id': 1, 'schema_version': 23}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 24) {
+          await _createMoySkladHiddenProductsTable(db);
+          await db.insert('app_info', {'id': 1, 'schema_version': 24}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -776,6 +781,16 @@ class DatabaseHelper {
       SELECT product_id, product_name, warehouse_id, warehouse_name,
              storage_location_id, storage_location_name, updated_at
       FROM moysklad_product_locations
+    ''');
+  }
+
+  Future<void> _createMoySkladHiddenProductsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS moysklad_hidden_products (
+        product_id TEXT PRIMARY KEY,
+        product_name TEXT NOT NULL DEFAULT '',
+        hidden_at TEXT NOT NULL
+      )
     ''');
   }
 
