@@ -733,6 +733,35 @@ class MoySkladApiClient {
     return rows;
   }
 
+  /// Independent inventory list query for the second inventory workflow.
+  /// It intentionally omits expand=store so a broken expansion cannot prevent
+  /// the app from receiving the inventory documents themselves.
+  Future<List<Map<String, dynamic>>> getInventoriesForInventory2() async {
+    const pageSize = 100;
+    var offset = 0;
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      final response = await _request(
+        '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc',
+      );
+      final page = (response['rows'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      rows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += page.length;
+    }
+    rows.sort((a, b) {
+      final aDate = DateTime.tryParse(a['moment']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final bDate = DateTime.tryParse(b['moment']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return bDate.compareTo(aDate);
+    });
+    return rows;
+  }
+
   Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
     const pageSize = 100;
     var offset = 0;
