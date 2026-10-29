@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:sqflite/sqflite.dart';
-
 import '../../data/database_helper.dart';
 import 'moysklad_api_client.dart';
 import 'moysklad_settings_page.dart';
@@ -462,27 +460,3 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   }
 }
 
-class _LocalLocationOption {
-  const _LocalLocationOption({
-    required this.warehouseId,
-    required this.warehouseName,
-    required this.locationId,
-    required this.locationName,
-  }) : clearAssignment = false;
-
-  const _LocalLocationOption.clear()
-      : warehouseId = null,
-        warehouseName = '',
-        locationId = null,
-        locationName = '',
-        clearAssignment = true;
-
-  final int? warehouseId;
-  final String warehouseName;
-  final int? locationId;
-  final String locationName;
-  final bool clearAssignment;
-
-  String get key => '$warehouseId:${locationId ?? 'all'}';
-  String get label => '$warehouseName · $locationName';
-}
