@@ -17,6 +17,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   // Keep the product list's scroll position stable when a product is hidden
   // or its storage assignment is updated.
   final _productsScrollController = ScrollController();
+  late final Future<bool> _configuredFuture;
   List<Map<String, dynamic>> _products = [];
   List<Map<String, dynamic>> _groups = [];
   List<Map<String, Object?>> _warehouses = [];
@@ -31,6 +32,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   @override
   void initState() {
     super.initState();
+    _configuredFuture = _api.isConfigured;
     _load();
   }
 
@@ -438,7 +440,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : FutureBuilder<bool>(
-              future: _api.isConfigured,
+              future: _configuredFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
