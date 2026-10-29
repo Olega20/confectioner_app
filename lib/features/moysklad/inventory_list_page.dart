@@ -111,7 +111,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                       const SizedBox(height: 12),
                       if (filterType == 'group')
                         DropdownButtonFormField<String>(
-                          value: selectedGroupId,
+                          initialValue: selectedGroupId,
                           isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'Группа',
@@ -128,7 +128,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         const Text('Нет мест хранения. Создай их в разделе «Список складов», затем назначь товарам в «Товары из МойСклад».')
                       else
                         DropdownButtonFormField<int>(
-                          value: selectedLocationId,
+                          initialValue: selectedLocationId,
                           isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: 'Место хранения в приложении',
@@ -143,7 +143,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: selectedStoreId,
+                        initialValue: selectedStoreId,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Склад в МойСклад',
