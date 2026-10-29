@@ -306,17 +306,8 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
         if (zoneId.isNotEmpty) zones[zoneId] = _nameOf(zone, fallback: 'Зона без названия');
         if (slotId.isNotEmpty) slots[slotId] = _nameOf(slot, fallback: 'Ячейка без названия');
       }
-      positions.sort((a, b) {
-        final zoneA = _nameOf((a['slot'] as Map?)?['zone']).toLowerCase();
-        final zoneB = _nameOf((b['slot'] as Map?)?['zone']).toLowerCase();
-        final zoneCompare = zoneA.compareTo(zoneB);
-        if (zoneCompare != 0) return zoneCompare;
-        final slotA = _nameOf(a['slot']).toLowerCase();
-        final slotB = _nameOf(b['slot']).toLowerCase();
-        final slotCompare = slotA.compareTo(slotB);
-        if (slotCompare != 0) return slotCompare;
-        return _productName(a).toLowerCase().compareTo(_productName(b).toLowerCase());
-      });
+      // Keep the exact position order returned by the inventory document.
+      // Only the zone and slot selector choices are alphabetically sorted.
       if (!mounted) return;
       setState(() {
         _allPositions = positions;
