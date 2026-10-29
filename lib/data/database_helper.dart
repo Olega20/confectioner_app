@@ -39,7 +39,7 @@ class DatabaseHelper {
         await _createMoySkladProductWarehouseLocationsTable(db);
         await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
-        await db.insert('app_info', {'id': 1, 'schema_version': 21}, conflictAlgorithm: ConflictAlgorithm.replace);
+        await db.insert('app_info', {'id': 1, 'schema_version': 23}, conflictAlgorithm: ConflictAlgorithm.replace);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
