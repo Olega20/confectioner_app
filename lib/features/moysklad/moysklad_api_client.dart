@@ -762,6 +762,61 @@ class MoySkladApiClient {
     return rows;
   }
 
+  /// Runs read-only API checks for a specific inventory number.
+  /// Each query is isolated so one failed variant does not hide the others.
+  Future<Map<String, dynamic>> diagnoseInventoryNumber(String number) async {
+    final errors = <String, String>{};
+
+    Future<List<Map<String, dynamic>>> readRows(
+      String label,
+      String path,
+    ) async {
+      try {
+        final response = await _request(path);
+        return (response['rows'] as List? ?? const [])
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+      } catch (error) {
+        errors[label] = error.toString();
+        return <Map<String, dynamic>>[];
+      }
+    }
+
+    final encodedNumber = Uri.encodeQueryComponent(number.trim());
+    final direct = await readRows(
+      'Прямой поиск по номеру',
+      '/entity/inventory?filter=name=$encodedNumber&limit=100',
+    );
+    final ordered = await readRows(
+      'Список с сортировкой',
+      '/entity/inventory?limit=100&offset=0&order=moment,desc',
+    );
+    final unordered = await readRows(
+      'Список без сортировки',
+      '/entity/inventory?limit=100&offset=0',
+    );
+    final expanded = await readRows(
+      'Список с expand=store',
+      '/entity/inventory?limit=100&offset=0&order=moment,desc&expand=store',
+    );
+
+    bool containsNumber(List<Map<String, dynamic>> rows) => rows.any(
+          (row) => row['name']?.toString().trim() == number.trim(),
+        );
+
+    return {
+      'number': number.trim(),
+      'directSearch': direct
+          .where((row) => row['name']?.toString().trim() == number.trim())
+          .toList(),
+      'orderedListContains': containsNumber(ordered),
+      'unorderedListContains': containsNumber(unordered),
+      'expandedListContains': containsNumber(expanded),
+      'errors': errors,
+    };
+  }
+
   Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
     const pageSize = 100;
     var offset = 0;

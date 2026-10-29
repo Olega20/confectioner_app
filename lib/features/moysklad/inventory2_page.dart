@@ -110,6 +110,97 @@ class _Inventory2PageState extends State<Inventory2Page> {
     }
   }
 
+  Future<void> _diagnoseInventory141() async {
+    if (_loading) return;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    Map<String, dynamic> report;
+    try {
+      report = await _api.diagnoseInventoryNumber('00141');
+    } catch (error) {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: Theme.of(context).colorScheme.errorContainer,
+          title: const Text('Ошибка диагностики'),
+          content: SelectableText(error.toString()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Закрыть'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (!mounted) return;
+
+    final direct = report['directSearch'] as List? ?? const [];
+    final errors = report['errors'] as Map? ?? const {};
+    String status(bool? found) => found == true ? 'НАЙДЕН' : 'НЕ НАЙДЕН';
+    final lines = <String>[
+      'Документ: № 00141',
+      'Прямой поиск по номеру: ${direct.isNotEmpty ? 'НАЙДЕН' : 'НЕ НАЙДЕН'}',
+      'Первые 100, сортировка по дате: ${status(report['orderedListContains'] as bool?)}',
+      'Первые 100, без сортировки: ${status(report['unorderedListContains'] as bool?)}',
+      'Первые 100, expand=store: ${status(report['expandedListContains'] as bool?)}',
+    ];
+    if (direct.isNotEmpty) {
+      final row = direct.first as Map;
+      final moment = row['moment']?.toString() ?? 'дата не указана';
+      final id = row['id']?.toString() ?? 'ID не указан';
+      lines.add('Дата документа: $moment');
+      lines.add('ID: $id');
+    }
+    if (errors.isNotEmpty) {
+      lines.add('');
+      lines.add('Ошибки отдельных запросов:');
+      for (final entry in errors.entries) {
+        lines.add('${entry.key}: ${entry.value}');
+      }
+    }
+    final missing = direct.isEmpty &&
+        report['orderedListContains'] != true &&
+        report['unorderedListContains'] != true &&
+        report['expandedListContains'] != true;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: missing || errors.isNotEmpty
+            ? Theme.of(context).colorScheme.errorContainer
+            : null,
+        title: Row(
+          children: [
+            Icon(
+              missing || errors.isNotEmpty
+                  ? Icons.error_outline_rounded
+                  : Icons.fact_check_outlined,
+              color: missing || errors.isNotEmpty
+                  ? Theme.of(context).colorScheme.error
+                  : null,
+            ),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Диагностика № 00141')),
+          ],
+        ),
+        content: SingleChildScrollView(child: SelectableText(lines.join('\n'))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      ),
+    );
+  }
+
   String _displayDate(Map<String, dynamic> row) {
     final value = row['moment']?.toString() ?? '';
     final date = DateTime.tryParse(value);
@@ -130,6 +221,11 @@ class _Inventory2PageState extends State<Inventory2Page> {
             tooltip: 'Настройки МойСклад',
             onPressed: _openSettings,
             icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
+            tooltip: 'Проверить, доступна ли инвентаризация № 00141 в API',
+            onPressed: _loading ? null : _diagnoseInventory141,
+            icon: const Icon(Icons.bug_report_outlined),
           ),
           IconButton(
             tooltip: 'Обновить список',
