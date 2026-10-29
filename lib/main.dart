@@ -12,7 +12,6 @@ import 'features/purchases/purchase_start_page.dart';
 import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
-import 'features/moysklad/inventory2_page.dart';
 import 'features/moysklad/slot_placement_page.dart';
 import 'features/production_workplace/production_workplace_page.dart';
 
@@ -60,13 +59,6 @@ class HomePage extends StatelessWidget {
         MaterialPageRoute<void>(
           builder: (_) => PurchaseStartPage(operationType: title),
         ),
-      );
-      return;
-    }
-
-    if (title == 'Инвентаризация') {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const Inventory2Page()),
       );
       return;
     }
@@ -179,12 +171,6 @@ class HomePage extends StatelessWidget {
         subtitle: 'Подготовить заказ',
         icon: Icons.assignment_outlined,
         accent: Color(0xFF5274C8),
-      ),
-      const _HomeSection(
-        title: 'Инвентаризация',
-        subtitle: 'Последние документы, учёт по зонам и ячейкам',
-        icon: Icons.fact_check_rounded,
-        accent: Color(0xFF3F7C59),
       ),
       const _HomeSection(
         title: 'Размещение по ячейкам',
