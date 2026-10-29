@@ -445,6 +445,22 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
     return parts.isEmpty ? '' : parts.last;
   }
 
+  String _relationId(Object? value) {
+    if (value is! Map) return '';
+    final href = value['meta'] is Map
+        ? (value['meta'] as Map)['href']?.toString() ?? ''
+        : '';
+    if (href.isNotEmpty) {
+      final uri = Uri.tryParse(href);
+      final parts = (uri?.path ?? href)
+          .split('/')
+          .where((part) => part.isNotEmpty)
+          .toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return value['id']?.toString() ?? '';
+  }
+
   String _nameOf(Object? value, {String fallback = ''}) {
     if (value is! Map) return fallback;
     final name = value['name']?.toString().trim() ?? '';
@@ -522,11 +538,79 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
         }
       }
 
+      // Inventory positions do not always include a slot reference. In that
+      // case, match the assortment against current stock-by-slot for THIS
+      // inventory's warehouse. Assign a slot only when the product has stock
+      // in exactly one distinct slot; assigning it arbitrarily when a product
+      // exists in several slots would make zone/slot filters misleading.
+      final positionsWithSlots = positions
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+      final positionsNeedingSlot = positionsWithSlots.any((row) {
+        final slot = row['slot'];
+        return slot is! Map || _relationId(slot).isEmpty;
+      });
+      if (positionsNeedingSlot) {
+        final stockRows = await widget.api
+            .getStockBySlotCurrent(resolvedStoreId)
+            .timeout(const Duration(seconds: 60));
+        final slotsByAssortment = <String, Set<String>>{};
+        final slotDetailsById = <String, Map<String, dynamic>>{};
+        for (final stock in stockRows) {
+          final assortment = stock['assortment'];
+          final assortmentId = _relationId(assortment);
+          final slotValue = stock['slot'];
+          var slotId = _relationId(slotValue);
+          // Some report variants expose slotId directly instead of a relation.
+          if (slotId.isEmpty) slotId = stock['slotId']?.toString() ?? '';
+          if (assortmentId.isEmpty || slotId.isEmpty) continue;
+          final quantity = double.tryParse(
+                (stock['stock'] ?? stock['quantity'] ?? stock['currentStock'])
+                    ?.toString()
+                    .replaceAll(',', '.') ??
+                '',
+              ) ??
+              0;
+          if (quantity == 0) continue;
+          slotsByAssortment.putIfAbsent(assortmentId, () => <String>{})
+            .add(slotId);
+          if (slotValue is Map) {
+            slotDetailsById[slotId] = Map<String, dynamic>.from(slotValue);
+          } else {
+            slotDetailsById[slotId] = <String, dynamic>{'id': slotId};
+          }
+        }
+        for (final row in positionsWithSlots) {
+          final currentSlot = row['slot'];
+          if (currentSlot is Map && _relationId(currentSlot).isNotEmpty) {
+            continue;
+          }
+          final assortmentId = _relationId(row['assortment']);
+          final matchingSlots = slotsByAssortment[assortmentId];
+          if (matchingSlots == null || matchingSlots.length != 1) continue;
+          final slotId = matchingSlots.single;
+          final slot = Map<String, dynamic>.from(
+            slotDetailsById[slotId] ?? <String, dynamic>{'id': slotId},
+          );
+          slot['id'] = slotId;
+          // Enrich the slot with the selected warehouse's canonical catalog.
+          slot['name'] ??= slots[slotId];
+          final zoneId = slotZoneIds[slotId];
+          if (zoneId != null) {
+            slot['zone'] = <String, dynamic>{
+              'id': zoneId,
+              'name': zones[zoneId],
+            };
+          }
+          row['slot'] = slot;
+        }
+      }
+
       // Keep the exact position order returned by the inventory document.
       // Only the zone and slot selector choices are alphabetically sorted.
       if (!mounted) return;
       setState(() {
-        _allPositions = positions;
+        _allPositions = positionsWithSlots;
         _zoneNames
           ..clear()
           ..addAll(zones);
