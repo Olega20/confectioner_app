@@ -111,37 +111,11 @@ class _Inventory2PageState extends State<Inventory2Page> {
   }
 
   Future<void> _searchInventoryByNumber() async {
-    final controller = TextEditingController();
     final number = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Поиск инвентаризации'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            labelText: 'Номер инвентаризации',
-            hintText: 'Например, 00141',
-            border: OutlineInputBorder(),
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Отмена'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            icon: const Icon(Icons.search),
-            label: const Text('Найти'),
-          ),
-        ],
-      ),
+      builder: (_) => const _InventoryNumberSearchDialog(),
     );
     final query = number?.trim() ?? '';
-    controller.dispose();
     if (query.isEmpty || !mounted) return;
 
     setState(() {
@@ -320,6 +294,54 @@ class _Inventory2PageState extends State<Inventory2Page> {
                         },
                       ),
                     ),
+    );
+  }
+}
+
+class _InventoryNumberSearchDialog extends StatefulWidget {
+  const _InventoryNumberSearchDialog();
+
+  @override
+  State<_InventoryNumberSearchDialog> createState() =>
+      _InventoryNumberSearchDialogState();
+}
+
+class _InventoryNumberSearchDialogState
+    extends State<_InventoryNumberSearchDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Поиск инвентаризации'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textInputAction: TextInputAction.search,
+        decoration: const InputDecoration(
+          labelText: 'Номер инвентаризации',
+          hintText: 'Например, 00141',
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: (value) => Navigator.of(context).pop(value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+        FilledButton.icon(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          icon: const Icon(Icons.search),
+          label: const Text('Найти'),
+        ),
+      ],
     );
   }
 }
