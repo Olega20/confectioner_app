@@ -152,7 +152,15 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
   @override
   Widget build(BuildContext context) {
     final row = widget.products[_index];
-    final unit = ((row['uom'] as Map?)?['name'] ?? (row['assortment'] as Map?)?['uom'] is Map ? ((row['uom'] as Map?)?['name'] ?? ((row['assortment'] as Map?)?['uom'] as Map?)?['name'])?.toString() : (row['uom'] as Map?)?['name']?.toString()) ?? 'шт';
+    final directUnit = row['uom'];
+    final assortment = row['assortment'] as Map?;
+    final assortmentUnit = assortment?['uom'];
+    final unitMap = directUnit is Map
+        ? directUnit
+        : assortmentUnit is Map
+            ? assortmentUnit
+            : null;
+    final unit = unitMap?['name']?.toString() ?? 'шт';
     final filled = _quantities.values.where((value) => value != null).length;
     return Scaffold(
       appBar: AppBar(title: const Text('Пересчёт товаров')),
