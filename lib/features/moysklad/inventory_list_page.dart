@@ -16,6 +16,7 @@ class InventoryListPage extends StatefulWidget {
 class _InventoryListPageState extends State<InventoryListPage> {
   final _api = MoySkladApiClient();
   List<Map<String, dynamic>> _inventories = [];
+  List<Map<String, Object?>> _localDrafts = [];
   bool _loading = true;
   bool _creating = false;
   String? _error;
@@ -30,6 +31,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
         _api.getProductFolders(),
         _api.getStores(),
         _api.getOrganizations(),
+        _api.getUnitsOfMeasure(),
       ]);
       final savedOrg = await _api.getDefaultOrganizationSetting();
       final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
@@ -48,6 +50,31 @@ class _InventoryListPageState extends State<InventoryListPage> {
       final groups = data[1];
       final stores = data[2];
       final organizations = data[3];
+      final units = data[4];
+      String apiId(Map row) {
+        final direct = row['id']?.toString().trim() ?? '';
+        if (direct.isNotEmpty) return direct;
+        final href = (row['meta'] as Map?)?['href']?.toString() ?? '';
+        final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+        return parts.isEmpty ? '' : parts.last;
+      }
+      final unitNamesById = <String, String>{};
+      for (final unit in units) {
+        final id = apiId(unit);
+        final name = unit['name']?.toString().trim() ?? '';
+        if (id.isNotEmpty && name.isNotEmpty) unitNamesById[id] = name;
+      }
+      for (final product in products) {
+        final rawUnit = product['uom'];
+        if (rawUnit is! Map) continue;
+        final currentName = rawUnit['name']?.toString().trim() ?? '';
+        if (currentName.isNotEmpty) continue;
+        final href = (rawUnit['meta'] as Map?)?['href']?.toString() ?? '';
+        final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+        final id = rawUnit['id']?.toString() ?? (parts.isEmpty ? '' : parts.last);
+        final resolvedName = unitNamesById[id];
+        product['uom'] = {'name': resolvedName?.isNotEmpty == true ? resolvedName : 'шт'};
+      }
       if (!mounted) return;
       if (products.isEmpty || stores.isEmpty || organizations.isEmpty) {
         final message = products.isEmpty ? 'В МойСклад не найдено товаров.'
@@ -437,27 +464,60 @@ class _InventoryListPageState extends State<InventoryListPage> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() { _loading = true; _error = null; });
     try {
+      final db = await DatabaseHelper.instance.database;
+      final drafts = await db.query('inventory_sessions', where: "status = 'local_draft'", orderBy: 'updated_at DESC');
       if (!await _api.isConfigured) {
-        if (mounted) setState(() => _loading = false);
+        if (mounted) setState(() { _localDrafts = drafts; _loading = false; });
         return;
       }
       final inventories = await _api.getInventories();
       if (!mounted) return;
-      setState(() {
-        _inventories = inventories;
-        _loading = false;
-      });
+      setState(() { _localDrafts = drafts; _inventories = inventories; _loading = false; });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = error.toString();
-        _loading = false;
-      });
+      setState(() { _error = error.toString(); _loading = false; });
+    }
+  }
+
+  Future<void> _resumeLocalDraft(Map<String, Object?> draft) async {
+    final draftId = draft['inventory_id']?.toString() ?? '';
+    if (draftId.isEmpty) return;
+    try {
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query('inventory_items', where: 'inventory_id = ?', whereArgs: [draftId], orderBy: 'item_order, id');
+      if (rows.isEmpty) {
+        await db.delete('inventory_sessions', where: 'inventory_id = ?', whereArgs: [draftId]);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('В локальном пересчёте нет товаров. Создай пересчёт заново.')));
+          await _load();
+        }
+        return;
+      }
+      final products = <Map<String, dynamic>>[];
+      final stockByProductId = <String, double>{};
+      for (final row in rows) {
+        final id = row['position_id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        products.add({'id': id, 'name': row['product_name']?.toString() ?? 'Товар', 'uom': {'name': row['unit']?.toString() ?? 'шт'}});
+        final rawStock = row['calculated_quantity'];
+        if (rawStock is num) stockByProductId[id] = rawStock.toDouble();
+      }
+      final storeId = draft['store_id']?.toString() ?? '';
+      final organizationId = draft['organization_id']?.toString() ?? '';
+      if (storeId.isEmpty || organizationId.isEmpty || products.isEmpty) throw Exception('В сохранённом пересчёте отсутствуют склад, организация или товары.');
+      final result = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+        builder: (_) => InventoryCountDraftPage(
+          api: _api, products: products, storeId: storeId, organizationId: organizationId,
+          description: draft['description']?.toString() ?? '', stockByProductId: stockByProductId,
+          localDraftId: draftId,
+        ),
+      ));
+      if (mounted && result == true) await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Не удалось открыть сохранённый пересчёт: $error'), backgroundColor: Colors.red));
     }
   }
 
@@ -553,7 +613,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
               ),
             );
           }
-          if (_inventories.isEmpty) {
+          if (_inventories.isEmpty && _localDrafts.isEmpty) {
             return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -573,10 +633,28 @@ class _InventoryListPageState extends State<InventoryListPage> {
             onRefresh: _load,
             child: ListView.separated(
               padding: const EdgeInsets.all(12),
-              itemCount: _inventories.length,
+              itemCount: _localDrafts.length + _inventories.length,
               separatorBuilder: (context, index) => const SizedBox(height: 6),
               itemBuilder: (context, index) {
-                final inventory = _inventories[index];
+                if (index < _localDrafts.length) {
+                  final draft = _localDrafts[index];
+                  final draftId = draft['inventory_id']?.toString() ?? '';
+                  return FutureBuilder<List<Map<String, Object?>>>(
+                    future: DatabaseHelper.instance.database.then((db) => db.query('inventory_items', where: 'inventory_id = ?', whereArgs: [draftId])),
+                    builder: (context, snapshot) {
+                      final count = snapshot.data?.length ?? 0;
+                      final filled = snapshot.data?.where((row) => row['is_entered'] == 1).length ?? 0;
+                      return Card(child: ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.save_outlined)),
+                        title: const Text('Незавершённый локальный пересчёт'),
+                        subtitle: Text('Сохранено товаров: $count · заполнено: $filled'),
+                        trailing: const Icon(Icons.play_arrow_rounded),
+                        onTap: () => _resumeLocalDraft(draft),
+                      ));
+                    },
+                  );
+                }
+                final inventory = _inventories[index - _localDrafts.length];
                 final name = inventory['name']?.toString().trim().isNotEmpty == true
                     ? inventory['name'].toString()
                     : 'Инвентаризация ${inventory['code'] ?? ''}';
