@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
 import '../../data/database_helper.dart';
 import 'moysklad_api_client.dart';
 import 'moysklad_settings_page.dart';
@@ -18,6 +19,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   List<Map<String, Object?>> _warehouses = [];
   List<Map<String, Object?>> _locations = [];
   Map<String, List<Map<String, Object?>>> _assignments = {};
+  Set<String> _hiddenProductIds = {};
   String? _selectedGroupId;
   String _search = '';
   bool _loading = true;
@@ -68,6 +70,8 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
       final locations = await db.query('storage_locations', orderBy: 'name COLLATE NOCASE');
       final assignmentRows = await db.query('moysklad_product_warehouse_locations');
+      final hiddenRows = await db.query('moysklad_hidden_products');
+      final hiddenProductIds = hiddenRows.map((row) => row['product_id'].toString()).toSet();
       final assignments = <String, List<Map<String, Object?>>>{};
       for (final row in assignmentRows) {
         (assignments[row['product_id'].toString()] ??= <Map<String, Object?>>[]).add(row);
@@ -79,6 +83,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
         _warehouses = warehouses;
         _locations = locations;
         _assignments = assignments;
+        _hiddenProductIds = hiddenProductIds;
         _loading = false;
       });
     } catch (error) {
@@ -93,6 +98,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
   List<Map<String, dynamic>> get _filteredProducts {
     final query = _search.trim().toLowerCase();
     return _products.where((product) {
+      if (_hiddenProductIds.contains(_idOf(product))) return false;
       final folder = product['productFolder'] as Map?;
       final groupId = folder == null ? '' : _idOf(folder);
       final matchesGroup = _selectedGroupId == null || groupId == _selectedGroupId;
@@ -102,6 +108,117 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
       return matchesGroup && (query.isEmpty || name.contains(query) || code.contains(query) || article.contains(query));
     }).toList()
       ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase().compareTo((b['name']?.toString() ?? '').toLowerCase()));
+  }
+
+  List<Map<String, dynamic>> get _filteredHiddenProducts {
+    final query = _search.trim().toLowerCase();
+    return _products.where((product) {
+      if (!_hiddenProductIds.contains(_idOf(product))) return false;
+      final folder = product['productFolder'] as Map?;
+      final groupId = folder == null ? '' : _idOf(folder);
+      final matchesGroup = _selectedGroupId == null || groupId == _selectedGroupId;
+      final name = product['name']?.toString().toLowerCase() ?? '';
+      final code = product['code']?.toString().toLowerCase() ?? '';
+      final article = product['article']?.toString().toLowerCase() ?? '';
+      return matchesGroup && (query.isEmpty || name.contains(query) || code.contains(query) || article.contains(query));
+    }).toList()
+      ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase().compareTo((b['name']?.toString() ?? '').toLowerCase()));
+  }
+
+  Future<void> _setProductHidden(Map<String, dynamic> product, bool hidden) async {
+    final productId = _idOf(product);
+    if (productId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('У товара нет ID МойСклад.')),
+      );
+      return;
+    }
+    final db = await DatabaseHelper.instance.database;
+    if (hidden) {
+      await db.insert(
+        'moysklad_hidden_products',
+        {
+          'product_id': productId,
+          'product_name': product['name']?.toString() ?? 'Товар',
+          'hidden_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      await db.delete(
+        'moysklad_hidden_products',
+        where: 'product_id = ?',
+        whereArgs: [productId],
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      if (hidden) {
+        _hiddenProductIds.add(productId);
+      } else {
+        _hiddenProductIds.remove(productId);
+      }
+    });
+  }
+
+  Widget _buildProductCard(Map<String, dynamic> product, {required bool hidden}) {
+    final id = _idOf(product);
+    final assignment = _assignments[id];
+    final folder = product['productFolder'] as Map?;
+    final groupName = folder?['name']?.toString() ?? 'Без группы';
+    final code = product['code']?.toString() ?? '';
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+          child: Icon(hidden ? Icons.visibility_off_outlined : Icons.inventory_2_outlined),
+        ),
+        title: Text(product['name']?.toString() ?? 'Товар', maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(groupName, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (code.isNotEmpty) Text('Код: $code'),
+            if (!hidden)
+              Text(_locationLabel(assignment), style: TextStyle(
+                color: assignment == null || assignment.isEmpty ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              )),
+          ],
+        ),
+        isThreeLine: !hidden,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!hidden)
+              IconButton(
+                tooltip: 'Настроить размещение',
+                onPressed: () => _editLocation(product),
+                icon: const Icon(Icons.edit_location_alt_outlined),
+              ),
+            PopupMenuButton<String>(
+              tooltip: 'Действия с товаром',
+              onSelected: (value) {
+                if (value == 'hide') _setProductHidden(product, true);
+                if (value == 'show') _setProductHidden(product, false);
+              },
+              itemBuilder: (context) => [
+                if (!hidden)
+                  const PopupMenuItem<String>(
+                    value: 'hide',
+                    child: Text('Не показывать в приложении'),
+                  )
+                else
+                  const PopupMenuItem<String>(
+                    value: 'show',
+                    child: Text('Вернуть в основной список'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        onTap: hidden ? null : () => _editLocation(product),
+      ),
+    );
   }
 
   String _locationLabel(List<Map<String, Object?>>? assignments) {
@@ -415,41 +532,33 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
                     Expanded(
                       child: RefreshIndicator(
                         onRefresh: _load,
-                        child: filtered.isEmpty
-                            ? ListView(children: const [SizedBox(height: 140), Center(child: Text('Товары не найдены.'))])
-                            : ListView.separated(
-                                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                                itemCount: filtered.length,
-                                separatorBuilder: (context, index) => const SizedBox(height: 6),
-                                itemBuilder: (context, index) {
-                                  final product = filtered[index];
-                                  final id = _idOf(product);
-                                  final assignment = _assignments[id];
-                                  final folder = product['productFolder'] as Map?;
-                                  final groupName = folder?['name']?.toString() ?? 'Без группы';
-                                  final code = product['code']?.toString() ?? '';
-                                  return Card(
-                                    child: ListTile(
-                                      leading: const CircleAvatar(child: Icon(Icons.inventory_2_outlined)),
-                                      title: Text(product['name']?.toString() ?? 'Товар', maxLines: 2, overflow: TextOverflow.ellipsis),
-                                      subtitle: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(groupName, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                          if (code.isNotEmpty) Text('Код: $code'),
-                                          Text(_locationLabel(assignment), style: TextStyle(
-                                            color: assignment == null || assignment.isEmpty ? Theme.of(context).colorScheme.error : Theme.of(context).colorScheme.primary,
-                                            fontWeight: FontWeight.w600,
-                                          )),
-                                        ],
-                                      ),
-                                      isThreeLine: true,
-                                      trailing: const Icon(Icons.edit_location_alt_outlined),
-                                      onTap: () => _editLocation(product),
-                                    ),
-                                  );
-                                },
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                          children: [
+                            if (filtered.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 40),
+                                child: Center(child: Text('Товары не найдены.')),
                               ),
+                            for (final product in filtered)
+                              _buildProductCard(product, hidden: false),
+                            const Divider(height: 28),
+                            ExpansionTile(
+                              leading: const Icon(Icons.visibility_off_outlined),
+                              title: Text('Не показывать в приложении (${_filteredHiddenProducts.length})'),
+                              subtitle: const Text('Скрытые товары не отображаются в основном списке'),
+                              children: [
+                                if (_filteredHiddenProducts.isEmpty)
+                                  const Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Text('Скрытых товаров нет.'),
+                                  ),
+                                for (final product in _filteredHiddenProducts)
+                                  _buildProductCard(product, hidden: true),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
