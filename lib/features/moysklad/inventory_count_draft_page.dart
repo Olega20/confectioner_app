@@ -75,7 +75,7 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('Отметь галочкой товары, которых фактически нет. Для них будет записан 0. Неотмеченные товары не попадут в инвентаризацию.'),
-                  Flexible(child: ListView(
+                  SizedBox(height: 360, child: ListView(
                     shrinkWrap: true,
                     children: [for (final row in missing) CheckboxListTile(
                       dense: true,
