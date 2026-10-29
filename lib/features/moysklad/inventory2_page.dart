@@ -25,11 +25,19 @@ class _Inventory2PageState extends State<Inventory2Page> {
   }
 
   String _idOf(Map row) {
-    final id = row['id']?.toString();
-    if (id != null && id.isNotEmpty) return id;
+    // For MoySklad entity references, meta.href identifies the referenced
+    // entity. Prefer it over a possibly unrelated/stale top-level "id".
     final href = ((row['meta'] as Map?)?['href'])?.toString() ?? '';
-    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-    return parts.isEmpty ? '' : parts.last;
+    if (href.isNotEmpty) {
+      final uri = Uri.tryParse(href);
+      final parts = (uri?.path ?? href)
+          .split('/')
+          .where((part) => part.isNotEmpty)
+          .toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    final id = row['id']?.toString();
+    return id == null ? '' : id;
   }
 
   DateTime _moment(Map<String, dynamic> row) =>
