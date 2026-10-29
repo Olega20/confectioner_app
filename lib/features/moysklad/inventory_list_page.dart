@@ -507,6 +507,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
       final storeId = draft['store_id']?.toString() ?? '';
       final organizationId = draft['organization_id']?.toString() ?? '';
       if (storeId.isEmpty || organizationId.isEmpty || products.isEmpty) throw Exception('В сохранённом пересчёте отсутствуют склад, организация или товары.');
+      if (!mounted) return;
       final result = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
         builder: (_) => InventoryCountDraftPage(
           api: _api, products: products, storeId: storeId, organizationId: organizationId,
