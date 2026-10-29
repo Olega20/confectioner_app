@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 21,
+      version: 22,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -303,6 +303,10 @@ class DatabaseHelper {
             await db.execute('ALTER TABLE inventory_items ADD COLUMN zone_name TEXT');
           }
           await db.insert('app_info', {'id': 1, 'schema_version': 21}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 22) {
+          await _createMoySkladProductLocationsTable(db);
+          await db.insert('app_info', {'id': 1, 'schema_version': 22}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -720,6 +724,24 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_moysklad_slot_placement_store_status
       ON moysklad_slot_placement_lines(store_id, status, id)
+    ''');
+  }
+
+  Future<void> _createMoySkladProductLocationsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS moysklad_product_locations (
+        product_id TEXT PRIMARY KEY,
+        product_name TEXT NOT NULL,
+        warehouse_id INTEGER NOT NULL,
+        warehouse_name TEXT NOT NULL,
+        storage_location_id INTEGER,
+        storage_location_name TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_moysklad_product_locations_location
+      ON moysklad_product_locations(warehouse_id, storage_location_id)
     ''');
   }
 
