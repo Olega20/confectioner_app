@@ -490,6 +490,14 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
       _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
 
+  /// Goods from MoySklad with their product-folder relation for local filtering.
+  Future<List<Map<String, dynamic>>> getProductCatalog() =>
+      _getRows('/entity/product?expand=uom,productFolder', pageSize: 1000);
+
+  /// Product groups (folders) from MoySklad.
+  Future<List<Map<String, dynamic>>> getProductFolders() =>
+      _getRows('/entity/productfolder?order=name', pageSize: 1000);
+
   Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
       _getRows('/entity/assortment?expand=uom', pageSize: 1000);
 
