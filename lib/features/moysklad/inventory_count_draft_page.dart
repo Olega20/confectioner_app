@@ -158,7 +158,7 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.all(12), child: Row(children: [
           Expanded(child: Text('Товар ${_index + 1} из ${widget.products.length}')),
-          Text('Заполнено: ${filled}/${widget.products.length}'),
+          Text('Заполнено: $filled/${widget.products.length}'),
         ])),
         Expanded(child: Center(child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
