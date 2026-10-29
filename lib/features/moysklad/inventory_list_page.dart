@@ -4,6 +4,7 @@ import '../../data/database_helper.dart';
 import 'moysklad_api_client.dart';
 import 'moysklad_settings_page.dart';
 import 'inventory_entry_page.dart';
+import 'inventory_count_draft_page.dart';
 
 class InventoryListPage extends StatefulWidget {
   const InventoryListPage({super.key});
@@ -19,176 +20,222 @@ class _InventoryListPageState extends State<InventoryListPage> {
   bool _creating = false;
   String? _error;
 
-  String _rowId(Map row) {
-    final direct = row['id']?.toString().trim() ?? '';
-    if (direct.isNotEmpty) return direct;
-    final href = (row['meta'] as Map?)?['href']?.toString() ?? '';
-    final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-    return parts.isEmpty ? '' : parts.last;
-  }
-
   Future<void> _createInventoryByFilter() async {
     if (_creating) return;
     setState(() => _creating = true);
     try {
       final db = await DatabaseHelper.instance.database;
-      final results = await Future.wait([
+      final data = await Future.wait([
         _api.getProductCatalog(),
         _api.getProductFolders(),
         _api.getStores(),
         _api.getOrganizations(),
       ]);
-      final savedOrganization = await _api.getDefaultOrganizationSetting();
-      final locations = await db.query(
-        'storage_locations',
-        orderBy: 'name COLLATE NOCASE',
-      );
-      final assignmentsRows = await db.query('moysklad_product_locations');
+      final savedOrg = await _api.getDefaultOrganizationSetting();
+      final locations = await db.rawQuery('''
+        SELECT storage_locations.*, warehouses.name AS warehouse_name
+        FROM storage_locations LEFT JOIN warehouses
+          ON warehouses.id = storage_locations.warehouse_id
+        ORDER BY warehouses.name COLLATE NOCASE, storage_locations.name COLLATE NOCASE
+      ''');
+      final assignmentRows = await db.query('moysklad_product_locations');
       final assignments = <String, Map<String, Object?>>{
-        for (final row in assignmentsRows) row['product_id'].toString(): row,
+        for (final row in assignmentRows) row['product_id'].toString(): row,
       };
-      final products = results[0];
-      final groups = results[1];
-      final stores = results[2];
-      final organizations = results[3];
+      final products = data[0];
+      final groups = data[1];
+      final stores = data[2];
+      final organizations = data[3];
       if (!mounted) return;
       if (products.isEmpty || stores.isEmpty || organizations.isEmpty) {
+        final message = products.isEmpty ? 'В МойСклад не найдено товаров.'
+            : stores.isEmpty ? 'В МойСклад не найдено складов.'
+            : 'В МойСклад не найдена ни одна организация.';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(products.isEmpty
-                ? 'В МойСклад не найдено товаров.'
-                : stores.isEmpty
-                    ? 'В МойСклад не найдено складов.'
-                    : 'В МойСклад не найдена ни одна организация.'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text(message), backgroundColor: Colors.red),
         );
         return;
       }
 
-      String filterType = 'group';
-      String? selectedGroupId;
-      int? selectedLocationId;
-      String? selectedStoreId = _rowId(stores.first);
-      final savedOrganizationId = savedOrganization['id'] ?? '';
-      String? selectedOrganizationId = organizations.any(
-        (organization) => _rowId(organization) == savedOrganizationId,
-      )
-          ? savedOrganizationId
-          : _rowId(organizations.first);
+      String idOf(Map row) {
+        final direct = row['id']?.toString().trim() ?? '';
+        if (direct.isNotEmpty) return direct;
+        final href = (row['meta'] as Map?)?['href']?.toString() ?? '';
+        final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+        return parts.isEmpty ? '' : parts.last;
+      }
+      final groupMap = <String, Map<String, dynamic>>{
+        for (final group in groups) idOf(group): group,
+      };
+      String parentOf(Map<String, dynamic> group) {
+        final parent = group['parentFolder'];
+        return parent is Map ? idOf(parent) : '';
+      }
+      Set<String> descendantsOf(String root) {
+        final result = <String>{root};
+        var changed = true;
+        while (changed) {
+          changed = false;
+          for (final group in groups) {
+            final id = idOf(group);
+            if (!result.contains(id) && result.contains(parentOf(group))) {
+              result.add(id);
+              changed = true;
+            }
+          }
+        }
+        return result;
+      }
+      int depthOf(String groupId) {
+        var depth = 0;
+        var current = groupMap[groupId];
+        final seen = <String>{groupId};
+        while (current != null) {
+          final parentId = parentOf(current);
+          if (parentId.isEmpty || !seen.add(parentId)) break;
+          depth++;
+          current = groupMap[parentId];
+        }
+        return depth.clamp(0, 8).toInt();
+      }
+      final sortedGroups = [...groups]..sort((x, y) =>
+          (x['name']?.toString() ?? '').toLowerCase().compareTo(
+              (y['name']?.toString() ?? '').toLowerCase()));
+
+      final selectedGroups = <String>{};
+      final selectedLocations = <int>{};
+      String? orgId = organizations.any((x) => idOf(x) == savedOrg['id'])
+          ? savedOrg['id']
+          : idOf(organizations.first);
+      String? storeId = idOf(stores.first);
       final confirmed = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => StatefulBuilder(
           builder: (context, setDialogState) {
-            final filteredProducts = products.where((product) {
-              if (filterType == 'group') {
-                final folder = product['productFolder'] as Map?;
-                final groupId = folder == null ? '' : _rowId(folder);
-                return selectedGroupId != null && groupId == selectedGroupId;
+            final groupProductIds = <String>{};
+            for (final groupId in selectedGroups) {
+              groupProductIds.addAll(descendantsOf(groupId));
+            }
+            final chosen = <String, Map<String, dynamic>>{};
+            for (final product in products) {
+              final folder = product['productFolder'] as Map?;
+              final productGroup = folder == null ? '' : idOf(folder);
+              final assigned = assignments[idOf(product)];
+              final locationId = assigned?['storage_location_id'];
+              if (groupProductIds.contains(productGroup) ||
+                  (locationId is int && selectedLocations.contains(locationId))) {
+                final productId = idOf(product);
+                if (productId.isNotEmpty) chosen[productId] = product;
               }
-              final productId = _rowId(product);
-              final assignment = assignments[productId];
-              return selectedLocationId != null &&
-                  assignment?['storage_location_id'] == selectedLocationId;
-            }).toList();
+            }
             return AlertDialog(
               title: const Text('Новая инвентаризация'),
               content: SizedBox(
-                width: 520,
+                width: 560,
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Создать документ по товарам из выбранного фильтра.'),
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<String>(
-                        initialValue: filterType,
-                        decoration: const InputDecoration(
-                          labelText: 'Фильтр товаров',
-                          border: OutlineInputBorder(),
+                      const Text('Отметь нужные группы МойСклад и/или места хранения приложения. Дочерние группы включаются автоматически, дубли товаров убираются.'),
+                      const SizedBox(height: 12),
+                      Text('Группы МойСклад: ${selectedGroups.length} выбрано',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      Container(
+                        height: 220,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Theme.of(context).dividerColor),
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 'group', child: Text('Группа товаров МойСклад')),
-                          DropdownMenuItem(value: 'location', child: Text('Место хранения приложения')),
-                        ],
-                        onChanged: (value) => setDialogState(() {
-                          filterType = value ?? 'group';
-                          selectedGroupId = null;
-                          selectedLocationId = null;
-                        }),
+                        child: ListView(
+                          children: [
+                            for (final group in sortedGroups)
+                              CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.only(
+                                  left: 8 + depthOf(idOf(group)) * 14,
+                                  right: 8,
+                                ),
+                                value: selectedGroups.contains(idOf(group)),
+                                title: Text(group['name']?.toString() ?? 'Без названия'),
+                                controlAffinity: ListTileControlAffinity.leading,
+                                onChanged: (value) => setDialogState(() {
+                                  if (value == true) {
+                                    selectedGroups.add(idOf(group));
+                                  } else {
+                                    selectedGroups.remove(idOf(group));
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      if (filterType == 'group')
-                        DropdownButtonFormField<String>(
-                          initialValue: selectedGroupId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Группа',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: groups.map((group) => DropdownMenuItem<String>(
-                            value: _rowId(group),
-                            child: Text(group['name']?.toString() ?? 'Без названия',
-                                overflow: TextOverflow.ellipsis),
-                          )).toList(),
-                          onChanged: (value) => setDialogState(() => selectedGroupId = value),
-                        )
-                      else if (locations.isEmpty)
-                        const Text('Нет мест хранения. Создай их в разделе «Список складов», затем назначь товарам в «Товары из МойСклад».')
+                      const SizedBox(height: 14),
+                      Text('Размещение в программе: ${selectedLocations.length} выбрано',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      if (locations.isEmpty)
+                        const Text('Места хранения не настроены.')
                       else
-                        DropdownButtonFormField<int>(
-                          initialValue: selectedLocationId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Место хранения в приложении',
-                            border: OutlineInputBorder(),
+                        Container(
+                          height: 200,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Theme.of(context).dividerColor),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          items: locations.map((location) => DropdownMenuItem<int>(
-                            value: location['id'] as int,
-                            child: Text(location['name']?.toString() ?? '',
-                                overflow: TextOverflow.ellipsis),
-                          )).toList(),
-                          onChanged: (value) => setDialogState(() => selectedLocationId = value),
+                          child: ListView(
+                            children: [
+                              for (final location in locations)
+                                CheckboxListTile(
+                                  dense: true,
+                                  value: selectedLocations.contains(location['id']),
+                                  title: Text(location['name']?.toString() ?? ''),
+                                  subtitle: Text('Склад: ${location['warehouse_name'] ?? 'не указан'}'),
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                  onChanged: (value) => setDialogState(() {
+                                    final locationId = location['id'] as int;
+                                    if (value == true) {
+                                      selectedLocations.add(locationId);
+                                    } else {
+                                      selectedLocations.remove(locationId);
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
                         ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       DropdownButtonFormField<String>(
-                        initialValue: selectedOrganizationId,
+                        initialValue: orgId,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Организация в МойСклад',
                           border: OutlineInputBorder(),
                         ),
-                        items: organizations.map((organization) => DropdownMenuItem<String>(
-                          value: _rowId(organization),
-                          child: Text(organization['name']?.toString() ?? 'Без названия',
-                              overflow: TextOverflow.ellipsis),
+                        items: organizations.map((item) => DropdownMenuItem<String>(
+                          value: idOf(item),
+                          child: Text(item['name']?.toString() ?? 'Без названия'),
                         )).toList(),
-                        onChanged: (value) => setDialogState(() => selectedOrganizationId = value),
+                        onChanged: (value) => setDialogState(() => orgId = value),
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        initialValue: selectedStoreId,
+                        initialValue: storeId,
                         isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'Склад в МойСклад',
+                          labelText: 'Склад инвентаризации',
                           border: OutlineInputBorder(),
                         ),
-                        items: stores.map((store) => DropdownMenuItem<String>(
-                          value: _rowId(store),
-                          child: Text(store['name']?.toString() ?? 'Склад',
-                              overflow: TextOverflow.ellipsis),
+                        items: stores.map((item) => DropdownMenuItem<String>(
+                          value: idOf(item),
+                          child: Text(item['name']?.toString() ?? 'Склад'),
                         )).toList(),
-                        onChanged: (value) => setDialogState(() => selectedStoreId = value),
+                        onChanged: (value) => setDialogState(() => storeId = value),
                       ),
                       const SizedBox(height: 12),
-                      Text('Товаров в инвентаризации: ${filteredProducts.length}'),
-                      if (filteredProducts.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 6),
-                          child: Text('По этому фильтру товары не найдены или им не назначено место хранения.'),
-                        ),
+                      Text('Товаров для пересчёта: ${chosen.length}'),
+                      if (chosen.isEmpty)
+                        const Text('Отметь хотя бы одну группу или место хранения.'),
                     ],
                   ),
                 ),
@@ -199,64 +246,62 @@ class _InventoryListPageState extends State<InventoryListPage> {
                   child: const Text('Отмена'),
                 ),
                 FilledButton.icon(
-                  onPressed: filteredProducts.isEmpty ||
-                          selectedStoreId == null ||
-                          selectedOrganizationId == null
-                      ? null
-                      : () => Navigator.pop(dialogContext, true),
-                  icon: const Icon(Icons.add_task_rounded),
-                  label: const Text('Создать'),
+                  onPressed: chosen.isNotEmpty && orgId != null && storeId != null
+                      ? () => Navigator.pop(dialogContext, true)
+                      : null,
+                  icon: const Icon(Icons.playlist_add_check_rounded),
+                  label: const Text('Начать пересчёт'),
                 ),
               ],
             );
           },
         ),
       );
-      if (confirmed != true || !mounted) return;
+      if (confirmed != true || !mounted || orgId == null || storeId == null) return;
 
-      final selectedProducts = products.where((product) {
-        if (filterType == 'group') {
-          final folder = product['productFolder'] as Map?;
-          return selectedGroupId != null &&
-              (folder == null ? '' : _rowId(folder)) == selectedGroupId;
+      final includedGroups = <String>{};
+      for (final groupId in selectedGroups) {
+        includedGroups.addAll(descendantsOf(groupId));
+      }
+      final selected = <String, Map<String, dynamic>>{};
+      for (final product in products) {
+        final folder = product['productFolder'] as Map?;
+        final productGroup = folder == null ? '' : idOf(folder);
+        final assignment = assignments[idOf(product)];
+        final locationId = assignment?['storage_location_id'];
+        if (includedGroups.contains(productGroup) ||
+            (locationId is int && selectedLocations.contains(locationId))) {
+          final productId = idOf(product);
+          if (productId.isNotEmpty) selected[productId] = product;
         }
-        final assignment = assignments[_rowId(product)];
-        return selectedLocationId != null &&
-            assignment?['storage_location_id'] == selectedLocationId;
-      }).toList();
-      if (selectedProducts.isEmpty ||
-          selectedStoreId == null ||
-          selectedOrganizationId == null) {
-        return;
       }
-
-      final created = await _api.createInventoryForProducts(
-        storeId: selectedStoreId!,
-        organizationId: selectedOrganizationId!,
-        products: selectedProducts,
-        description: filterType == 'group'
-            ? 'Создано в LZakup по группе товаров МойСклад.'
-            : 'Создано в LZakup по локальному месту хранения.',
-      );
-      final inventoryId = _inventoryId(created);
-      if (inventoryId.isEmpty) {
-        throw const MoySkladApiException('МойСклад создал документ, но не вернул его ID.');
-      }
-      final name = created['name']?.toString() ?? 'Новая инвентаризация';
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Создана «$name»: ${selectedProducts.length} позиций.')),
-      );
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => InventoryEntryPage(inventoryId: inventoryId, inventoryName: name),
+      final selectedProducts = selected.values.toList()
+        ..sort((x, y) => (x['name']?.toString() ?? '').toLowerCase().compareTo(
+            (y['name']?.toString() ?? '').toLowerCase()));
+      if (selectedProducts.isEmpty) return;
+      final description = [
+        if (selectedGroups.isNotEmpty)
+          'Группы МойСклад: ${selectedGroups.map((id) => groupMap[id]?['name'] ?? id).join(', ')}',
+        if (selectedLocations.isNotEmpty)
+          'Места хранения приложения: ${locations.where((row) => selectedLocations.contains(row['id'])).map((row) => row['name']).join(', ')}',
+      ].join('; ');
+      final result = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (_) => InventoryCountDraftPage(
+            api: _api,
+            products: selectedProducts,
+            storeId: storeId!,
+            organizationId: orgId!,
+            description: description,
+          ),
         ),
       );
-      if (mounted) await _load();
+      if (result == true && mounted) await _load();
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось создать инвентаризацию: $error'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Не удалось подготовить инвентаризацию: $error'),
+            backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _creating = false);

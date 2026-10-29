@@ -496,7 +496,7 @@ class MoySkladApiClient {
 
   /// Product groups (folders) from MoySklad.
   Future<List<Map<String, dynamic>>> getProductFolders() =>
-      _getRows('/entity/productfolder?order=name', pageSize: 1000);
+      _getRows('/entity/productfolder?order=name&expand=parentFolder', pageSize: 1000);
 
   Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
       _getRows('/entity/assortment?expand=uom', pageSize: 1000);
@@ -728,6 +728,7 @@ class MoySkladApiClient {
     required String storeId,
     required String organizationId,
     required List<Map<String, dynamic>> products,
+    Map<String, double> quantitiesByProductId = const {},
     String description = '',
   }) async {
     if (storeId.trim().isEmpty ||
@@ -793,7 +794,7 @@ class MoySkladApiClient {
             'mediaType': 'application/json',
           },
         },
-        'quantity': 0,
+        'quantity': quantitiesByProductId[productId] ?? 0,
       });
     }
     if (positions.isEmpty) {
