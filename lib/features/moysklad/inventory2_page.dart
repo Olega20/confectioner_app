@@ -4,8 +4,7 @@ import '../purchases/quantity_keyboard.dart';
 import 'moysklad_api_client.dart';
 import 'moysklad_settings_page.dart';
 
-/// Independent inventory workflow. It deliberately owns its list, filters,
-/// entry state, and final review instead of routing through InventoryListPage.
+/// Inventory workflow with warehouse-specific zone and slot filters.
 class Inventory2Page extends StatefulWidget {
   const Inventory2Page({super.key});
 
@@ -34,7 +33,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
   }
 
   DateTime _moment(Map<String, dynamic> row) =>
-      DateTime.tryParse(row['moment']?.toString() ?? '') ??
+      DateTime.tryParse(row['created']?.toString() ?? row['moment']?.toString() ?? '') ??
       DateTime.fromMillisecondsSinceEpoch(0);
 
   Future<void> _openSettings() async {
@@ -89,6 +88,9 @@ class _Inventory2PageState extends State<Inventory2Page> {
       }
 
       documents.sort((a, b) => _moment(b).compareTo(_moment(a)));
+      if (documents.length > 20) {
+        documents.removeRange(20, documents.length);
+      }
       if (!mounted) return;
       setState(() {
         _documents = documents;
@@ -104,7 +106,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
         SnackBar(
           backgroundColor: Theme.of(context).colorScheme.error,
           duration: const Duration(seconds: 10),
-          content: Text('Инвента 2: не удалось получить список из МойСклад: $error'),
+          content: Text('Инвентаризация: не удалось получить список из МойСклад: $error'),
         ),
       );
     }
@@ -162,7 +164,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
   }
 
   String _displayDate(Map<String, dynamic> row) {
-    final value = row['moment']?.toString() ?? '';
+    final value = row['created']?.toString() ?? row['moment']?.toString() ?? '';
     final date = DateTime.tryParse(value);
     if (date == null) return value.isEmpty ? 'Дата не указана' : value;
     final local = date.toLocal();
@@ -175,7 +177,7 @@ class _Inventory2PageState extends State<Inventory2Page> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Инвента 2'),
+        title: const Text('Инвентаризация'),
         actions: [
           IconButton(
             tooltip: 'Настройки МойСклад',
@@ -428,20 +430,16 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
       _error = null;
     });
     try {
-      // Do not trust the store relation carried by the list/search result:
-      // fetch the inventory itself and resolve its actual warehouse before
-      // loading zones and slots. If this detail request fails, retain the
-      // store ID passed from the list as a fallback.
-      var resolvedStoreId = widget.storeId;
-      try {
-        final inventory = await widget.api.getInventory(widget.inventoryId)
-            .timeout(const Duration(seconds: 30));
-        final inventoryStoreId = _idOf(inventory['store']);
-        if (inventoryStoreId.isNotEmpty) {
-          resolvedStoreId = inventoryStoreId;
-        }
-      } catch (_) {
-        // Continue with the store reference available from the list/search.
+      // The opened inventory document is the only source of truth for
+      // the warehouse. Never mix zone/slot catalogs from another warehouse.
+      final inventory = await widget.api.getInventory(widget.inventoryId)
+          .timeout(const Duration(seconds: 30));
+      final resolvedStoreId = _idOf(inventory['store']);
+      if (resolvedStoreId.isEmpty) {
+        throw Exception(
+          'У открытой инвентаризации не удалось определить склад. '
+          'Обнови список и открой документ повторно.',
+        );
       }
 
       final positions = await widget.api.getInventoryPositions(widget.inventoryId)
@@ -475,32 +473,10 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
             if (zoneId.isNotEmpty) slotZoneIds[id] = zoneId;
           }
           catalogsLoaded = true;
-        } catch (_) {
-          // Fall back to the zone/slot references expanded on inventory lines.
-        }
-      }
-
-      if (!catalogsLoaded) {
-        for (final row in positions) {
-          final slot = row['slot'];
-          final zone = slot is Map ? slot['zone'] : null;
-          final zoneId = _idOf(zone);
-          final slotId = _idOf(slot);
-          if (zoneId.isNotEmpty) {
-            zones.putIfAbsent(
-              zoneId,
-              () => _nameOf(zone, fallback: 'Зона без названия'),
-            );
-          }
-          if (slotId.isNotEmpty) {
-            slots.putIfAbsent(
-              slotId,
-              () => _nameOf(slot, fallback: 'Ячейка без названия'),
-            );
-            if (zoneId.isNotEmpty) {
-              slotZoneIds.putIfAbsent(slotId, () => zoneId);
-            }
-          }
+        } catch (error) {
+          throw Exception(
+            'Не удалось загрузить зоны и ячейки склада выбранной инвентаризации: $error',
+          );
         }
       }
 
