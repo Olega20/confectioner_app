@@ -715,30 +715,68 @@ class MoySkladApiClient {
   }
 
   Future<List<Map<String, dynamic>>> getInventories() async {
-    // Use creation time for stable paging. Sorting only by document moment can
-    // put many inventories with the same moment on adjacent pages; offset
-    // pagination with a non-unique sort key may then skip documents.
+    // Follow the collection's nextHref from MoySklad instead of guessing that
+    // offset pagination is complete from the number of rows in a response.
+    // Keep the page size at 100 because expand is supported only up to 100.
     const pageSize = 100;
     var offset = 0;
+    var requestPath =
+        '/entity/inventory?limit=$pageSize&offset=0&order=created,desc&expand=store';
+    final visitedPages = <String>{};
     final rows = <Map<String, dynamic>>[];
     final seenIds = <String>{};
+
     while (true) {
-      final response = await _request(
-        '/entity/inventory?limit=$pageSize&offset=$offset&order=created,desc&expand=store',
-      );
+      if (!visitedPages.add(requestPath)) {
+        throw const MoySkladApiException(
+          'МойСклад повторно вернул одну и ту же страницу инвентаризаций. '
+          'Загрузка остановлена, чтобы не зациклиться.',
+        );
+      }
+
+      final response = await _request(requestPath);
       final page = (response['rows'] as List? ?? const [])
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
       for (final row in page) {
-        final id = row['id']?.toString().trim() ??
-            ((row['meta'] as Map?)?['href']?.toString().split('/').last ?? '');
+        final meta = row['meta'];
+        final hrefId = meta is Map
+            ? meta['href']?.toString().split('/').last ?? ''
+            : '';
+        final id = row['id']?.toString().trim() ?? hrefId;
         if (id.isEmpty || seenIds.add(id)) {
           rows.add(row);
         }
       }
-      if (page.length < pageSize) break;
+
+      final collectionMeta = response['meta'];
+      final nextHref = collectionMeta is Map
+          ? collectionMeta['nextHref']?.toString() ?? ''
+          : '';
+      if (nextHref.isNotEmpty) {
+        final nextUri = Uri.tryParse(nextHref);
+        if (nextUri == null || nextUri.query.isEmpty) {
+          throw const MoySkladApiException(
+            'МойСклад вернул некорректную ссылку на следующую страницу инвентаризаций.',
+          );
+        }
+        requestPath = '/entity/inventory?\${nextUri.query}';
+        continue;
+      }
+
+      // Compatibility fallback for responses without nextHref.
+      final total = collectionMeta is Map
+          ? int.tryParse(collectionMeta['size']?.toString() ?? '')
+          : null;
       offset += page.length;
+      if (page.isEmpty ||
+          page.length < pageSize ||
+          (total != null && rows.length >= total)) {
+        break;
+      }
+      requestPath =
+          '/entity/inventory?limit=$pageSize&offset=$offset&order=created,desc&expand=store';
     }
     return rows;
   }
