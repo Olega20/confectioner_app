@@ -110,95 +110,81 @@ class _Inventory2PageState extends State<Inventory2Page> {
     }
   }
 
-  Future<void> _diagnoseInventory141() async {
-    if (_loading) return;
-    showDialog<void>(
+  Future<void> _searchInventoryByNumber() async {
+    final controller = TextEditingController();
+    final number = await showDialog<String>(
       context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-    Map<String, dynamic> report;
-    try {
-      report = await _api.diagnoseInventoryNumber('00141');
-    } catch (error) {
-      if (mounted) Navigator.of(context, rootNavigator: true).pop();
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: Theme.of(context).colorScheme.errorContainer,
-          title: const Text('Ошибка диагностики'),
-          content: SelectableText(error.toString()),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Закрыть'),
-            ),
-          ],
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Поиск инвентаризации'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          decoration: const InputDecoration(
+            labelText: 'Номер инвентаризации',
+            hintText: 'Например, 00141',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
         ),
-      );
-      return;
-    }
-    if (mounted) Navigator.of(context, rootNavigator: true).pop();
-    if (!mounted) return;
-
-    final direct = report['directSearch'] as List? ?? const [];
-    final errors = report['errors'] as Map? ?? const {};
-    String status(bool? found) => found == true ? 'НАЙДЕН' : 'НЕ НАЙДЕН';
-    final lines = <String>[
-      'Документ: № 00141',
-      'Прямой поиск по номеру: ${direct.isNotEmpty ? 'НАЙДЕН' : 'НЕ НАЙДЕН'}',
-      'Первые 100, сортировка по дате: ${status(report['orderedListContains'] as bool?)}',
-      'Первые 100, без сортировки: ${status(report['unorderedListContains'] as bool?)}',
-      'Первые 100, expand=store: ${status(report['expandedListContains'] as bool?)}',
-    ];
-    if (direct.isNotEmpty) {
-      final row = direct.first as Map;
-      final moment = row['moment']?.toString() ?? 'дата не указана';
-      final id = row['id']?.toString() ?? 'ID не указан';
-      lines.add('Дата документа: $moment');
-      lines.add('ID: $id');
-    }
-    if (errors.isNotEmpty) {
-      lines.add('');
-      lines.add('Ошибки отдельных запросов:');
-      for (final entry in errors.entries) {
-        lines.add('${entry.key}: ${entry.value}');
-      }
-    }
-    final missing = direct.isEmpty &&
-        report['orderedListContains'] != true &&
-        report['unorderedListContains'] != true &&
-        report['expandedListContains'] != true;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: missing || errors.isNotEmpty
-            ? Theme.of(context).colorScheme.errorContainer
-            : null,
-        title: Row(
-          children: [
-            Icon(
-              missing || errors.isNotEmpty
-                  ? Icons.error_outline_rounded
-                  : Icons.fact_check_outlined,
-              color: missing || errors.isNotEmpty
-                  ? Theme.of(context).colorScheme.error
-                  : null,
-            ),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('Диагностика № 00141')),
-          ],
-        ),
-        content: SingleChildScrollView(child: SelectableText(lines.join('\n'))),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Закрыть'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            icon: const Icon(Icons.search),
+            label: const Text('Найти'),
           ),
         ],
       ),
     );
+    final query = number?.trim() ?? '';
+    controller.dispose();
+    if (query.isEmpty || !mounted) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final matches = await _api.searchInventoriesByNumber(query)
+          .timeout(const Duration(seconds: 45));
+      if (!mounted) return;
+      setState(() {
+        _documents = matches;
+        _loading = false;
+      });
+      if (matches.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Инвентаризация № $query не найдена. Проверь номер и попробуй ещё раз.'),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Найдено инвентаризаций: ${matches.length}'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'Не удалось выполнить поиск инвентаризации № $query. $error';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Theme.of(context).colorScheme.error,
+          duration: const Duration(seconds: 10),
+          content: Text('Ошибка поиска инвентаризации № $query: $error'),
+        ),
+      );
+    }
   }
 
   String _displayDate(Map<String, dynamic> row) {
@@ -223,9 +209,9 @@ class _Inventory2PageState extends State<Inventory2Page> {
             icon: const Icon(Icons.settings_outlined),
           ),
           IconButton(
-            tooltip: 'Проверить, доступна ли инвентаризация № 00141 в API',
-            onPressed: _loading ? null : _diagnoseInventory141,
-            icon: const Icon(Icons.bug_report_outlined),
+            tooltip: 'Найти инвентаризацию по номеру',
+            onPressed: _loading ? null : _searchInventoryByNumber,
+            icon: const Icon(Icons.search_rounded),
           ),
           IconButton(
             tooltip: 'Обновить список',

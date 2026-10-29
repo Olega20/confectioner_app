@@ -762,59 +762,25 @@ class MoySkladApiClient {
     return rows;
   }
 
-  /// Runs read-only API checks for a specific inventory number.
-  /// Each query is isolated so one failed variant does not hide the others.
-  Future<Map<String, dynamic>> diagnoseInventoryNumber(String number) async {
-    final errors = <String, String>{};
-
-    Future<List<Map<String, dynamic>>> readRows(
-      String label,
-      String path,
-    ) async {
-      try {
-        final response = await _request(path);
-        return (response['rows'] as List? ?? const [])
-            .whereType<Map>()
-            .map((row) => Map<String, dynamic>.from(row))
-            .toList();
-      } catch (error) {
-        errors[label] = error.toString();
-        return <Map<String, dynamic>>[];
-      }
+  /// Searches inventory documents by their exact number/name.
+  /// API failures are allowed to propagate so the UI can display the real error.
+  Future<List<Map<String, dynamic>>> searchInventoriesByNumber(
+    String number,
+  ) async {
+    final query = number.trim();
+    if (query.isEmpty) {
+      throw const MoySkladApiException('Введи номер инвентаризации для поиска.');
     }
-
-    final encodedNumber = Uri.encodeQueryComponent(number.trim());
-    final direct = await readRows(
-      'Прямой поиск по номеру',
-      '/entity/inventory?filter=name=$encodedNumber&limit=100',
+    final encodedNumber = Uri.encodeQueryComponent(query);
+    final response = await _request(
+      '/entity/inventory?filter=name=$encodedNumber&limit=100&order=moment,desc',
     );
-    final ordered = await readRows(
-      'Список с сортировкой',
-      '/entity/inventory?limit=100&offset=0&order=moment,desc',
-    );
-    final unordered = await readRows(
-      'Список без сортировки',
-      '/entity/inventory?limit=100&offset=0',
-    );
-    final expanded = await readRows(
-      'Список с expand=store',
-      '/entity/inventory?limit=100&offset=0&order=moment,desc&expand=store',
-    );
-
-    bool containsNumber(List<Map<String, dynamic>> rows) => rows.any(
-          (row) => row['name']?.toString().trim() == number.trim(),
-        );
-
-    return {
-      'number': number.trim(),
-      'directSearch': direct
-          .where((row) => row['name']?.toString().trim() == number.trim())
-          .toList(),
-      'orderedListContains': containsNumber(ordered),
-      'unorderedListContains': containsNumber(unordered),
-      'expandedListContains': containsNumber(expanded),
-      'errors': errors,
-    };
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .where((row) => row['name']?.toString().trim() == query)
+        .toList();
+    return rows;
   }
 
   Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
