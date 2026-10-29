@@ -3,12 +3,13 @@ import '../purchases/quantity_keyboard.dart';
 import 'moysklad_api_client.dart';
 
 class InventoryCountDraftPage extends StatefulWidget {
-  const InventoryCountDraftPage({super.key, required this.api, required this.products, required this.storeId, required this.organizationId, required this.description});
+  const InventoryCountDraftPage({super.key, required this.api, required this.products, required this.storeId, required this.organizationId, required this.description, this.stockByProductId = const {}});
   final MoySkladApiClient api;
   final List<Map<String, dynamic>> products;
   final String storeId;
   final String organizationId;
   final String description;
+  final Map<String, double> stockByProductId;
   @override
   State<InventoryCountDraftPage> createState() => _InventoryCountDraftPageState();
 }
@@ -151,7 +152,15 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
   @override
   Widget build(BuildContext context) {
     final row = widget.products[_index];
-    final unit = (row['uom'] as Map?)?['name']?.toString() ?? 'шт';
+    final directUnit = row['uom'];
+    final assortment = row['assortment'] as Map?;
+    final assortmentUnit = assortment?['uom'];
+    final unitMap = directUnit is Map
+        ? directUnit
+        : assortmentUnit is Map
+            ? assortmentUnit
+            : null;
+    final unit = unitMap?['name']?.toString() ?? 'шт';
     final filled = _quantities.values.where((value) => value != null).length;
     return Scaffold(
       appBar: AppBar(title: const Text('Пересчёт товаров')),
@@ -164,6 +173,18 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Text(row['name']?.toString() ?? 'Товар', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 8),
+            Text(
+              'Единица измерения: $unit',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Остаток на выбранном складе: ${(widget.stockByProductId[_id(row)] ?? 0).toString()} $unit',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
             const SizedBox(height: 18),
             SizedBox(width: 280, child: TextField(
               controller: _controller, readOnly: true, textAlign: TextAlign.center,

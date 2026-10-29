@@ -105,6 +105,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
               (y['name']?.toString() ?? '').toLowerCase()));
 
       final selectedGroups = <String>{};
+      final selectedWarehouses = <int>{};
       final selectedLocations = <int>{};
       String? orgId = organizations.any((x) => idOf(x) == savedOrg['id'])
           ? savedOrg['id']
@@ -124,11 +125,17 @@ class _InventoryListPageState extends State<InventoryListPage> {
               final folder = product['productFolder'] as Map?;
               final productGroup = folder == null ? '' : idOf(folder);
               final assigned = assignments[idOf(product)] ?? const <Map<String, Object?>>[];
+              final hasSelectedWarehouse = assigned.any((row) {
+                final warehouseId = row['warehouse_id'];
+                return warehouseId is int && selectedWarehouses.contains(warehouseId);
+              });
               final hasSelectedLocation = assigned.any((row) {
                 final locationId = row['storage_location_id'];
                 return locationId is int && selectedLocations.contains(locationId);
               });
-              if (groupProductIds.contains(productGroup) || hasSelectedLocation) {
+              if (groupProductIds.contains(productGroup) ||
+                  hasSelectedWarehouse ||
+                  hasSelectedLocation) {
                 final productId = idOf(product);
                 if (productId.isNotEmpty) chosen[productId] = product;
               }
@@ -142,7 +149,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Отметь нужные группы МойСклад и/или места хранения приложения. Дочерние группы включаются автоматически, дубли товаров убираются.'),
+                      const Text('Отметь группы МойСклад, склады приложения и/или места хранения. Выбор склада включает закреплённые за ним товары даже без места хранения. Дочерние группы включаются автоматически, дубли убираются.'),
                       const SizedBox(height: 12),
                       Text('Группы МойСклад: ${selectedGroups.length} выбрано',
                           style: Theme.of(context).textTheme.titleMedium),
@@ -176,10 +183,12 @@ class _InventoryListPageState extends State<InventoryListPage> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Text('Размещение в программе: ${selectedLocations.length} выбрано',
-                          style: Theme.of(context).textTheme.titleMedium),
-                      if (locations.isEmpty)
-                        const Text('Места хранения не настроены.')
+                      Text(
+                        'Склады приложения: ${selectedWarehouses.length} · места хранения: ${selectedLocations.length}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      if (warehouses.isEmpty)
+                        const Text('Склады приложения не настроены.')
                       else
                         Container(
                           height: 220,
@@ -192,7 +201,21 @@ class _InventoryListPageState extends State<InventoryListPage> {
                               for (final warehouse in warehouses)
                                 ExpansionTile(
                                   tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                                  leading: Checkbox(
+                                    value: selectedWarehouses.contains(warehouse['id']),
+                                    onChanged: (value) => setDialogState(() {
+                                      final warehouseId = warehouse['id'] as int;
+                                      if (value == true) {
+                                        selectedWarehouses.add(warehouseId);
+                                      } else {
+                                        selectedWarehouses.remove(warehouseId);
+                                      }
+                                    }),
+                                  ),
                                   title: Text(warehouse['name']?.toString() ?? 'Склад'),
+                                  subtitle: locations.any((row) => row['warehouse_id'] == warehouse['id'])
+                                      ? null
+                                      : const Text('Без мест хранения'),
                                   children: [
                                     for (final location in locations.where(
                                       (row) => row['warehouse_id'] == warehouse['id']))
@@ -209,6 +232,11 @@ class _InventoryListPageState extends State<InventoryListPage> {
                                             selectedLocations.remove(locationId);
                                           }
                                         }),
+                                      ),
+                                    if (!locations.any((row) => row['warehouse_id'] == warehouse['id']))
+                                      const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: Text('Товары можно включить выбором склада, даже если мест хранения нет.'),
                                       ),
                                   ],
                                 ),
@@ -247,7 +275,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
                       const SizedBox(height: 12),
                       Text('Товаров для пересчёта: ${chosen.length}'),
                       if (chosen.isEmpty)
-                        const Text('Отметь хотя бы одну группу или место хранения.'),
+                        const Text('Отметь хотя бы одну группу, склад или место хранения.'),
                     ],
                   ),
                 ),
@@ -280,11 +308,17 @@ class _InventoryListPageState extends State<InventoryListPage> {
         final folder = product['productFolder'] as Map?;
         final productGroup = folder == null ? '' : idOf(folder);
         final assigned = assignments[idOf(product)] ?? const <Map<String, Object?>>[];
+        final hasSelectedWarehouse = assigned.any((row) {
+          final warehouseId = row['warehouse_id'];
+          return warehouseId is int && selectedWarehouses.contains(warehouseId);
+        });
         final hasSelectedLocation = assigned.any((row) {
           final locationId = row['storage_location_id'];
           return locationId is int && selectedLocations.contains(locationId);
         });
-        if (includedGroups.contains(productGroup) || hasSelectedLocation) {
+        if (includedGroups.contains(productGroup) ||
+            hasSelectedWarehouse ||
+            hasSelectedLocation) {
           final productId = idOf(product);
           if (productId.isNotEmpty) selected[productId] = product;
         }
@@ -296,9 +330,23 @@ class _InventoryListPageState extends State<InventoryListPage> {
       final description = [
         if (selectedGroups.isNotEmpty)
           'Группы МойСклад: ${selectedGroups.map((id) => groupMap[id]?['name'] ?? id).join(', ')}',
+        if (selectedWarehouses.isNotEmpty)
+          'Склады приложения: ${warehouses.where((row) => selectedWarehouses.contains(row['id'])).map((row) => row['name']).join(', ')}',
         if (selectedLocations.isNotEmpty)
           'Места хранения приложения: ${locations.where((row) => selectedLocations.contains(row['id'])).map((row) => row['name']).join(', ')}',
       ].join('; ');
+      final stockRows = await _api.getStockByStoreCurrent(storeId!);
+      if (!mounted) return;
+      final stockByProductId = <String, double>{};
+      for (final row in stockRows) {
+        final productId = row['assortmentId']?.toString() ?? '';
+        if (productId.isEmpty) continue;
+        final stock = row['stock'];
+        final quantity = stock is num ? stock.toDouble() : double.tryParse(stock?.toString() ?? '');
+        if (quantity != null && quantity.isFinite) {
+          stockByProductId[productId] = (stockByProductId[productId] ?? 0) + quantity;
+        }
+      }
       final result = await Navigator.of(context).push<bool>(
         MaterialPageRoute<bool>(
           builder: (_) => InventoryCountDraftPage(
@@ -307,6 +355,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
             storeId: storeId!,
             organizationId: orgId!,
             description: description,
+            stockByProductId: stockByProductId,
           ),
         ),
       );

@@ -75,8 +75,18 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
           final productName = assortment?['name']?.toString() ??
               row['name']?.toString() ??
               'Номенклатура';
-          final unit = (row['uom'] as Map?)?['name']?.toString() ?? 'шт';
-          final calculated = (row['calculatedQuantity'] as num?)?.toDouble();
+          final positionUnit = row['uom'];
+          final assortmentUnit = assortment?['uom'];
+          final unitMap = positionUnit is Map
+              ? positionUnit
+              : assortmentUnit is Map
+                  ? assortmentUnit
+                  : null;
+          final unit = unitMap?['name']?.toString() ?? 'шт';
+          final rawCalculated = row['calculatedQuantity'];
+          final calculated = rawCalculated is num
+              ? rawCalculated.toDouble()
+              : double.tryParse(rawCalculated?.toString() ?? '');
           await txn.insert(
             'inventory_items',
             {
@@ -451,11 +461,17 @@ class _InventoryEntryPageState extends State<InventoryEntryPage> {
                                 ),
                               ),
                             ),
-                            if (current?['calculated_quantity'] != null)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Text('Учётный остаток: ${current!['calculated_quantity']} ${current['unit'] ?? ''}'),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text('Единица измерения: ${current?['unit'] ?? 'шт'}'),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                'Остаток на выбранном складе: ${current?['calculated_quantity'] ?? 'нет данных'} ${current?['unit'] ?? ''}',
+                                textAlign: TextAlign.center,
                               ),
+                            ),
                             TextField(
                               controller: _quantityController,
                               readOnly: true,

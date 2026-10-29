@@ -453,6 +453,28 @@ class MoySkladApiClient {
       'имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
     );
   }
+  /// Returns the next inventory number based on the most recently created
+  /// inventory, regardless of whether it has been posted. Older app versions
+  /// used timestamp-based names; when the latest name is not numeric, start
+  /// the new sequential series at 001.
+  Future<String> getNextInventoryNumber() async {
+    final rows = await _getRecentRows('/entity/inventory?order=created,desc');
+    if (rows.isEmpty) return '001';
+
+    final name = rows.first['name']?.toString().trim() ?? '';
+    final match = RegExp(r'^(\d+)$').firstMatch(name);
+    if (match == null) return '001';
+
+    final digits = match.group(1)!;
+    final number = int.tryParse(digits);
+    if (number == null) {
+      throw MoySkladApiException(
+        'Не удалось прочитать номер последней инвентаризации: "$name".',
+      );
+    }
+    return (number + 1).toString().padLeft(digits.length, '0');
+  }
+
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name');
 
@@ -752,9 +774,7 @@ class MoySkladApiClient {
         'mediaType': 'application/json',
       },
     };
-    final now = DateTime.now();
-    final documentName =
-        'LZakup-${now.year.toString().padLeft(4, '0')}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+    final documentName = await getNextInventoryNumber();
     final created = await _request(
       '/entity/inventory',
       method: 'POST',
