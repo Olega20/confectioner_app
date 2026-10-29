@@ -428,6 +428,22 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
       _error = null;
     });
     try {
+      // Do not trust the store relation carried by the list/search result:
+      // fetch the inventory itself and resolve its actual warehouse before
+      // loading zones and slots. If this detail request fails, retain the
+      // store ID passed from the list as a fallback.
+      var resolvedStoreId = widget.storeId;
+      try {
+        final inventory = await widget.api.getInventory(widget.inventoryId)
+            .timeout(const Duration(seconds: 30));
+        final inventoryStoreId = _idOf(inventory['store']);
+        if (inventoryStoreId.isNotEmpty) {
+          resolvedStoreId = inventoryStoreId;
+        }
+      } catch (_) {
+        // Continue with the store reference available from the list/search.
+      }
+
       final positions = await widget.api.getInventoryPositions(widget.inventoryId)
           .timeout(const Duration(seconds: 90));
       final zones = <String, String>{};
@@ -439,11 +455,11 @@ class _Inventory2EntryPageState extends State<_Inventory2EntryPage> {
       // and slot selectors. Position-level references can be stale or contain
       // incomplete expansions, so they must not pollute another warehouse's
       // catalog when the catalog endpoints succeed.
-      if (widget.storeId.isNotEmpty) {
+      if (resolvedStoreId.isNotEmpty) {
         try {
           final catalogs = await Future.wait<List<Map<String, dynamic>>>([
-            widget.api.getStoreZones(widget.storeId),
-            widget.api.getStoreSlots(widget.storeId),
+            widget.api.getStoreZones(resolvedStoreId),
+            widget.api.getStoreSlots(resolvedStoreId),
           ]).timeout(const Duration(seconds: 45));
           for (final zone in catalogs[0]) {
             final id = _idOf(zone);
