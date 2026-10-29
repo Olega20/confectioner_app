@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'moysklad_api_client.dart';
 
@@ -150,6 +151,67 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
     }
   }
 
+  Future<void> _showApiDiagnostics() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final logs = await _api.getRecentDiagnosticLogs(limit: 30);
+      if (!mounted) return;
+      final report = logs.isEmpty
+          ? 'Журнал пока пуст. Открой раздел инвентаризаций и нажми обновление, затем вернись сюда.'
+          : logs.map((log) {
+              final date = log['created_at']?.toString() ?? '';
+              final method = log['method']?.toString() ?? '';
+              final path = log['path']?.toString() ?? '';
+              final status = log['status_code']?.toString() ?? 'нет HTTP-кода';
+              final error = log['error']?.toString();
+              final requestBody = log['request_body']?.toString();
+              final responseBody = log['response_body']?.toString();
+              return [
+                '[$date] $method $path',
+                'HTTP: $status',
+                if (error != null && error.isNotEmpty) 'ОШИБКА: $error',
+                if (requestBody != null && requestBody.isNotEmpty) 'ТЕЛО ЗАПРОСА: $requestBody',
+                if (responseBody != null && responseBody.isNotEmpty) 'ТЕЛО ОТВЕТА: $responseBody',
+              ].join('\n');
+            }).join('\n\n----------------------------------------\n\n');
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Журнал API (${logs.length} записей)'),
+          content: SizedBox(
+            width: 700,
+            child: SingleChildScrollView(
+              child: SelectableText(report),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Закрыть'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: report));
+                if (!dialogContext.mounted) return;
+                Navigator.of(dialogContext).pop();
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Журнал API скопирован. Токен доступа в журнал не записывается.')),
+                );
+              },
+              icon: const Icon(Icons.copy),
+              label: const Text('Скопировать журнал'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(content: Text('Не удалось прочитать журнал API: $error')),
+      );
+    }
+  }
+
   Future<void> _deleteToken() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -287,6 +349,12 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
               onPressed: _saving ? null : _checkConnection,
               icon: const Icon(Icons.wifi_tethering_rounded),
               label: const Text('Проверить подключение'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _showApiDiagnostics,
+              icon: const Icon(Icons.article_outlined),
+              label: const Text('Журнал запросов МойСклад'),
             ),
             TextButton.icon(
               onPressed: _saving ? null : _deleteToken,
