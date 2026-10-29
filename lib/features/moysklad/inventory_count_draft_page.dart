@@ -272,6 +272,7 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
       return;
     }
     final quantities = <String, double>{for (final row in included) _id(row): _quantities[_id(row)]!};
+    if (!mounted) return;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
