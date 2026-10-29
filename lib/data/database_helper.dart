@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 22,
+      version: 23,
       onConfigure: (db) async {
         // SQLite disables foreign-key enforcement by default. Enable it for
         // every connection so ON DELETE CASCADE/SET NULL work consistently.
@@ -36,6 +36,7 @@ class DatabaseHelper {
         await _createInventoryTables(db);
         await _createSlotPlacementTables(db);
         await _createMoySkladProductLocationsTable(db);
+        await _createMoySkladProductWarehouseLocationsTable(db);
         await _createMoySkladApiLogsTable(db);
         await _createProductionWorkplaceTables(db);
         await db.insert('app_info', {'id': 1, 'schema_version': 21}, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -308,6 +309,10 @@ class DatabaseHelper {
         if (oldVersion < 22) {
           await _createMoySkladProductLocationsTable(db);
           await db.insert('app_info', {'id': 1, 'schema_version': 22}, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        if (oldVersion < 23) {
+          await _createMoySkladProductWarehouseLocationsTable(db);
+          await db.insert('app_info', {'id': 1, 'schema_version': 23}, conflictAlgorithm: ConflictAlgorithm.replace);
         }
       },
     );
@@ -743,6 +748,34 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_moysklad_product_locations_location
       ON moysklad_product_locations(warehouse_id, storage_location_id)
+    ''');
+  }
+
+  Future<void> _createMoySkladProductWarehouseLocationsTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS moysklad_product_warehouse_locations (
+        product_id TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        warehouse_id INTEGER NOT NULL,
+        warehouse_name TEXT NOT NULL,
+        storage_location_id INTEGER,
+        storage_location_name TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (product_id, warehouse_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_moysklad_product_warehouse_locations_location
+      ON moysklad_product_warehouse_locations(warehouse_id, storage_location_id)
+    ''');
+    // Preserve the single-warehouse assignments saved by earlier app versions.
+    await db.execute('''
+      INSERT OR IGNORE INTO moysklad_product_warehouse_locations
+        (product_id, product_name, warehouse_id, warehouse_name,
+         storage_location_id, storage_location_name, updated_at)
+      SELECT product_id, product_name, warehouse_id, warehouse_name,
+             storage_location_id, storage_location_name, updated_at
+      FROM moysklad_product_locations
     ''');
   }
 
