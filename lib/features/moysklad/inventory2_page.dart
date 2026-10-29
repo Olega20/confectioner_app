@@ -82,11 +82,17 @@ class _Inventory2PageState extends State<Inventory2Page> {
           }
         }
 
-        final existingName = storeMap['name']?.toString().trim() ?? '';
-        if (storeId.isNotEmpty &&
-            (existingName.isEmpty || existingName == 'Склад не указан') &&
-            (storeNames[storeId]?.trim().isNotEmpty ?? false)) {
-          document['store'] = {...storeMap, 'name': storeNames[storeId]};
+        // The expanded relation may contain a stale or inconsistent name.
+        // The store directory is authoritative: resolve the display name by
+        // the store ID every time, not only when the embedded name is empty.
+        // This prevents showing another warehouse's name for the same relation.
+        final canonicalName = storeId.isEmpty ? null : storeNames[storeId]?.trim();
+        if (canonicalName != null && canonicalName.isNotEmpty) {
+          document['store'] = {
+            ...storeMap,
+            'id': storeId,
+            'name': canonicalName,
+          };
         }
       }
     } catch (_) {
