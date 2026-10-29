@@ -272,7 +272,7 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Отметь каждый склад, на котором есть товар, затем выбери для него одно место хранения.'),
+                  const Text('Отметь каждый склад, на котором есть товар. Место хранения можно выбрать дополнительно; если его нет, товар всё равно будет закреплён за складом.'),
                   const SizedBox(height: 8),
                   for (final warehouse in _warehouses)
                     Builder(builder: (context) {
@@ -359,11 +359,13 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
             ),
             FilledButton(
               onPressed: selectedWarehouses.isEmpty ||
-                      selectedWarehouses.every((warehouseId) =>
-                          selectedLocations[warehouseId] != null &&
-                          _locations.any((location) =>
-                              location['id'] == selectedLocations[warehouseId] &&
-                              location['warehouse_id'] == warehouseId))
+                      selectedWarehouses.every((warehouseId) {
+                        final locationId = selectedLocations[warehouseId];
+                        if (locationId == null) return true;
+                        return _locations.any((location) =>
+                            location['id'] == locationId &&
+                            location['warehouse_id'] == warehouseId);
+                      })
                   ? () => Navigator.pop(dialogContext, true)
                   : null,
               child: const Text('Сохранить'),
@@ -391,14 +393,14 @@ class _MoySkladProductsPageState extends State<MoySkladProductsPage> {
             break;
           }
         }
-        if (location == null) continue;
+        if (locationId != null && location == null) continue;
         await txn.insert('moysklad_product_warehouse_locations', {
           'product_id': productId,
           'product_name': product['name']?.toString() ?? '',
           'warehouse_id': warehouseId,
           'warehouse_name': warehouse['name']?.toString() ?? '',
           'storage_location_id': locationId,
-          'storage_location_name': location['name']?.toString() ?? '',
+          'storage_location_name': location?['name']?.toString() ?? '',
           'updated_at': DateTime.now().toIso8601String(),
         });
       }
