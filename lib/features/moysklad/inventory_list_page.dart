@@ -32,6 +32,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
         _api.getOrganizations(),
       ]);
       final savedOrg = await _api.getDefaultOrganizationSetting();
+      final warehouses = await db.query('warehouses', orderBy: 'name COLLATE NOCASE');
       final locations = await db.rawQuery('''
         SELECT storage_locations.*, warehouses.name AS warehouse_name
         FROM storage_locations LEFT JOIN warehouses
