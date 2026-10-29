@@ -733,57 +733,20 @@ class MoySkladApiClient {
     return rows;
   }
 
-  /// Independent inventory list query for the second inventory workflow.
-  /// It intentionally omits expand=store so a broken expansion cannot prevent
-  /// the app from receiving the inventory documents themselves.
+  /// Returns the 20 most recently created inventory documents.
+  /// Creation time, not the business moment, determines which documents appear.
   Future<List<Map<String, dynamic>>> getInventoriesForInventory2() async {
-    const pageSize = 100;
-    var offset = 0;
-    var reportedSize = -1;
-    final rows = <Map<String, dynamic>>[];
-    final seenIds = <String>{};
-
-    while (true) {
-      final response = await _request(
-        '/entity/inventory?limit=$pageSize&offset=$offset&order=moment,desc',
-      );
-      final page = (response['rows'] as List? ?? const [])
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList();
-      final meta = response['meta'];
-      if (meta is Map && meta['size'] is num) {
-        reportedSize = (meta['size'] as num).toInt();
-      }
-
-      var added = 0;
-      for (final row in page) {
-        final id = row['id']?.toString() ??
-            ((row['meta'] as Map?)?['href']?.toString() ?? '');
-        // Guard against an API response that repeats a page for a given offset.
-        if (id.isNotEmpty && !seenIds.add(id)) continue;
-        rows.add(row);
-        added++;
-      }
-
-      if (page.isEmpty || added == 0) break;
-      offset += page.length;
-
-      // Do not stop based only on meta.size: depending on the API response,
-      // it can describe the current collection/page rather than the full
-      // number of records available through offset pagination. Continue while
-      // a full page is returned; the duplicate-page guard above prevents loops.
-      if (page.length < pageSize) {
-        if (reportedSize < 0 || offset >= reportedSize) break;
-        // If the server reports more records than have been traversed, try the
-        // next offset even when this page was shorter than requested.
-      }
-    }
-
+    final response = await _request(
+      '/entity/inventory?limit=20&offset=0&order=created,desc&expand=store',
+    );
+    final rows = (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
     rows.sort((a, b) {
-      final aDate = DateTime.tryParse(a['moment']?.toString() ?? '') ??
+      final aDate = DateTime.tryParse(a['created']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0);
-      final bDate = DateTime.tryParse(b['moment']?.toString() ?? '') ??
+      final bDate = DateTime.tryParse(b['created']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0);
       return bDate.compareTo(aDate);
     });
