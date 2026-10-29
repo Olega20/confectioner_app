@@ -13,6 +13,7 @@ import 'features/suppliers/suppliers_page.dart';
 import 'features/warehouses/warehouses_page.dart';
 import 'features/settings/settings_page.dart';
 import 'features/moysklad/slot_placement_page.dart';
+import 'features/moysklad/inventory_list_page.dart';
 import 'features/production_workplace/production_workplace_page.dart';
 
 Future<void> main() async {
@@ -59,6 +60,13 @@ class HomePage extends StatelessWidget {
         MaterialPageRoute<void>(
           builder: (_) => PurchaseStartPage(operationType: title),
         ),
+      );
+      return;
+    }
+
+    if (title == 'Просмотр инвентаризаций') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const InventoryListPage()),
       );
       return;
     }
@@ -171,6 +179,12 @@ class HomePage extends StatelessWidget {
         subtitle: 'Подготовить заказ',
         icon: Icons.assignment_outlined,
         accent: Color(0xFF5274C8),
+      ),
+      const _HomeSection(
+        title: 'Просмотр инвентаризаций',
+        subtitle: 'Все номера и ID документов МойСклад',
+        icon: Icons.list_alt_rounded,
+        accent: Color(0xFF3F7C59),
       ),
       const _HomeSection(
         title: 'Размещение по ячейкам',
