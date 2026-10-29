@@ -51,8 +51,33 @@ void main() {
           'production_reports',
           'moysklad_slot_placement_lines',
           'moysklad_product_warehouse_locations',
+          'moysklad_hidden_products',
         ]),
       );
+    });
+
+    test('MoySklad hidden products can be saved and restored', () async {
+      await db.insert('moysklad_hidden_products', {
+        'product_id': 'product-hidden',
+        'product_name': 'Архивный товар',
+        'hidden_at': DateTime.now().toIso8601String(),
+      });
+
+      expect(
+        await db.query(
+          'moysklad_hidden_products',
+          where: 'product_id = ?',
+          whereArgs: ['product-hidden'],
+        ),
+        hasLength(1),
+      );
+
+      await db.delete(
+        'moysklad_hidden_products',
+        where: 'product_id = ?',
+        whereArgs: ['product-hidden'],
+      );
+      expect(await db.query('moysklad_hidden_products'), isEmpty);
     });
 
     test('MoySklad products can be assigned to multiple warehouses', () async {
