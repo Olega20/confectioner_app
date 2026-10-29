@@ -111,7 +111,7 @@ class _InventoryListPageState extends State<InventoryListPage> {
             );
           }
           if (_error != null) {
-            final errorText = 'Не удалось загрузить инвентаризации из МойСклад.\\n\\n$_error';
+            final errorText = 'Не удалось загрузить инвентаризации из МойСклад.\n\n$_error';
             final errorColors = Theme.of(context).colorScheme;
             return Center(
               child: Padding(
