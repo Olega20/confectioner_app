@@ -333,7 +333,7 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
           : SafeArea(child: LayoutBuilder(
               builder: (context, constraints) {
                 final keyboardHeight =
-                    (constraints.maxHeight * 0.36).clamp(150.0, 250.0);
+                    (constraints.maxHeight * 0.36).clamp(150.0, 250.0).toDouble();
                 return Column(children: [
                   Padding(padding: const EdgeInsets.all(12), child: Row(children: [
                     Expanded(child: Text('Товар ${_index + 1} из ${widget.products.length}')),
