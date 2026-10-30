@@ -330,61 +330,67 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
       appBar: AppBar(title: const Text('Пересчёт товаров')),
       body: _initializing
           ? const Center(child: CircularProgressIndicator())
-          : SafeArea(child: Column(children: [
-        Padding(padding: const EdgeInsets.all(12), child: Row(children: [
-          Expanded(child: Text('Товар ${_index + 1} из ${widget.products.length}')),
-          Text('Заполнено: $filled/${widget.products.length}'),
-        ])),
-        Expanded(child: SingleChildScrollView(
-          physics: const ClampingScrollPhysics(),
-          child: Center(child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-              SizedBox(
-                width: double.infinity,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    row['name']?.toString() ?? 'Товар',
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 8),
-            Text(
-              'Единица измерения: $unit',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Остаток на выбранном складе: ${(widget.stockByProductId[_id(row)] ?? 0).toString()} $unit',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 18),
-            SizedBox(width: 280, child: TextField(
-              controller: _controller, readOnly: true, textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 30),
-              decoration: InputDecoration(labelText: 'Количество ($unit)', hintText: 'Пусто — пропустить', border: const OutlineInputBorder()),
+          : SafeArea(child: LayoutBuilder(
+              builder: (context, constraints) {
+                final keyboardHeight =
+                    (constraints.maxHeight * 0.36).clamp(150.0, 250.0);
+                return Column(children: [
+                  Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+                    Expanded(child: Text('Товар ${_index + 1} из ${widget.products.length}')),
+                    Text('Заполнено: $filled/${widget.products.length}'),
+                  ])),
+                  Expanded(child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: Center(child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              row['name']?.toString() ?? 'Товар',
+                              maxLines: 2,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Единица измерения: $unit',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Остаток на выбранном складе: ${(widget.stockByProductId[_id(row)] ?? 0).toString()} $unit',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 18),
+                        SizedBox(width: 280, child: TextField(
+                          controller: _controller, readOnly: true, textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 30),
+                          decoration: InputDecoration(labelText: 'Количество ($unit)', hintText: 'Пусто — пропустить', border: const OutlineInputBorder()),
+                        )),
+                      ]),
+                    )),
+                  )),
+                  QuantityKeyboard(controller: _controller, enabled: !_creating, onChanged: _changed, height: keyboardHeight),
+                  Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Row(children: [
+                    Expanded(child: OutlinedButton(onPressed: _creating || _index == 0 ? null : () => _move(-1), child: const Text('Назад'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: FilledButton(onPressed: _creating || _index == widget.products.length - 1 ? null : () => _move(1), child: const Text('Далее'))),
+                  ])),
+                  Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: SizedBox(width: double.infinity, child: FilledButton.icon(
+                    onPressed: _creating || _initializing ? null : _finish,
+                    icon: _creating ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_upload_outlined),
+                    label: Text(_creating ? 'Создание…' : 'Завершить и создать инвентаризацию'),
+                  ))),
+                ]);
+              },
             )),
-            ]),
-          )),
-        )),
-        QuantityKeyboard(controller: _controller, enabled: !_creating, onChanged: _changed, height: 250),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Row(children: [
-          Expanded(child: OutlinedButton(onPressed: _creating || _index == 0 ? null : () => _move(-1), child: const Text('Назад'))),
-          const SizedBox(width: 8),
-          Expanded(child: FilledButton(onPressed: _creating || _index == widget.products.length - 1 ? null : () => _move(1), child: const Text('Далее'))),
-        ])),
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 14), child: SizedBox(width: double.infinity, child: FilledButton.icon(
-          onPressed: _creating || _initializing ? null : _finish,
-          icon: _creating ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_upload_outlined),
-          label: Text(_creating ? 'Создание…' : 'Завершить и создать инвентаризацию'),
-        ))),
-      ])),
     );
   }
 }
