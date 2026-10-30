@@ -335,10 +335,23 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
           Expanded(child: Text('Товар ${_index + 1} из ${widget.products.length}')),
           Text('Заполнено: $filled/${widget.products.length}'),
         ])),
-        Expanded(child: Center(child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(row['name']?.toString() ?? 'Товар', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+        Expanded(child: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
+          child: Center(child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+              SizedBox(
+                width: double.infinity,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    row['name']?.toString() ?? 'Товар',
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             Text(
               'Единица измерения: $unit',
@@ -357,8 +370,9 @@ class _InventoryCountDraftPageState extends State<InventoryCountDraftPage> {
               style: const TextStyle(fontSize: 30),
               decoration: InputDecoration(labelText: 'Количество ($unit)', hintText: 'Пусто — пропустить', border: const OutlineInputBorder()),
             )),
-          ]),
-        ))),
+            ]),
+          )),
+        )),
         QuantityKeyboard(controller: _controller, enabled: !_creating, onChanged: _changed, height: 250),
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: Row(children: [
           Expanded(child: OutlinedButton(onPressed: _creating || _index == 0 ? null : () => _move(-1), child: const Text('Назад'))),
