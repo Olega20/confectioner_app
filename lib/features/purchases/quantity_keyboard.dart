@@ -120,31 +120,43 @@ class _QuantityKeyboardState extends State<QuantityKeyboard> {
             ),
             const SizedBox(height: 4),
             Expanded(
-              child: GridView.count(
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                crossAxisCount: _calculatorMode ? 4 : 3,
-                childAspectRatio: _calculatorMode ? 2.0 : 2.3,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                children: [
-                  for (final key in keys)
-                    FilledButton.tonal(
-                      onPressed: widget.enabled ? () => _press(key) : null,
-                      style: FilledButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: Text(
-                        key,
-                        style: TextStyle(
-                          fontSize: key.length > 1 ? 18 : 22,
-                          fontWeight: FontWeight.w600,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = _calculatorMode ? 4 : 3;
+                  final rows = (keys.length / columns).ceil();
+                  const spacing = 6.0;
+                  final cellWidth =
+                      (constraints.maxWidth - spacing * (columns - 1)) / columns;
+                  final cellHeight =
+                      (constraints.maxHeight - spacing * (rows - 1)) / rows;
+                  final aspectRatio = cellWidth / cellHeight;
+                  return GridView.count(
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    crossAxisCount: columns,
+                    childAspectRatio: aspectRatio,
+                    mainAxisSpacing: spacing,
+                    crossAxisSpacing: spacing,
+                    children: [
+                      for (final key in keys)
+                        FilledButton.tonal(
+                          onPressed: widget.enabled ? () => _press(key) : null,
+                          style: FilledButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            key,
+                            style: TextStyle(
+                              fontSize: key.length > 1 ? 18 : 22,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  );
+                },
               ),
             ),
           ],
