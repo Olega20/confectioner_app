@@ -3,15 +3,15 @@ name: Flutter checks
 on:
   push:
     branches:
-      - master
+      - main
+      - workplace/standalone-app
   pull_request:
     branches:
-      - master
+      - main
 
 permissions:
   contents: read
 
-# Keep only the newest check running for a branch.
 concurrency:
   group: flutter-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -32,12 +32,3 @@ jobs:
         run: flutter pub get
       - name: Analyze Dart code
         run: flutter analyze
-      - name: Build release APK
-        run: flutter build apk --release
-      - name: Upload release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: zakupki-app-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
