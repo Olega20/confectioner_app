@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zakupki_app/features/purchases/supplier_picker_dialog.dart';
+import 'package:confectioner_app/features/purchases/supplier_picker_dialog.dart';
 
 void main() {
   final suppliers = <Map<String, Object?>>[
