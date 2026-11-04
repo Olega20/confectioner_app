@@ -496,6 +496,12 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getStores() =>
       _getRows('/entity/store?order=name');
 
+  /// Verifies the saved token with a lightweight request, without loading
+  /// production documents or inventory records.
+  Future<void> checkConnection() async {
+    await _request('/entity/organization?limit=1');
+  }
+
   Future<List<Map<String, dynamic>>> getOrganizations() =>
       _getRows('/entity/organization?order=name');
 
