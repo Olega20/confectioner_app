@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zakupki_app/features/purchases/delivery_schedule.dart';
+import 'package:confectioner_app/features/purchases/delivery_schedule.dart';
 
 void main() {
   group('nextDeliveryDate', () {
