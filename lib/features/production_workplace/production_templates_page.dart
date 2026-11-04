@@ -609,14 +609,6 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
               onPressed: _loading ? null : _addManualRecord,
               icon: const Icon(Icons.add_task_outlined),
             ),
-          if (widget.templateType == 'production')
-            TextButton.icon(
-              onPressed: _loading ? null : () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(builder: (_) => const ProductionPersonalWorksPage()),
-              ),
-              icon: const Icon(Icons.edit_note_outlined),
-              label: const Text('Личные работы'),
-            ),
           if (_supportsPersonalTechCards)
             IconButton(
               tooltip: 'Добавить техкарты в мой перечень',
@@ -624,6 +616,28 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
               icon: const Icon(Icons.add_box_outlined),
             ),
         ],
+        bottom: widget.templateType == 'production'
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 16, bottom: 4),
+                    child: TextButton.icon(
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.of(context).push<void>(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const ProductionPersonalWorksPage(),
+                                ),
+                              ),
+                      icon: const Icon(Icons.edit_note_outlined),
+                      label: const Text('Личные работы'),
+                    ),
+                  ),
+                ),
+              )
+            : null,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(),
