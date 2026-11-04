@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zakupki_app/app_theme.dart';
+import 'package:confectioner_app/app_theme.dart';
 
 void main() {
   group('AppStyle', () {
