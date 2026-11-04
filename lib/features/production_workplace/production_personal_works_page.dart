@@ -22,8 +22,10 @@ class _ProductionPersonalWorksPageState extends State<ProductionPersonalWorksPag
     final rows = <Map<String, dynamic>>[];
     try {
       final value = jsonDecode(raw ?? '[]');
-      if (value is List) for (final item in value) {
-        if (item is Map) rows.add(Map<String, dynamic>.from(item));
+      if (value is List) {
+        for (final item in value) {
+          if (item is Map) rows.add(Map<String, dynamic>.from(item));
+        }
       }
     } catch (_) {}
     if (mounted) setState(() { _works = rows; _loading = false; });
@@ -78,6 +80,7 @@ class _ProductionPersonalWorksPageState extends State<ProductionPersonalWorksPag
 
   Future<void> _record(Map<String, dynamic> work) async {
     final profile = await _repository.loadProfile();
+    if (!mounted) return;
     final employee = [profile['firstName']?.toString().trim() ?? '', profile['lastName']?.toString().trim() ?? ''].where((x) => x.isNotEmpty).join(' ');
     if (employee.isEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сначала заполни профиль сотрудника.')));
