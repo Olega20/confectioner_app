@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:zakupki_app/data/database_helper.dart';
-import 'package:zakupki_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/data/database_helper.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
 
 void main() {
   late DatabaseHelper helper;
