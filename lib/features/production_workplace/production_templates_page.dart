@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
+import 'production_personal_works_page.dart';
 import 'production_workplace_repository.dart';
 
 class ProductionTemplateFeatures {
@@ -607,6 +608,14 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
               tooltip: 'Работа без МойСклад',
               onPressed: _loading ? null : _addManualRecord,
               icon: const Icon(Icons.add_task_outlined),
+            ),
+          if (widget.templateType == 'production')
+            IconButton(
+              tooltip: 'Личные работы',
+              onPressed: _loading ? null : () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(builder: (_) => const ProductionPersonalWorksPage()),
+              ),
+              icon: const Icon(Icons.edit_note_outlined),
             ),
           if (_supportsPersonalTechCards)
             IconButton(
