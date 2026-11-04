@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zakupki_app/features/production_workplace/production_templates_page.dart';
+import 'package:confectioner_app/features/production_workplace/production_templates_page.dart';
 
 void main() {
   group('ProductionTemplateFeatures.supportsPersonalTechCards', () {
