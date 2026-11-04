@@ -203,7 +203,7 @@ class _ProductionPersonalWorksSectionState extends State<ProductionPersonalWorks
   Future<void> _delete(Map<String, dynamic> work) async {
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('Удалить личную работу?'),
-      content: Text('«\${work['name']}» будет удалена из списка. Записи календаря сохранятся.'),
+      content: Text('«${work['name']}» будет удалена из списка. Записи календаря сохранятся.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Удалить')),
@@ -214,7 +214,7 @@ class _ProductionPersonalWorksSectionState extends State<ProductionPersonalWorks
     await _save();
   }
 
-  String _dateKey(DateTime d) => '\${d.year.toString().padLeft(4, '0')}-\${d.month.toString().padLeft(2, '0')}-\${d.day.toString().padLeft(2, '0')}';
+  String _dateKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Future<void> _record(Map<String, dynamic> work) async {
     final profile = await _repository.loadProfile();
@@ -278,7 +278,7 @@ class _ProductionPersonalWorksSectionState extends State<ProductionPersonalWorks
             ListTile(
               leading: const Icon(Icons.edit_note_outlined),
               title: Text(work['name']?.toString() ?? ''),
-              subtitle: Text('Единица: \${work['unit']}'),
+              subtitle: Text('Единица: ${work['unit']}'),
               onTap: () => _record(work),
               trailing: PopupMenuButton<String>(
                 onSelected: (value) {
