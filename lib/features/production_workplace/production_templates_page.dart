@@ -610,12 +610,12 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
               icon: const Icon(Icons.add_task_outlined),
             ),
           if (widget.templateType == 'production')
-            IconButton(
-              tooltip: 'Личные работы',
+            TextButton.icon(
               onPressed: _loading ? null : () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(builder: (_) => const ProductionPersonalWorksPage()),
               ),
               icon: const Icon(Icons.edit_note_outlined),
+              label: const Text('Личные работы'),
             ),
           if (_supportsPersonalTechCards)
             IconButton(
