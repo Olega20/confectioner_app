@@ -426,7 +426,7 @@ class ProductionWorkplaceSyncService {
       'externalCode': externalCode,
       'description': comment,
       'moment': _momentForDate(workDate),
-      'applicable': false,
+      'applicable': itemType == 'processing',
     };
     final configuredOrganizationId = _text(config['organizationId']);
     final organizationId = configuredOrganizationId.isNotEmpty

@@ -27,6 +27,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Set<int> _syncingRecordIds = <int>{};
+  bool _sendingDayReport = false;
 
   @override
   void initState() {
@@ -222,6 +223,143 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
     } catch (_) {}
     return <String, dynamic>{};
+  }
+
+  Future<void> _sendDayReport() async {
+    final records = _records
+        .where((record) => record['record_type'] != 'writeoff')
+        .toList();
+    if (records.isEmpty || _sendingDayReport) return;
+
+    final message = records.map(_reportText).join('\n\n--------------------\n\n');
+    final preview = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Отчёт за день'),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(child: SelectableText(message)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.ios_share),
+            label: const Text('Передать'),
+          ),
+        ],
+      ),
+    );
+    if (preview != true || !mounted) return;
+
+    setState(() => _sendingDayReport = true);
+    try {
+      final phone = (await _repository.loadSetting(
+                'production_workplace_report_phone',
+              ) ??
+              '')
+          .trim();
+      final channel = (await _repository.loadSetting(
+                'production_workplace_report_channel',
+              ) ??
+              'share')
+          .trim();
+      final reportIds = <({int reportId, int recordId})>[];
+      for (final record in records) {
+        final recordId = record['id'] as int;
+        final reportId = await _repository.saveReport(
+          recordId: recordId,
+          channel: channel,
+          recipient: phone,
+          messageText: message,
+        );
+        reportIds.add((reportId: reportId, recordId: recordId));
+      }
+
+      var opened = false;
+      try {
+        if (channel == 'sms' && phone.isNotEmpty) {
+          final uri = Uri(
+            scheme: 'sms',
+            path: phone,
+            queryParameters: {'body': message},
+          );
+          opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        } else if (channel == 'telegram' && phone.isNotEmpty) {
+          final normalizedPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+          final uri = Uri.parse(
+            'tg://resolve?phone=${Uri.encodeQueryComponent(normalizedPhone)}'
+            '&text=${Uri.encodeQueryComponent(message)}',
+          );
+          opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+          if (!opened) {
+            final fallback = Uri.https('t.me', '/share/url', {'text': message});
+            opened = await launchUrl(
+              fallback,
+              mode: LaunchMode.externalApplication,
+            );
+          }
+        }
+      } catch (_) {
+        opened = false;
+      }
+
+      if (!opened) {
+        await SharePlus.instance.share(ShareParams(text: message));
+      }
+      for (final entry in reportIds) {
+        await _repository.updateReportStatus(
+          reportId: entry.reportId,
+          recordId: entry.recordId,
+          status: 'handoff_requested',
+          handedOff: true,
+        );
+      }
+      if (!mounted) return;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Отчёт за день передан в приложение'),
+          content: const Text(
+            'LZakup не может проверить, нажал ли получатель «Отправить». Если ты действительно отправил сообщение, отметь его отправленным.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Пока не отправлен'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Отметить отправленным'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true) {
+        for (final entry in reportIds) {
+          await _repository.updateReportStatus(
+            reportId: entry.reportId,
+            recordId: entry.recordId,
+            status: 'confirmed_sent',
+            confirmedSent: true,
+          );
+        }
+      }
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось подготовить отчёт за день: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sendingDayReport = false);
+    }
   }
 
   Future<void> _sendReport(Map<String, dynamic> record) async {
@@ -650,6 +788,25 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
               ),
             ),
           ),
+          if (!_loading &&
+              _records.any((record) => record['record_type'] != 'writeoff'))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _sendingDayReport ? null : _sendDayReport,
+                  icon: _sendingDayReport
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_outlined),
+                  label: const Text('Отправить работы за день'),
+                ),
+              ),
+            ),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
