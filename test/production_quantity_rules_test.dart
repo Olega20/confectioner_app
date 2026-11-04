@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zakupki_app/features/production_workplace/production_quantity_rules.dart';
+import 'package:confectioner_app/features/production_workplace/production_quantity_rules.dart';
 
 void main() {
   group('whole product conversion', () {
