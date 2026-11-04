@@ -223,7 +223,7 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
           if (_configured) ...[
             const SizedBox(height: 24),
             Text(
-              'Организация по умолчанию для LZakup',
+              'Организация по умолчанию в МойСклад',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
