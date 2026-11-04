@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:zakupki_app/data/database_helper.dart';
-import 'package:zakupki_app/features/purchases/purchase_product_page.dart';
-import 'package:zakupki_app/features/purchases/quantity_keyboard.dart';
+import 'package:confectioner_app/data/database_helper.dart';
+import 'package:confectioner_app/features/purchases/purchase_product_page.dart';
+import 'package:confectioner_app/features/purchases/quantity_keyboard.dart';
 
 Future<void> pumpAndSettleSafely(WidgetTester tester) async {
   // Avoid pumpAndSettle's long default timeout when a looping animation exists.
