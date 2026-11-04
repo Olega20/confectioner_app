@@ -616,28 +616,6 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
               icon: const Icon(Icons.add_box_outlined),
             ),
         ],
-        bottom: widget.templateType == 'production'
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 16, bottom: 4),
-                    child: TextButton.icon(
-                      onPressed: _loading
-                          ? null
-                          : () => Navigator.of(context).push<void>(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const ProductionPersonalWorksPage(),
-                                ),
-                              ),
-                      icon: const Icon(Icons.edit_note_outlined),
-                      label: const Text('Личные работы'),
-                    ),
-                  ),
-                ),
-              )
-            : null,
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openEditor(),
@@ -648,7 +626,9 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? _ErrorState(message: _error!, onRetry: _load)
-              : _templates.isEmpty && (!_supportsPersonalTechCards || cards.isEmpty)
+              : _templates.isEmpty &&
+                      (!_supportsPersonalTechCards || cards.isEmpty) &&
+                      widget.templateType != 'production'
                   ? _EmptyState(
                       icon: isWriteoff
                           ? Icons.playlist_remove_outlined
@@ -663,11 +643,18 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                       onRefresh: _load,
                       child: ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                        itemCount: _templates.length + (_supportsPersonalTechCards ? 1 + (cards.isEmpty ? 1 : cards.length) : 0),
+                        itemCount: _templates.length +
+                            (_supportsPersonalTechCards ? 1 + (cards.isEmpty ? 1 : cards.length) : 0) +
+                            (widget.templateType == 'production' ? 1 : 0),
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           if (index >= _templates.length) {
                             final personalIndex = index - _templates.length;
+                            final personalTechCardsCount =
+                                _supportsPersonalTechCards ? 1 + (cards.isEmpty ? 1 : cards.length) : 0;
+                            if (personalIndex >= personalTechCardsCount) {
+                              return const ProductionPersonalWorksSection();
+                            }
                             if (personalIndex == 0) {
                               return Padding(
                                 padding: const EdgeInsets.only(top: 16, bottom: 4),
