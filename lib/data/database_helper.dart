@@ -35,6 +35,11 @@ class DatabaseHelper {
     return _database!;
   }
 
+  Future<void> close() async {
+    await _database?.close();
+    _database = null;
+  }
+
   Future<void> _createTables(DatabaseExecutor db) async {
     await db.execute('''
       CREATE TABLE app_settings (
