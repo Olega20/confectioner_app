@@ -134,10 +134,10 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
   Future<void> _checkConnection() async {
     setState(() => _saving = true);
     try {
-      final inventories = await _api.getInventories();
+      await _api.checkConnection();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Подключение работает. Найдено инвентаризаций: ${inventories.length}.')),
+        const SnackBar(content: Text('Подключение к МойСклад работает.')),
       );
     } catch (error) {
       if (mounted) {
