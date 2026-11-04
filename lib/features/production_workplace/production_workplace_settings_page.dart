@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../moysklad/moysklad_api_client.dart';
+import '../moysklad/moysklad_settings_page.dart';
 import 'production_workplace_repository.dart';
 
 class ProductionWorkplaceSettingsPage extends StatefulWidget {
@@ -218,6 +219,20 @@ class _ProductionWorkplaceSettingsPageState
           : ListView(
               padding: const EdgeInsets.all(18),
               children: [
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.cloud_sync_outlined),
+                    title: const Text('Подключение МойСклад'),
+                    subtitle: const Text('Настроить токен и проверить подключение'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const MoySkladSettingsPage(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
                 Text(
                   'Отчёт главному кондитеру',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
