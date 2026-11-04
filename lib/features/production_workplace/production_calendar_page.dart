@@ -225,13 +225,45 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     return <String, dynamic>{};
   }
 
+  String _dayReportText(List<Map<String, dynamic>> records) {
+    final first = records.first;
+    final employee = [
+      first['employee_role']?.toString().trim() ?? '',
+      first['employee_name']?.toString().trim() ?? '',
+    ].where((part) => part.isNotEmpty).join(' ');
+    final date = first['work_date']?.toString() ?? '';
+    final lines = <String>[
+      'Кондитер: ${employee.isEmpty ? 'Не указан' : employee}',
+      'Дата: $date',
+      '',
+      'Выполнено:',
+    ];
+    for (final record in records) {
+      final items = (record['items'] as List? ?? const []).whereType<Map>();
+      for (final raw in items) {
+        final item = Map<String, dynamic>.from(raw);
+        final name = item['item_name']?.toString().trim().isNotEmpty == true
+            ? item['item_name'].toString()
+            : item['moysklad_plan_name']?.toString() ?? record['title']?.toString() ?? 'Работа';
+        lines.add('• $name — ${_formatQuantity(item['quantity'], item['quantity_unit'])}');
+        final config = _decodeConfig(item['config_json']);
+        final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+        if ((multiplier - 1).abs() > 0.000001) {
+          final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+          lines.add('  В МойСклад: ${_formatQuantity(quantity * multiplier, config['outputUnit'] ?? '')}');
+        }
+      }
+    }
+    return lines.join('\\n');
+  }
+
   Future<void> _sendDayReport() async {
     final records = _records
         .where((record) => record['record_type'] != 'writeoff')
         .toList();
     if (records.isEmpty || _sendingDayReport) return;
 
-    final message = records.map(_reportText).join('\n\n--------------------\n\n');
+    final message = _dayReportText(records);
     final preview = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
