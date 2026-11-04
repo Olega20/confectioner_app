@@ -1,20 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:zakupki_app/app_theme.dart';
-
-import 'package:zakupki_app/main.dart';
+import 'package:confectioner_app/main.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_page.dart';
 
 void main() {
-  testWidgets('Home screen displays the main actions', (
+  testWidgets('Application opens the confectioner workplace', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      ZakupkiApp(themeController: AppThemeController()),
+      ConfectionerApp(themeController: AppThemeController()),
     );
 
-    expect(find.text('LZakup'), findsOneWidget);
-    expect(find.text('Эта неделя'), findsOneWidget);
-    expect(find.text('Начать закупку'), findsNothing);
-    expect(find.text('Рабочие разделы'), findsOneWidget);
+    expect(find.byType(ProductionWorkplacePage), findsOneWidget);
   });
 }
