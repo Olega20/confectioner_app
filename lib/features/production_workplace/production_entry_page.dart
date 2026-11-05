@@ -466,7 +466,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                             ),
                           Text(
                             entry.needsMoySklad
-                                ? 'Будет создан отдельный непроведённый документ'
+                                ? 'Будет создан и проведён документ МойСклад'
                                 : 'Только запись в календаре, без документа МойСклад',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -776,7 +776,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         builder: (context) => AlertDialog(
           title: const Text('Отправить в МойСклад?'),
           content: Text(
-            'Запись сохранена локально. Будет создано ${items.where((item) => item['sync_status'] == 'local').length} отдельных непроведённых документов. Имя и должность сотрудника будут записаны в комментарий.\n\nПеред отправкой ещё раз проверь список в МойСклад.',
+            'Запись сохранена локально. Будет создано ${items.where((item) => item['sync_status'] == 'local').length} отдельных проведённых документов. Имя и должность сотрудника будут записаны в комментарий.\n\nПеред отправкой ещё раз проверь список в МойСклад.',
           ),
           actions: [
             TextButton(
@@ -967,7 +967,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                   const SizedBox(height: 8),
                   Text(
                     entry.needsMoySklad
-                        ? 'Количество будет записано в непроведённый документ МойСклад после подтверждения.'
+                        ? 'После подтверждения будет создан и проведён документ МойСклад.'
                         : 'Эта работа сохранится только в календаре.',
                     style: TextStyle(color: colors.onSurfaceVariant),
                   ),
