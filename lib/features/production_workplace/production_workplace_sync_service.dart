@@ -92,9 +92,9 @@ class ProductionWorkplaceSyncService {
     final config = _decodeMap(item['config_json']);
     final rawMeta = config['sourceMeta'];
     final productId = _text(item['moysklad_plan_id']);
-    final targetId = rawMeta is Map
-        ? _text(rawMeta['href']).split('/').where((part) => part.isNotEmpty).last
-        : productId;
+    final sourceHref = rawMeta is Map ? _text(rawMeta['href']) : '';
+    final sourceParts = sourceHref.split('/').where((part) => part.isNotEmpty).toList();
+    final targetId = sourceParts.isEmpty ? productId : sourceParts.last;
     if (targetId.isEmpty) {
       throw const FormatException(
         'Не удалось определить товар удаляемой позиции в документе МойСклад. Документ не изменён.',
