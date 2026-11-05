@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
 import 'production_card_defaults.dart';
+import 'production_personal_works_page.dart';
 import 'production_workplace_repository.dart';
 
 /// Production cards are the primary workflow. Named lists are optional saved
@@ -589,6 +590,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                             else
                               ...allPlans.map(_planTile),
                           ],
+                          const ProductionPersonalWorksSection(),
                         ],
                       ),
                     ),
