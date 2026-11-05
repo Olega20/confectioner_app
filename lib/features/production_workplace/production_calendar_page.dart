@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
 import 'production_quantity_rules.dart';
-import '../../widgets/lzakup_date_picker.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
   const ProductionCalendarPage({super.key, this.initialDate});
