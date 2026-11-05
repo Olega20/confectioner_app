@@ -144,6 +144,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         return 'Проведено в МойСклад';
       case 'error':
         return 'Ошибка отправки';
+      case 'deleted':
+        return 'Техоперация в корзине';
       case 'pending':
       case 'pending_update':
       case 'local':
@@ -161,6 +163,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       case 'synced':
         return colors.primary;
       case 'error':
+      case 'deleted':
         return colors.error;
       default:
         return colors.onSurfaceVariant;
@@ -781,6 +784,23 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final activeRecords = <Map<String, dynamic>>[];
+    final deletedItems = <Map<String, dynamic>>[];
+    for (final sourceRecord in _records) {
+      final activeItems = <Map<String, dynamic>>[];
+      for (final rawItem in (sourceRecord['items'] as List? ?? const [])) {
+        if (rawItem is! Map) continue;
+        final item = Map<String, dynamic>.from(rawItem);
+        if (item['sync_status']?.toString() == 'deleted') {
+          deletedItems.add({'record': sourceRecord, 'item': item});
+        } else {
+          activeItems.add(item);
+        }
+      }
+      if (activeItems.isNotEmpty) {
+        activeRecords.add({...sourceRecord, 'items': activeItems});
+      }
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Календарь цеха'),
@@ -838,7 +858,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                     ? Center(child: Text(_error!, textAlign: TextAlign.center))
-                    : _records.isEmpty
+                    : activeRecords.isEmpty && deletedItems.isEmpty
                         ? const Center(
                             child: Padding(
                               padding: EdgeInsets.all(28),
@@ -853,11 +873,50 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                             onRefresh: _load,
                             child: ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                              itemCount: _records.length,
+                              itemCount: activeRecords.length +
+                                  (deletedItems.isEmpty ? 0 : deletedItems.length + 1),
                               separatorBuilder: (_, _) =>
                                   const SizedBox(height: 8),
                               itemBuilder: (context, index) {
-                                final record = _records[index];
+                                if (index >= activeRecords.length) {
+                                  if (index == activeRecords.length) {
+                                    return Padding(
+                                      padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
+                                      child: Text(
+                                        'Удалённые',
+                                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  final entry = deletedItems[index - activeRecords.length - 1];
+                                  final record = Map<String, dynamic>.from(entry['record'] as Map);
+                                  final item = Map<String, dynamic>.from(entry['item'] as Map);
+                                  return Card(
+                                    child: ListTile(
+                                      leading: Icon(Icons.delete_outline, color: colors.error),
+                                      title: Text(
+                                        item['item_name']?.toString() ??
+                                            item['moysklad_plan_name']?.toString() ??
+                                            'Техоперация',
+                                        style: const TextStyle(fontWeight: FontWeight.w600),
+                                      ),
+                                      subtitle: Text(
+                                        '${_formatQuantity(item['quantity'], item['quantity_unit'])} • '
+                                        '${record['employee_role'] ?? ''} ${record['employee_name'] ?? ''}',
+                                      ),
+                                      trailing: Text(
+                                        'В корзине',
+                                        style: TextStyle(
+                                          color: colors.error,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final record = activeRecords[index];
                                 final items = (record['items'] as List? ?? const [])
                                     .whereType<Map>()
                                     .map((item) => Map<String, dynamic>.from(item))
