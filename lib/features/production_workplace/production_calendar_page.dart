@@ -1141,7 +1141,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                                 fontSize: 11,
                                                                 fontWeight: FontWeight.w600,
                                                               ),
-                                                            )
+                                                            ),
                                                           for (final remoteProduct in remoteProducts)
                                                             Text(
                                                               'В МойСклад: ${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
