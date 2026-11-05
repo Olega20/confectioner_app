@@ -198,8 +198,9 @@ class MoySkladApiClient {
       request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
-      // MoySklad also validates Content-Type on body-less DELETE requests.
-      if (requestBody != null || method == 'DELETE') {
+      // MoySklad validates Content-Type on body-less write actions too,
+      // including applicable/unapplicable POST and DELETE requests.
+      if (requestBody != null || method != 'GET') {
         request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
       }
       if (requestBody != null) {
