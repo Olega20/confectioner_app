@@ -168,7 +168,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (hasDeletedOperations) return 'Техоперации в корзине';
     switch (record['sync_status']?.toString()) {
       case 'synced':
-        return 'синхронизировано';
+        return 'Синхронизировано';
       case 'error':
         return 'Ошибка синхронизации';
       case 'pending':
@@ -247,8 +247,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     ];
     if (record['record_type'] == 'processing' && items.isNotEmpty) {
       final config = _decodeConfig(items.first['config_json']);
-      final sourceQuantity = (config['sourceQuantity'] as num?)?.toDouble() ?? 0;
-      lines.add(
+      final sourceQuantity = (config['sourceQuantity'] as num?)?.toDouble() ?? 0;      lines.add(
         'Исходный продукт: ${config['sourceProductName'] ?? 'Не указан'} — '
         '${_formatQuantity(sourceQuantity, config['sourceUnit'] ?? '')}',
       );
@@ -497,8 +496,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             'share')
         .trim();
     final reportId = await _repository.saveReport(
-      recordId: recordId,
-      channel: channel,
+      recordId: recordId,      channel: channel,
       recipient: phone,
       messageText: message,
     );
@@ -747,8 +745,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                            crossAxisAlignment: CrossAxisAlignment.start,                            children: [
                               Text(
                                 item['item_name']?.toString() ??
                                     item['moysklad_plan_name']?.toString() ??
@@ -997,8 +994,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                               ),
                             ),
                           )
-                        : RefreshIndicator(
-                            onRefresh: _load,
+                        : RefreshIndicator(                            onRefresh: _load,
                             child: ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
                               itemCount: activeRecords.length +
@@ -1137,6 +1133,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                           alignment: Alignment.centerLeft,
                                           child: Text(
                                             _statusText(record),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: _statusColor(context, record),
                                               fontWeight: FontWeight.w600,
@@ -1145,11 +1143,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                           ),
                                         ),
                                         const SizedBox(height: 4),
-                                        Wrap(
-                                          alignment: WrapAlignment.start,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
-                                          spacing: 0,
-                                          runSpacing: 0,
+                                        Row(
                                           children: [
                                             if (_syncingRecordIds.contains(record['id']))
                                               const Padding(
@@ -1247,8 +1241,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
   final ProductionWorkplaceSyncService _syncService =
       ProductionWorkplaceSyncService();
   final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _sourceQuantityController = TextEditingController();
-  final List<TextEditingController> _quantityControllers = [];
+  final TextEditingController _sourceQuantityController = TextEditingController();  final List<TextEditingController> _quantityControllers = [];
   final List<Map<String, dynamic>> _items = [];
   DateTime _workDate = DateTime.now();
   bool _saving = false;
@@ -1497,8 +1490,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         if (send == true && mounted) {
           final result = await _syncService.syncRecord(recordId);
           if (mounted) {
-            await showDialog<void>(
-              context: context,
+            await showDialog<void>(              context: context,
               builder: (context) => AlertDialog(
                 title: Text(result.success ? 'Обновление завершено' : 'Есть ошибки'),
                 content: Text(result.message +
