@@ -115,21 +115,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
-  Future<void> _chooseDate() async {
-    final now = DateTime.now();
-    final selected = await showLzakupDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(now.year - 3),
-      lastDate: DateTime(now.year + 3),
-      title: 'Дата работ',
-    );
-    if (selected != null && mounted) {
-      setState(() => _selectedDate = selected);
-      await _load();
-    }
-  }
-
   String _formatQuantity(Object? quantity, Object? unit) {
     final value = quantity is num ? quantity.toDouble() : double.tryParse('$quantity') ?? 0;
     final formatted = (value - value.roundToDouble()).abs() < 0.000001
@@ -991,7 +976,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                               ),
                             ),
                           ),
-          ),
         ],
       ),
     );
