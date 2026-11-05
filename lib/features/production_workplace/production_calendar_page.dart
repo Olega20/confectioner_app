@@ -1095,7 +1095,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                         crossAxisAlignment: CrossAxisAlignment.start,
                                                         children: [
                                                           Text(
-                                                            '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(appQuantity, appUnit)} • ${_itemSyncText(item)}',
+                                                            '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(appQuantity, appUnit)}${record['record_type'] == 'processing' && item['sync_status']?.toString() == 'synced' && remoteProducts.isNotEmpty ? '' : ' • ${_itemSyncText(item)}'}',
                                                           ),
                                                           for (final remoteProduct in remoteProducts)
                                                             Text(
