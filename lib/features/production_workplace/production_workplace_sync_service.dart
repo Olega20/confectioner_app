@@ -77,10 +77,15 @@ class ProductionWorkplaceSyncService {
     for (final item in items) {
       final documentId = _text(item['moysklad_document_id']);
       if (documentId.isEmpty || !deletedDocumentIds.add(documentId)) continue;
-      if (_text(item['item_type']) == 'writeoff') {
-        await _api.deleteLoss(documentId);
-      } else if (_text(item['item_type']) != 'manual') {
-        await _api.deleteProcessing(documentId);
+      try {
+        if (_text(item['item_type']) == 'writeoff') {
+          await _api.deleteLoss(documentId);
+        } else if (_text(item['item_type']) != 'manual') {
+          await _api.deleteProcessing(documentId);
+        }
+      } on MoySkladApiException catch (error) {
+        // A previous partial deletion may already have removed this document.
+        if (error.statusCode != 404) rethrow;
       }
     }
   }
