@@ -23,7 +23,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ProductionWorkplaceRepository();
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
-  bool _calendarCollapsed = false;
+  bool _calendarCollapsed = true;
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Set<int> _syncingRecordIds = <int>{};
@@ -62,13 +62,22 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Future<void> _deleteRecordLocally(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
     if (recordId == null || _syncingRecordIds.contains(recordId)) return;
+    final items = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final hasLinkedDocuments = items.any(
+      (item) => (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
+    );
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Удалить запись?'),
-        content: const Text(
-          'Запись и её локальные отчёты будут удалены из приложения. '
-          'Документы, уже созданные в МойСклад, автоматически не удаляются.',
+        content: Text(
+          hasLinkedDocuments
+              ? 'Запись, локальные отчёты и связанные документы МойСклад будут удалены. '
+                  'Проведённые документы сначала будут отменены в МойСклад.'
+              : 'Запись и её локальные отчёты будут удалены из приложения.',
         ),
         actions: [
           TextButton(
@@ -83,18 +92,26 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    setState(() => _syncingRecordIds.add(recordId));
     try {
+      await ProductionWorkplaceSyncService().deleteRecordDocuments(recordId);
       await _repository.deleteRecordLocally(recordId);
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Запись удалена из приложения.')),
+        const SnackBar(content: Text('Запись и связанные документы удалены.')),
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось удалить запись: $error')),
+        SnackBar(
+          content: Text(
+            'Не удалось полностью удалить запись. Локальная запись сохранена: $error',
+          ),
+        ),
       );
+    } finally {
+      if (mounted) setState(() => _syncingRecordIds.remove(recordId));
     }
   }
 
@@ -515,7 +532,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       builder: (context) => AlertDialog(
         title: const Text('Синхронизировать запись?'),
         content: const Text(
-          'Списание будет отправлено одним документом. Для остальных операций документы создаются по позициям. Можно закрыть календарь и вернуться к работе — результат синхронизации сохранится. Документы останутся непроведёнными.',
+          'Списание будет отправлено одним документом, остальные операции — отдельными документами. После отправки документы будут автоматически проведены в МойСклад.',
         ),
         actions: [
           TextButton(
@@ -793,21 +810,27 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ),
       body: Column(
         children: [
-          if (_calendarCollapsed)
-            _buildCompactWeek(colors)
-          else
-            Card(
-              margin: EdgeInsets.zero,
-              child: CalendarDatePicker(
-                initialDate: _selectedDate,
-                firstDate: DateTime(DateTime.now().year - 3),
-                lastDate: DateTime(DateTime.now().year + 3),
-                onDateChanged: (date) async {
-                  setState(() => _selectedDate = date);
-                  await _load();
-                },
-              ),
+          ClipRect(
+            child: AnimatedSize(
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeInOutCubic,
+              alignment: Alignment.topCenter,
+              child: _calendarCollapsed
+                  ? _buildCompactWeek(colors)
+                  : Card(
+                      margin: EdgeInsets.zero,
+                      child: CalendarDatePicker(
+                        initialDate: _selectedDate,
+                        firstDate: DateTime(DateTime.now().year - 3),
+                        lastDate: DateTime(DateTime.now().year + 3),
+                        onDateChanged: (date) async {
+                          setState(() => _selectedDate = date);
+                          await _load();
+                        },
+                      ),
+                    ),
             ),
+          ),
           Material(
             color: colors.surfaceContainerLow,
             child: ListTile(
