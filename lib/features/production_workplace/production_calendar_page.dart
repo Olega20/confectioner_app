@@ -28,6 +28,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
+  final Map<int, String> _processingQuantityErrors = {};
   final Set<int> _syncingRecordIds = <int>{};
   bool _sendingDayReport = false;
 
@@ -55,20 +56,31 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     try {
       _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
       _currentProcessingProducts.clear();
+      _processingQuantityErrors.clear();
       final quantityChecks = <Future<void>>[];
       for (final record in _records) {
         if (record['record_type'] != 'processing') continue;
         for (final rawItem in (record['items'] as List? ?? const [])) {
           if (rawItem is! Map) continue;
           final item = Map<String, dynamic>.from(rawItem);
+          final itemId = item['id'] as int?;
+          if (item['sync_status']?.toString() != 'synced') continue;
           final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
-          if (documentId.isEmpty) continue;
+          if (documentId.isEmpty) {
+            if (itemId != null) {
+              _processingQuantityErrors[itemId] =
+                  'В записи отсутствует ID связанного документа МойСклад.';
+            }
+            continue;
+          }
           quantityChecks.add(() async {
             try {
               _currentProcessingProducts[documentId] =
                   await _syncService.getCurrentProcessingProducts(item);
-            } catch (_) {
-              // Keep the saved app quantity visible when MoySklad is unavailable.
+            } catch (error) {
+              if (itemId != null) {
+                _processingQuantityErrors[itemId] = error.toString();
+              }
             }
           }());
         }
@@ -794,7 +806,18 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                       ),
                                     ),
                                   ),
-                              ] else
+                              ] else if (record['record_type'] == 'processing' &&
+                                  item['sync_status']?.toString() == 'synced')
+                                Text(
+                                  currentProcessingProducts[item['id']]?.isEmpty == true
+                                      ? 'В МойСклад: позиции не найдены'
+                                      : 'Количество из МойСклад пока не загружено.',
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.error,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                )
+                              else
                                 Text(
                                   _itemSyncText(item),
                                   style: TextStyle(
@@ -1097,6 +1120,28 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                           Text(
                                                             '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(appQuantity, appUnit)}${record['record_type'] == 'processing' && item['sync_status']?.toString() == 'synced' && remoteProducts.isNotEmpty ? '' : ' • ${_itemSyncText(item)}'}',
                                                           ),
+                                                          if (record['record_type'] == 'processing' &&
+                                                              item['sync_status']?.toString() == 'synced' &&
+                                                              _processingQuantityErrors.containsKey(item['id']))
+                                                            Text(
+                                                              'Ошибка МойСклад: ${_processingQuantityErrors[item['id']]}',
+                                                              style: TextStyle(
+                                                                color: Theme.of(context).colorScheme.error,
+                                                                fontSize: 11,
+                                                                fontWeight: FontWeight.w600,
+                                                              ),
+                                                            )
+                                                          else if (record['record_type'] == 'processing' &&
+                                                              item['sync_status']?.toString() == 'synced' &&
+                                                              remoteProducts.isEmpty)
+                                                            Text(
+                                                              'В МойСклад: позиции не найдены',
+                                                              style: TextStyle(
+                                                                color: Theme.of(context).colorScheme.error,
+                                                                fontSize: 11,
+                                                                fontWeight: FontWeight.w600,
+                                                              ),
+                                                            )
                                                           for (final remoteProduct in remoteProducts)
                                                             Text(
                                                               'В МойСклад: ${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
