@@ -259,43 +259,46 @@ class _ProductionPersonalWorksSectionState extends State<ProductionPersonalWorks
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: ExpansionTile(
-      leading: const Icon(Icons.edit_note),
-      title: const Text('Личные работы'),
-      children: [
-        Align(alignment: Alignment.centerLeft, child: Padding(
-          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-          child: TextButton.icon(
-            onPressed: _loading ? null : () => _edit(),
-            icon: const Icon(Icons.add), label: const Text('Добавить'),
-          ),
-        )),
-        if (_loading)
-          const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
-        else if (_works.isEmpty)
-          const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Align(alignment: Alignment.centerLeft, child: Text('Личных работ пока нет.')))
-        else
-          for (final work in _works)
-            ListTile(
-              leading: const Icon(Icons.edit_note_outlined),
-              title: Text(work['name']?.toString() ?? ''),
-              subtitle: Text('Единица: ${work['unit']}'),
-              onTap: () => _record(work),
-              trailing: PopupMenuButton<String>(
-                onSelected: (value) {
-                  if (value == 'edit') _edit(work: work);
-                  if (value == 'delete') _delete(work);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Редактировать')),
-                  PopupMenuItem(value: 'delete', child: Text('Удалить')),
-                ],
-              ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Card(
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        leading: const Icon(Icons.edit_note),
+        title: const Text('Личные работы'),
+        children: [
+          Align(alignment: Alignment.centerLeft, child: Padding(
+            padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
+            child: TextButton.icon(
+              onPressed: _loading ? null : () => _edit(),
+              icon: const Icon(Icons.add), label: const Text('Добавить'),
             ),
-      ],
+          )),
+          if (_loading)
+            const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+          else if (_works.isEmpty)
+            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Личных работ пока нет.')))
+          else
+            for (final work in _works)
+              ListTile(
+                leading: const Icon(Icons.edit_note_outlined),
+                title: Text(work['name']?.toString() ?? ''),
+                subtitle: Text('Единица: ${work['unit']}'),
+                onTap: () => _record(work),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (value) {
+                    if (value == 'edit') _edit(work: work);
+                    if (value == 'delete') _delete(work);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Редактировать')),
+                    PopupMenuItem(value: 'delete', child: Text('Удалить')),
+                  ],
+                ),
+              ),
+        ],
+      ),
     ),
   );
 }
