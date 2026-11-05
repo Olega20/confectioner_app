@@ -759,30 +759,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                 )}',
                               ),
                               if (item['id'] is int &&
-                                  currentProcessingProducts.containsKey(item['id'])) ...[
-                                for (final remoteProduct
-                                    in currentProcessingProducts[item['id']]!)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 3),
-                                    child: Text(
-                                      'Текущее количество в МойСклад: '
-                                      '${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
-                                      '${_formatQuantity(
-                                        remoteProduct['quantity'],
-                                        ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
-                                            _decodeConfig(item['config_json'])['outputUnit'] ??
-                                            item['quantity_unit'],
-                                      )}',
-                                      style: TextStyle(
-                                        color: _processingQuantityDiffers(item, remoteProduct)
-                                            ? Theme.of(context).colorScheme.error
-                                            : Theme.of(context).colorScheme.tertiary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                              if (item['id'] is int &&
                                   processingQuantityErrors.containsKey(item['id']))
                                 Padding(
                                   padding: const EdgeInsets.only(top: 3),
@@ -796,13 +772,36 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                   ),
                                 ),
                               const SizedBox(height: 3),
-                              Text(
-                                _itemSyncText(item),
-                                style: TextStyle(
-                                  color: _itemSyncColor(context, item),
-                                  fontWeight: FontWeight.w600,
+                              if (record['record_type'] == 'processing' &&
+                                  item['sync_status']?.toString() == 'synced' &&
+                                  currentProcessingProducts[item['id']]?.isNotEmpty == true) ...[
+                                for (final remoteProduct
+                                    in currentProcessingProducts[item['id']]!)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      'В МойСклад: ${_formatQuantity(
+                                        remoteProduct['quantity'],
+                                        ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
+                                            _decodeConfig(item['config_json'])['outputUnit'] ??
+                                            item['quantity_unit'],
+                                      )}',
+                                      style: TextStyle(
+                                        color: _processingQuantityDiffers(item, remoteProduct)
+                                            ? Theme.of(context).colorScheme.error
+                                            : Theme.of(context).colorScheme.tertiary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ] else
+                                Text(
+                                  _itemSyncText(item),
+                                  style: TextStyle(
+                                    color: _itemSyncColor(context, item),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
