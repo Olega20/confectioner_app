@@ -40,6 +40,7 @@ class _ProductionPersonalWorksPageState extends State<ProductionPersonalWorksPag
       title: Text(work == null ? 'Новая личная работа' : 'Изменить личную работу'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Название')),
+          const SizedBox(height: 16),
         TextField(controller: unit, decoration: const InputDecoration(labelText: 'Единица измерения')),
       ]),
       actions: [
@@ -179,6 +180,7 @@ class _ProductionPersonalWorksSectionState extends State<ProductionPersonalWorks
         title: Text(work == null ? 'Новая личная работа' : 'Изменить личную работу'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Название')),
+          const SizedBox(height: 16),
           TextField(controller: unit, decoration: const InputDecoration(labelText: 'Единица измерения')),
         ]),
         actions: [
