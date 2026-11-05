@@ -597,6 +597,32 @@ class MoySkladApiClient {
   }) =>
       _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
 
+  /// Removes a workplace processing document. Posted documents are first
+  /// unposted so MoySklad can accept the deletion.
+  Future<void> deleteProcessing(String documentId) async {
+    final document = await getProcessing(documentId);
+    if (document['applicable'] == true) {
+      await updateProcessing(
+        documentId: documentId,
+        payload: {'applicable': false},
+      );
+    }
+    await _request('/entity/processing/$documentId', method: 'DELETE');
+  }
+
+  /// Removes a workplace loss document. Posted documents are first
+  /// unposted so MoySklad can accept the deletion.
+  Future<void> deleteLoss(String documentId) async {
+    final document = await getLoss(documentId);
+    if (document['applicable'] == true) {
+      await updateLoss(
+        documentId: documentId,
+        payload: {'applicable': false},
+      );
+    }
+    await _request('/entity/loss/$documentId', method: 'DELETE');
+  }
+
   /// Creates one unposted Enter or Loss document with optional warehouse-slot positions.
   /// Each line represents the balance in one specific slot, or the balance outside slots.
   Future<Map<String, dynamic>> createDraftSlotBalanceDocument({
