@@ -247,8 +247,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     ];
     if (record['record_type'] == 'processing' && items.isNotEmpty) {
       final config = _decodeConfig(items.first['config_json']);
-      final sourceQuantity = (config['sourceQuantity'] as num?)?.toDouble() ?? 0;      lines.add(
-        'Исходный продукт: ${config['sourceProductName'] ?? 'Не указан'} — '
+      final sourceQuantity = (config['sourceQuantity'] as num?)?.toDouble() ?? 0;      lines.add(        'Исходный продукт: ${config['sourceProductName'] ?? 'Не указан'} — '
         '${_formatQuantity(sourceQuantity, config['sourceUnit'] ?? '')}',
       );
       lines.add('');
@@ -497,8 +496,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         .trim();
     final reportId = await _repository.saveReport(
       recordId: recordId,      channel: channel,
-      recipient: phone,
-      messageText: message,
+      recipient: phone,      messageText: message,
     );
 
     var opened = false;
@@ -747,8 +745,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,                            children: [
                               Text(
-                                item['item_name']?.toString() ??
-                                    item['moysklad_plan_name']?.toString() ??
+                                item['item_name']?.toString() ??                                    item['moysklad_plan_name']?.toString() ??
                                     'Работа',
                                 style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
@@ -997,8 +994,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                         : RefreshIndicator(                            onRefresh: _load,
                             child: ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                              itemCount: activeRecords.length +
-                                  (deletedItems.isEmpty ? 0 : deletedItems.length + 1),
+                              itemCount: activeRecords.length +                                  (deletedItems.isEmpty ? 0 : deletedItems.length + 1),
                               separatorBuilder: (_, _) =>
                                   const SizedBox(height: 8),
                               itemBuilder: (context, index) {
@@ -1129,22 +1125,20 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                             ],
                                           ),
                                         ),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            _statusText(record),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: _statusColor(context, record),
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
                                         Row(
                                           children: [
+                                            Expanded(
+                                              child: Text(
+                                                _statusText(record),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: _statusColor(context, record),
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ),
                                             if (_syncingRecordIds.contains(record['id']))
                                               const Padding(
                                                 padding: EdgeInsets.symmetric(horizontal: 8),
@@ -1160,16 +1154,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                               'pending_update',
                                               'error',
                                             }.contains(item['sync_status']?.toString())))
-                                              TextButton.icon(
-                                                style: TextButton.styleFrom(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                                  minimumSize: const Size(0, 36),
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                  visualDensity: VisualDensity.compact,
-                                                ),
+                                              IconButton(
+                                                visualDensity: VisualDensity.compact,
+                                                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                                                tooltip: 'Синхронизировать',
                                                 onPressed: () => _syncRecord(record),
-                                                icon: const Icon(Icons.cloud_upload_outlined, size: 17),
-                                                label: const Text('Синхронизировать', style: TextStyle(fontSize: 12)),
+                                                icon: const Icon(Icons.cloud_upload_outlined, size: 19),
                                               ),
                                             if (record['record_type'] != 'writeoff')
                                               TextButton.icon(
@@ -1247,8 +1237,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
   bool _saving = false;
 
   @override
-  void initState() {
-    super.initState();
+  void initState() {    super.initState();
     _titleController.text = widget.record['title']?.toString() ?? '';
     _workDate = DateTime.tryParse(
           widget.record['work_date']?.toString() ?? '',
@@ -1497,8 +1486,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                     (result.errors.isEmpty
                         ? ''
                         : '\n\n${result.errors.join('\n')}')),
-                actions: [
-                  FilledButton(
+                actions: [                  FilledButton(
                     onPressed: () => Navigator.pop(context),
                     child: const Text('ОК'),
                   ),
