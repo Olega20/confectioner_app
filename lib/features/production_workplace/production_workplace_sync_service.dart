@@ -97,10 +97,7 @@ class ProductionWorkplaceSyncService {
   }) async {
     if (document['applicable'] == true) return document;
     if (itemType == 'writeoff') {
-      await _api.updateLoss(
-        documentId: documentId,
-        payload: {'applicable': true},
-      );
+      await _api.postLoss(documentId);
       final verified = await _api.getLoss(documentId);
       if (verified['applicable'] != true) {
         throw const FormatException(
@@ -109,10 +106,7 @@ class ProductionWorkplaceSyncService {
       }
       return verified;
     }
-    await _api.updateProcessing(
-      documentId: documentId,
-      payload: {'applicable': true},
-    );
+    await _api.postProcessing(documentId);
     final verified = await _api.getProcessing(documentId);
     if (verified['applicable'] != true) {
       throw const FormatException(
@@ -235,6 +229,9 @@ class ProductionWorkplaceSyncService {
             : linkedWriteoffIds.single;
         if (linkedId.isNotEmpty) {
           final existing = await _api.getLoss(linkedId);
+          if (existing['applicable'] == true) {
+            await _api.unpostLoss(linkedId);
+          }
           final existingName = _text(existing['name']);
           if (existingName.isNotEmpty) groupedPayload['name'] = existingName;
           document = await _api.updateLoss(
@@ -340,6 +337,13 @@ class ProductionWorkplaceSyncService {
           final existing = itemType == 'writeoff'
               ? await _api.getLoss(linkedDocumentId)
               : await _api.getProcessing(linkedDocumentId);
+          if (existing['applicable'] == true) {
+            if (itemType == 'writeoff') {
+              await _api.unpostLoss(linkedDocumentId);
+            } else {
+              await _api.unpostProcessing(linkedDocumentId);
+            }
+          }
           final existingName = _text(existing['name']);
           if (existingName.isNotEmpty) payload['name'] = existingName;
           document = itemType == 'writeoff'
