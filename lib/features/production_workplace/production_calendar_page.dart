@@ -680,6 +680,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
     }
+    if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
