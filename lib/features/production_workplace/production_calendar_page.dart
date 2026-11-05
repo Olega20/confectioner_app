@@ -1136,7 +1136,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                         crossAxisAlignment: CrossAxisAlignment.start,
                                                         children: [
                                                           Text(
-                                                            '${item['item_name'] ?? 'Работа'}: ${record['record_type'] == 'processing' && item['sync_status']?.toString() == 'synced'
+                                                            '${item['item_name'] ?? 'Работа'}: ${_usesProcessingDocument(record) && item['sync_status']?.toString() == 'synced'
                                                                 ? (remoteProducts.isNotEmpty
                                                                     ? _formatQuantity(
                                                                         remoteProducts.first['quantity'],
@@ -1145,7 +1145,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                                     : 'количество МС недоступно')
                                                                 : '${_formatQuantity(appQuantity, appUnit)} • ${_itemSyncText(item)}'}',
                                                           ),
-                                                          if (record['record_type'] == 'processing' &&
+                                                          if (_usesProcessingDocument(record) &&
                                                               item['sync_status']?.toString() == 'synced' &&
                                                               _processingQuantityErrors.containsKey(item['id']))
                                                             Text(
@@ -1156,7 +1156,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                                 fontWeight: FontWeight.w600,
                                                               ),
                                                             )
-                                                          else if (record['record_type'] == 'processing' &&
+                                                          else if (_usesProcessingDocument(record) &&
                                                               item['sync_status']?.toString() == 'synced' &&
                                                               remoteProducts.isEmpty)
                                                             Text(
