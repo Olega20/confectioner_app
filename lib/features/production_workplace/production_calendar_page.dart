@@ -120,7 +120,24 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final value = quantity is num ? quantity.toDouble() : double.tryParse('$quantity') ?? 0;
     final formatted = (value - value.roundToDouble()).abs() < 0.000001
         ? value.round().toString()
-        : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.0+  String _statusText(Map<String, dynamic> record) {
+        : value.toStringAsFixed(3).replaceFirst(RegExp(r'\\.0+$'), '');
+    return '$formatted ${unit?.toString() ?? ''}'.trim();
+  }
+
+  bool _processingQuantityDiffers(
+    Map<String, dynamic> item,
+    Map<String, dynamic> remoteProduct,
+  ) {
+    final config = _decodeConfig(item['config_json']);
+    final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+    final appQuantity = ((item['quantity'] as num?)?.toDouble() ?? 0) * multiplier;
+    final remoteQuantity =
+        (remoteProduct['quantity'] as num?)?.toDouble() ??
+            double.tryParse(remoteProduct['quantity']?.toString() ?? '') ??
+            0;
+    return (appQuantity - remoteQuantity).abs() > 0.000001;
+  }
+  String _statusText(Map<String, dynamic> record) {
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         (record['items'] as List? ?? const []).any(
           (item) => item is Map && item['sync_status']?.toString() == 'deleted',
@@ -742,7 +759,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                             item['quantity_unit'],
                                       )}',
                                       style: TextStyle(
-                                        color: Theme.of(context).colorScheme.tertiary,
+                                        color: _processingQuantityDiffers(item, remoteProduct)
+                                            ? Theme.of(context).colorScheme.error
+                                            : Theme.of(context).colorScheme.tertiary,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
