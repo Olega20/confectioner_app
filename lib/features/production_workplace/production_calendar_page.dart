@@ -157,7 +157,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   String _itemSyncText(Map<String, dynamic> item) {
     switch (item['sync_status']?.toString()) {
       case 'synced':
-        return 'Оприходовано в программе';
+        return 'Проведено в МойСклад';
       case 'error':
         return 'Ошибка отправки';
       case 'pending':
@@ -883,7 +883,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                             child: NotificationListener<ScrollNotification>(
                               onNotification: (notification) {
                                 if (notification.metrics.axis == Axis.vertical) {
-                                  final collapsed = notification.metrics.pixels > 12;
+                                  final collapsed = notification.metrics.pixels <= 12;
                                   if (collapsed != _calendarCollapsed && mounted) {
                                     setState(() => _calendarCollapsed = collapsed);
                                   }
@@ -984,7 +984,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                 label: const Text('Отчёт'),
                                               ),
                                             IconButton(
-                                              tooltip: 'Удалить запись и локальные отчёты',
+                                              tooltip: 'Удалить запись и связанные документы',
                                               onPressed: _syncingRecordIds.contains(record['id'])
                                                   ? null
                                                   : () => _deleteRecordLocally(record),
