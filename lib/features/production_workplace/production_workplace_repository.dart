@@ -321,6 +321,46 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  Future<void> deleteRecordItemLocally(int itemId, int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'production_record_items',
+        where: 'id = ? AND record_id = ?',
+        whereArgs: [itemId, recordId],
+      );
+      final remaining = await txn.query(
+        'production_record_items',
+        columns: ['id'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      if (remaining.isEmpty) {
+        await txn.delete(
+          'production_reports',
+          where: 'record_id = ?',
+          whereArgs: [recordId],
+        );
+        await txn.delete(
+          'production_records',
+          where: 'id = ?',
+          whereArgs: [recordId],
+        );
+      } else {
+        await txn.update(
+          'production_records',
+          {
+            'sync_status': 'pending',
+            'report_status': 'not_sent',
+            'updated_at': _now(),
+          },
+          where: 'id = ?',
+          whereArgs: [recordId],
+        );
+      }
+    });
+  }
+
   Future<List<Map<String, dynamic>>> getPendingRecords() async {
     final db = await _databaseHelper.database;
     final records = await db.query(
