@@ -84,14 +84,6 @@ class ProductionWorkplaceSyncService {
     if (record == null) {
       throw const FormatException('Локальная запись не найдена.');
     }
-    final siblings = (record['items'] as List? ?? const [])
-        .whereType<Map>()
-        .map((raw) => Map<String, dynamic>.from(raw))
-        .where((other) =>
-            other['id'] != item['id'] &&
-            _text(other['moysklad_document_id']) == documentId)
-        .toList();
-
     final document = await _api.getLoss(documentId);
     final positions = (document['positions'] as List? ?? const [])
         .whereType<Map>()
@@ -114,7 +106,8 @@ class ProductionWorkplaceSyncService {
       final meta = assortment['meta'];
       if (meta is! Map) return false;
       final href = _text(meta['href']);
-      final id = href.split('/').where((part) => part.isNotEmpty).lastOrNull ?? '';
+      final hrefParts = href.split('/').where((part) => part.isNotEmpty).toList();
+      final id = hrefParts.isEmpty ? '' : hrefParts.last;
       return id == targetId;
     });
     if (matchingIndex < 0) {
