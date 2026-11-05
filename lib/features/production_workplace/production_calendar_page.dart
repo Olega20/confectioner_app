@@ -23,7 +23,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ProductionWorkplaceRepository();
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
-  double _calendarExpandProgress = 0; // 0 = current week, 1 = full month calendar
+  bool _calendarExpanded = false;
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Set<int> _syncingRecordIds = <int>{};
@@ -801,59 +801,35 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       appBar: AppBar(
         title: const Text('Календарь цеха'),
         actions: [
-          IconButton(
-            tooltip: 'Выбрать дату',
-            onPressed: _chooseDate,
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
         ],
       ),
       body: Column(
         children: [
-          ClipRect(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Align(
-                  heightFactor: 1 - _calendarExpandProgress,
-                  alignment: Alignment.topCenter,
-                  child: Opacity(
-                    opacity: 1 - _calendarExpandProgress,
-                    child: _buildCompactWeek(colors),
-                  ),
-                ),
-                Align(
-                  heightFactor: _calendarExpandProgress,
-                  alignment: Alignment.topCenter,
-                  child: Opacity(
-                    opacity: _calendarExpandProgress,
-                    child: Card(
-                      margin: EdgeInsets.zero,
-                      child: CalendarDatePicker(
-                        initialDate: _selectedDate,
-                        firstDate: DateTime(DateTime.now().year - 3),
-                        lastDate: DateTime(DateTime.now().year + 3),
-                        onDateChanged: (date) async {
-                          setState(() => _selectedDate = date);
-                          await _load();
-                        },
-                      ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeInOut,
+            alignment: Alignment.topCenter,
+            child: _calendarExpanded
+                ? Card(
+                    margin: EdgeInsets.zero,
+                    child: CalendarDatePicker(
+                      initialDate: _selectedDate,
+                      firstDate: DateTime(DateTime.now().year - 3),
+                      lastDate: DateTime(DateTime.now().year + 3),
+                      onDateChanged: (date) async {
+                        setState(() => _selectedDate = date);
+                        await _load();
+                      },
                     ),
-                  ),
-                ),
-              ],
-            ),
+                  )
+                : _buildCompactWeek(colors),
           ),
-          Material(
-            color: colors.surfaceContainerLow,
-            child: ListTile(
-              leading: const Icon(Icons.today_outlined),
-              title: Text(_displayDate(_selectedDate)),
-              subtitle: const Text('Производство, ручные записи и списания'),
-              trailing: IconButton(
-                onPressed: _chooseDate,
-                icon: const Icon(Icons.edit_calendar_outlined),
-              ),
+          Align(
+            alignment: Alignment.center,
+            child: IconButton(
+              tooltip: _calendarExpanded ? 'Свернуть календарь' : 'Развернуть календарь',
+              onPressed: () => setState(() => _calendarExpanded = !_calendarExpanded),
+              icon: Icon(_calendarExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
             ),
           ),
           if (!_loading &&
@@ -893,21 +869,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                           )
                         : RefreshIndicator(
                             onRefresh: _load,
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: (notification) {
-                                if (notification.metrics.axis == Axis.vertical) {
-                                  // Expand progressively while the history list scrolls.
-                                  final progress = (notification.metrics.pixels / 140)
-                                      .clamp(0.0, 1.0)
-                                      .toDouble();
-                                  if ((progress - _calendarExpandProgress).abs() >= 0.015 &&
-                                      mounted) {
-                                    setState(() => _calendarExpandProgress = progress);
-                                  }
-                                }
-                                return false;
-                              },
-                              child: ListView.separated(
+                            child: ListView.separated(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
                               itemCount: _records.length,
                               separatorBuilder: (_, _) =>
