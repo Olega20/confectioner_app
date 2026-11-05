@@ -1079,8 +1079,72 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     return <String, dynamic>{};
   }
 
+  Future<void> _deleteItem(int index) async {
+    if (_saving || index < 0 || index >= _items.length) return;
+    final item = _items[index];
+    final name = item['item_name']?.toString() ??
+        item['moysklad_plan_name']?.toString() ?? 'позицию';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить позицию?'),
+        content: Text(
+          'Будет удалена только «$name». Остальные позиции записи сохранятся. '
+          'Если позиция уже отправлена в МойСклад, соответствующая позиция документа также будет удалена.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final recordId = widget.record['id'] as int;
+      await _syncService.deleteRecordItemDocument(recordId: recordId, item: item);
+      await _repository.deleteRecordItemLocally(
+        item['id'] as int,
+        recordId,
+      );
+      _quantityControllers[index].dispose();
+      if (!mounted) return;
+      setState(() {
+        _items.removeAt(index);
+        _quantityControllers.removeAt(index);
+      });
+      if (_items.isEmpty) {
+        Navigator.pop(context, true);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Позиция удалена.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось удалить позицию: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _save() async {
     if (_saving) return;
+    if (_items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В записи должна остаться хотя бы одна позиция.')),
+      );
+      return;
+    }
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1279,17 +1343,33 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
           ),
           const SizedBox(height: 8),
           for (var index = 0; index < _items.length; index++)
-            Card(
-              child: Padding(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _items[index]['item_name']?.toString() ??
-                          _items[index]['moysklad_plan_name']?.toString() ??
-                          'Работа',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _items[index]['item_name']?.toString() ??
+                                _items[index]['moysklad_plan_name']?.toString() ??
+                                'Работа',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Удалить эту позицию',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _saving ? null : () => _deleteItem(index),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -1316,6 +1396,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                 ),
               ),
             ),
+          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
