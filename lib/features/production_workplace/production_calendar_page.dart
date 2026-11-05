@@ -1092,17 +1092,25 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                         ? (_currentProcessingProducts[item['id']] ??
                                                             const <Map<String, dynamic>>[])
                                                         : const <Map<String, dynamic>>[];
+                                                    final config = _decodeConfig(item['config_json']);
+                                                    final appQuantity = record['record_type'] == 'processing'
+                                                        ? (item['quantity'] as num? ?? 0) *
+                                                            ((config['piecesPerWhole'] as num?) ?? 1)
+                                                        : item['quantity'];
+                                                    final appUnit = record['record_type'] == 'processing'
+                                                        ? config['outputUnit'] ?? item['quantity_unit']
+                                                        : item['quantity_unit'];
                                                     return ActionChip(
                                                       label: Column(
                                                         mainAxisSize: MainAxisSize.min,
                                                         crossAxisAlignment: CrossAxisAlignment.start,
                                                         children: [
                                                           Text(
-                                                            '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(item['quantity'], item['quantity_unit'])} • ${_itemSyncText(item)}',
+                                                            '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(appQuantity, appUnit)} • ${_itemSyncText(item)}',
                                                           ),
                                                           for (final remoteProduct in remoteProducts)
                                                             Text(
-                                                              'МС: ${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
+                                                              'В МойСклад: ${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
                                                               '${_formatQuantity(
                                                                 remoteProduct['quantity'],
                                                                 ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
