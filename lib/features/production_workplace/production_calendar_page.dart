@@ -120,7 +120,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final value = quantity is num ? quantity.toDouble() : double.tryParse('$quantity') ?? 0;
     final formatted = (value - value.roundToDouble()).abs() < 0.000001
         ? value.round().toString()
-        : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.0+, '');
+        : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.0+$'), '');
     return '$formatted ${unit?.toString() ?? ''}'.trim();
   }
 
@@ -137,7 +137,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             0;
     return (appQuantity - remoteQuantity).abs() > 0.000001;
   }
-
   String _statusText(Map<String, dynamic> record) {
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         (record['items'] as List? ?? const []).any(
