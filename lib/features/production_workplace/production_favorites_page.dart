@@ -164,7 +164,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       'productsStoreName': value('productsStoreName', _defaultProductsStoreName),
       'materialsStoreId': value('materialsStoreId', _defaultMaterialsStoreId),
       'materialsStoreName': value('materialsStoreName', _defaultMaterialsStoreName),
-      'piecesPerWhole': employeeConfig['piecesPerWhole'] ?? 1.0,
+      'piecesPerWhole': defaults['piecesPerWhole'] ??
+          employeeConfig['piecesPerWhole'] ?? 1.0,
       'defaultQuantity': employeeConfig['defaultQuantity'] ?? 0.0,
       'entryUnit': employeeConfig['entryUnit'] ?? 'шт',
       'outputUnit': employeeConfig['outputUnit'] ?? 'шт',
