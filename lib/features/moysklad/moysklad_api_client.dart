@@ -589,13 +589,35 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getProcessingProducts(
     String documentId,
   ) async {
+    final normalizedId = documentId.trim();
+    if (normalizedId.isEmpty) {
+      throw const MoySkladApiException(
+        'Не указан ID документа производства МойСклад.',
+      );
+    }
     final response = await _request(
-      '/entity/processing/$documentId/products?limit=100&expand=assortment',
+      '/entity/processing/$normalizedId/products?limit=100&expand=assortment,assortment.uom',
     );
-    return (response['rows'] as List? ?? const [])
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList();
+    final rawRows = response['rows'];
+    if (rawRows is! List) {
+      throw MoySkladApiException(
+        'МойСклад вернул неожиданный формат списка продукции документа '
+        '$normalizedId: поле rows отсутствует или не является списком. '
+        'Получены поля: ${response.keys.join(', ')}.',
+      );
+    }
+    final rows = <Map<String, dynamic>>[];
+    for (var index = 0; index < rawRows.length; index++) {
+      final row = rawRows[index];
+      if (row is! Map) {
+        throw MoySkladApiException(
+          'МойСклад вернул некорректную позицию №${index + 1} '
+          'в документе $normalizedId.',
+        );
+      }
+      rows.add(Map<String, dynamic>.from(row));
+    }
+    return rows;
   }
 
   Future<Map<String, dynamic>> createProcessing(
