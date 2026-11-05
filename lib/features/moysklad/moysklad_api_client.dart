@@ -585,6 +585,12 @@ class MoySkladApiClient {
   }) =>
       _request('/entity/processing/$documentId', method: 'PUT', requestBody: payload);
 
+  Future<Map<String, dynamic>> postProcessing(String documentId) =>
+      _request('/entity/processing/$documentId/applicable', method: 'POST');
+
+  Future<Map<String, dynamic>> unpostProcessing(String documentId) =>
+      _request('/entity/processing/$documentId/unapplicable', method: 'POST');
+
   Future<Map<String, dynamic>> getLoss(String documentId) =>
       _request('/entity/loss/$documentId');
 
@@ -597,15 +603,18 @@ class MoySkladApiClient {
   }) =>
       _request('/entity/loss/$documentId', method: 'PUT', requestBody: payload);
 
+  Future<Map<String, dynamic>> postLoss(String documentId) =>
+      _request('/entity/loss/$documentId/applicable', method: 'POST');
+
+  Future<Map<String, dynamic>> unpostLoss(String documentId) =>
+      _request('/entity/loss/$documentId/unapplicable', method: 'POST');
+
   /// Removes a workplace processing document. Posted documents are first
   /// unposted so MoySklad can accept the deletion.
   Future<void> deleteProcessing(String documentId) async {
     final document = await getProcessing(documentId);
     if (document['applicable'] == true) {
-      await updateProcessing(
-        documentId: documentId,
-        payload: {'applicable': false},
-      );
+      await unpostProcessing(documentId);
     }
     await _request('/entity/processing/$documentId', method: 'DELETE');
   }
@@ -615,10 +624,7 @@ class MoySkladApiClient {
   Future<void> deleteLoss(String documentId) async {
     final document = await getLoss(documentId);
     if (document['applicable'] == true) {
-      await updateLoss(
-        documentId: documentId,
-        payload: {'applicable': false},
-      );
+      await unpostLoss(documentId);
     }
     await _request('/entity/loss/$documentId', method: 'DELETE');
   }
