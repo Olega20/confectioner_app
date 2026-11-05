@@ -20,6 +20,8 @@ class ProductionCalendarPage extends StatefulWidget {
 class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final ProductionWorkplaceRepository _repository =
       ProductionWorkplaceRepository();
+  final ProductionWorkplaceSyncService _syncService =
+      ProductionWorkplaceSyncService();
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
   bool _calendarExpanded = false;
@@ -620,6 +622,24 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    final currentProcessingProducts = <int, List<Map<String, dynamic>>>{};
+    final processingQuantityErrors = <int, String>{};
+    if (record['record_type'] == 'processing') {
+      for (final item in items) {
+        final itemId = item['id'] as int?;
+        if (itemId == null ||
+            item['sync_status']?.toString() != 'synced' ||
+            (item['moysklad_document_id']?.toString().trim() ?? '').isEmpty) {
+          continue;
+        }
+        try {
+          currentProcessingProducts[itemId] =
+              await _syncService.getCurrentProcessingProducts(item);
+        } catch (error) {
+          processingQuantityErrors[itemId] = error.toString();
+        }
+      }
+    }
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -696,10 +716,50 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                     'Работа',
                                 style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              Text(_formatQuantity(
-                                item['quantity'],
-                                item['quantity_unit'],
-                              )),
+                              Text(
+                                'В приложении: ${_formatQuantity(
+                                  (item['quantity'] as num? ?? 0) *
+                                      ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1),
+                                  ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1) == 1
+                                      ? item['quantity_unit']
+                                      : _decodeConfig(item['config_json'])['outputUnit'] ?? item['quantity_unit'],
+                                )}',
+                              ),
+                              if (item['id'] is int &&
+                                  currentProcessingProducts.containsKey(item['id'])) ...[
+                                for (final remoteProduct
+                                    in currentProcessingProducts[item['id']]!)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      'Текущее количество в МойСклад: '
+                                      '${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
+                                      '${_formatQuantity(
+                                        remoteProduct['quantity'],
+                                        ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
+                                            _decodeConfig(item['config_json'])['outputUnit'] ??
+                                            item['quantity_unit'],
+                                      )}',
+                                      style: TextStyle(
+                                        color: Theme.of(context).colorScheme.tertiary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              if (item['id'] is int &&
+                                  processingQuantityErrors.containsKey(item['id']))
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text(
+                                    'Не удалось проверить количество в МойСклад: '
+                                    '${processingQuantityErrors[item['id']]}',
+                                    style: TextStyle(
+                                      color: Theme.of(context).colorScheme.error,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
                               const SizedBox(height: 3),
                               Text(
                                 _itemSyncText(item),
