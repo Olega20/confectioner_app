@@ -123,6 +123,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   String _statusText(Map<String, dynamic> record) {
+    final hasDeletedOperations = record['has_deleted_operations'] == true ||
+        (record['items'] as List? ?? const []).any(
+          (item) => item is Map && item['sync_status']?.toString() == 'deleted',
+        );
+    if (hasDeletedOperations) return 'Техоперации в корзине';
     switch (record['sync_status']?.toString()) {
       case 'synced':
         return 'Синхронизировано с МойСклад';
@@ -172,6 +177,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Color _statusColor(BuildContext context, Map<String, dynamic> record) {
     final colors = Theme.of(context).colorScheme;
+    final hasDeletedOperations = record['has_deleted_operations'] == true ||
+        (record['items'] as List? ?? const []).any(
+          (item) => item is Map && item['sync_status']?.toString() == 'deleted',
+        );
+    if (hasDeletedOperations) return colors.error;
     switch (record['sync_status']?.toString()) {
       case 'error':
         return colors.error;
@@ -187,6 +197,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final items = (record['items'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
+        .where((item) => item['sync_status']?.toString() != 'deleted')
         .toList();
     final lines = <String>[
       '${record['employeeRole'] ?? record['employee_role'] ?? 'Сотрудник'} '
@@ -243,7 +254,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       'Выполнено:',
     ];
     for (final record in records) {
-      final items = (record['items'] as List? ?? const []).whereType<Map>();
+      final items = (record['items'] as List? ?? const [])
+          .whereType<Map>()
+          .where((item) => item['sync_status']?.toString() != 'deleted');
       for (final raw in items) {
         final item = Map<String, dynamic>.from(raw);
         final name = item['item_name']?.toString().trim().isNotEmpty == true
@@ -264,6 +277,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Future<void> _sendDayReport() async {
     final records = _records
         .where((record) => record['record_type'] != 'writeoff')
+        .map((record) => {
+              ...record,
+              'items': (record['items'] as List? ?? const [])
+                  .whereType<Map>()
+                  .where((item) => item['sync_status']?.toString() != 'deleted')
+                  .toList(),
+            })
+        .where((record) => (record['items'] as List).isNotEmpty)
         .toList();
     if (records.isEmpty || _sendingDayReport) return;
 
@@ -788,17 +809,23 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final deletedItems = <Map<String, dynamic>>[];
     for (final sourceRecord in _records) {
       final activeItems = <Map<String, dynamic>>[];
+      var hasDeletedOperations = false;
       for (final rawItem in (sourceRecord['items'] as List? ?? const [])) {
         if (rawItem is! Map) continue;
         final item = Map<String, dynamic>.from(rawItem);
         if (item['sync_status']?.toString() == 'deleted') {
+          hasDeletedOperations = true;
           deletedItems.add({'record': sourceRecord, 'item': item});
         } else {
           activeItems.add(item);
         }
       }
       if (activeItems.isNotEmpty) {
-        activeRecords.add({...sourceRecord, 'items': activeItems});
+        activeRecords.add({
+          ...sourceRecord,
+          'items': activeItems,
+          'has_deleted_operations': hasDeletedOperations,
+        });
       }
     }
     return Scaffold(
