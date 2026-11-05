@@ -1001,6 +1001,20 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                 label: const Text('Отчёт'),
                                               ),
                                             IconButton(
+                                              tooltip: 'Редактировать запись и документы МойСклад',
+                                              onPressed: _syncingRecordIds.contains(record['id'])
+                                                  ? null
+                                                  : () async {
+                                                      final changed = await Navigator.of(context).push<bool>(
+                                                        MaterialPageRoute<bool>(
+                                                          builder: (_) => ProductionRecordEditPage(record: record),
+                                                        ),
+                                                      );
+                                                      if (changed == true && mounted) await _load();
+                                                    },
+                                              icon: const Icon(Icons.edit_outlined),
+                                            ),
+                                            IconButton(
                                               tooltip: 'Удалить запись и связанные документы',
                                               onPressed: _syncingRecordIds.contains(record['id'])
                                                   ? null
