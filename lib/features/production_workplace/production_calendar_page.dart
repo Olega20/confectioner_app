@@ -23,7 +23,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ProductionWorkplaceRepository();
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
-  bool _calendarCollapsed = true;
+  double _calendarExpandProgress = 0; // 0 = current week, 1 = full month calendar
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Set<int> _syncingRecordIds = <int>{};
@@ -811,13 +811,23 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       body: Column(
         children: [
           ClipRect(
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 380),
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.topCenter,
-              child: _calendarCollapsed
-                  ? _buildCompactWeek(colors)
-                  : Card(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  heightFactor: 1 - _calendarExpandProgress,
+                  alignment: Alignment.topCenter,
+                  child: Opacity(
+                    opacity: 1 - _calendarExpandProgress,
+                    child: _buildCompactWeek(colors),
+                  ),
+                ),
+                Align(
+                  heightFactor: _calendarExpandProgress,
+                  alignment: Alignment.topCenter,
+                  child: Opacity(
+                    opacity: _calendarExpandProgress,
+                    child: Card(
                       margin: EdgeInsets.zero,
                       child: CalendarDatePicker(
                         initialDate: _selectedDate,
@@ -829,6 +839,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                         },
                       ),
                     ),
+                  ),
+                ),
+              ],
             ),
           ),
           Material(
@@ -883,9 +896,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                             child: NotificationListener<ScrollNotification>(
                               onNotification: (notification) {
                                 if (notification.metrics.axis == Axis.vertical) {
-                                  final collapsed = notification.metrics.pixels <= 12;
-                                  if (collapsed != _calendarCollapsed && mounted) {
-                                    setState(() => _calendarCollapsed = collapsed);
+                                  // Expand progressively while the history list scrolls.
+                                  final progress = (notification.metrics.pixels / 140)
+                                      .clamp(0.0, 1.0)
+                                      .toDouble();
+                                  if ((progress - _calendarExpandProgress).abs() >= 0.015 &&
+                                      mounted) {
+                                    setState(() => _calendarExpandProgress = progress);
                                   }
                                 }
                                 return false;
