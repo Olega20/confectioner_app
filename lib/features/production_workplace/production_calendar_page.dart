@@ -1348,8 +1348,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
               child: Card(
                 margin: EdgeInsets.zero,
                 child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -1375,8 +1375,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                     TextField(
                       controller: _quantityControllers[index],
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textInputAction: TextInputAction.next,
-              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => FocusScope.of(context).nextFocus(),
                       decoration: InputDecoration(
                         labelText: 'Количество',
                         suffixText:
