@@ -331,7 +331,7 @@ class ProductionWorkplaceRepository {
       );
       final remaining = await txn.query(
         'production_record_items',
-        columns: ['id'],
+        columns: ['id', 'sync_status'],
         where: 'record_id = ?',
         whereArgs: [recordId],
       );
@@ -350,7 +350,14 @@ class ProductionWorkplaceRepository {
         await txn.update(
           'production_records',
           {
-            'sync_status': 'pending',
+            'sync_status': remaining.every(
+              (row) => row['sync_status'] == 'synced' ||
+                  row['sync_status'] == 'not_required',
+            )
+                ? (remaining.every((row) => row['sync_status'] == 'not_required')
+                    ? 'not_required'
+                    : 'synced')
+                : 'pending',
             'report_status': 'not_sent',
             'updated_at': _now(),
           },
