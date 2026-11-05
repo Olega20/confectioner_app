@@ -592,8 +592,23 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> postProcessing(String documentId) =>
       _request('/entity/processing/$documentId/applicable', method: 'POST');
 
-  Future<Map<String, dynamic>> unpostProcessing(String documentId) =>
-      _request('/entity/processing/$documentId/unapplicable', method: 'POST');
+  Future<Map<String, dynamic>> unpostProcessing(String documentId) async {
+    try {
+      return await _request(
+        '/entity/processing/$documentId/unapplicable',
+        method: 'POST',
+      );
+    } on MoySkladApiException catch (error) {
+      // Some MoySklad accounts reject the unapplicable action route for
+      // processing documents. Fall back to updating the applicable flag.
+      if (!error.toString().toLowerCase().contains('unapplicable')) rethrow;
+      return _request(
+        '/entity/processing/$documentId',
+        method: 'PUT',
+        requestBody: {'applicable': false},
+      );
+    }
+  }
 
   Future<Map<String, dynamic>> getLoss(String documentId) =>
       _request('/entity/loss/$documentId');
@@ -610,13 +625,29 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> postLoss(String documentId) =>
       _request('/entity/loss/$documentId/applicable', method: 'POST');
 
-  Future<Map<String, dynamic>> unpostLoss(String documentId) =>
-      _request('/entity/loss/$documentId/unapplicable', method: 'POST');
+  Future<Map<String, dynamic>> unpostLoss(String documentId) async {
+    try {
+      return await _request(
+        '/entity/loss/$documentId/unapplicable',
+        method: 'POST',
+      );
+    } on MoySkladApiException catch (error) {
+      // Keep deletion/editing possible if the account does not expose the
+      // unapplicable action route for loss documents.
+      if (!error.toString().toLowerCase().contains('unapplicable')) rethrow;
+      return _request(
+        '/entity/loss/$documentId',
+        method: 'PUT',
+        requestBody: {'applicable': false},
+      );
+    }
+  }
 
   /// Removes a workplace processing document. Posted documents are first
   /// unposted so MoySklad can accept the deletion.
   Future<void> deleteProcessing(String documentId) async {
     final document = await getProcessing(documentId);
+    if (document['isDeleted'] == true) return;
     if (document['applicable'] == true) {
       await unpostProcessing(documentId);
     }
@@ -627,6 +658,7 @@ class MoySkladApiClient {
   /// unposted so MoySklad can accept the deletion.
   Future<void> deleteLoss(String documentId) async {
     final document = await getLoss(documentId);
+    if (document['isDeleted'] == true) return;
     if (document['applicable'] == true) {
       await unpostLoss(documentId);
     }
