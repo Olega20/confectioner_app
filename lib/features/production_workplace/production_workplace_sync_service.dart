@@ -64,6 +64,79 @@ class ProductionWorkplaceSyncService {
     return null;
   }
 
+  /// Removes one item and its MoySklad document position without touching
+  /// the other positions in a grouped write-off document.
+  Future<void> deleteRecordItemDocument({
+    required int recordId,
+    required Map<String, dynamic> item,
+  }) async {
+    final documentId = _text(item['moysklad_document_id']);
+    if (documentId.isEmpty) return;
+
+    final itemType = _text(item['item_type']);
+    if (itemType == 'manual') return;
+    if (itemType != 'writeoff') {
+      await _api.deleteProcessing(documentId);
+      return;
+    }
+
+    final record = await _repository.getRecordById(recordId);
+    if (record == null) {
+      throw const FormatException('Локальная запись не найдена.');
+    }
+    final siblings = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((raw) => Map<String, dynamic>.from(raw))
+        .where((other) =>
+            other['id'] != item['id'] &&
+            _text(other['moysklad_document_id']) == documentId)
+        .toList();
+
+    final document = await _api.getLoss(documentId);
+    final positions = (document['positions'] as List? ?? const [])
+        .whereType<Map>()
+        .map((position) => Map<String, dynamic>.from(position))
+        .toList();
+    final config = _decodeMap(item['config_json']);
+    final rawMeta = config['sourceMeta'];
+    final productId = _text(item['moysklad_plan_id']);
+    final targetId = rawMeta is Map
+        ? _text(rawMeta['href']).split('/').where((part) => part.isNotEmpty).last
+        : productId;
+    if (targetId.isEmpty) {
+      throw const FormatException(
+        'Не удалось определить товар удаляемой позиции в документе МойСклад. Документ не изменён.',
+      );
+    }
+    final matchingIndex = positions.indexWhere((position) {
+      final assortment = position['assortment'];
+      if (assortment is! Map) return false;
+      final meta = assortment['meta'];
+      if (meta is! Map) return false;
+      final href = _text(meta['href']);
+      final id = href.split('/').where((part) => part.isNotEmpty).lastOrNull ?? '';
+      return id == targetId;
+    });
+    if (matchingIndex < 0) {
+      throw const FormatException(
+        'Не удалось найти позицию в документе МойСклад. Документ не изменён.',
+      );
+    }
+    positions.removeAt(matchingIndex);
+    if (document['applicable'] == true) {
+      await _api.unpostLoss(documentId);
+    }
+    if (positions.isEmpty) {
+      await _api.deleteLoss(documentId);
+    } else {
+      await _api.updateLoss(
+        documentId: documentId,
+        payload: {'positions': positions},
+      );
+      await _api.postLoss(documentId);
+    }
+  }
+
   Future<void> deleteRecordDocuments(int recordId) async {
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
