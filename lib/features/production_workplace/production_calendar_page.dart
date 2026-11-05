@@ -44,6 +44,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
+  bool _usesProcessingDocument(Map<String, dynamic> record) =>
+      record['record_type'] == 'processing' ||
+      record['record_type'] == 'production';
+
   String _displayDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.'
       '${date.month.toString().padLeft(2, '0')}.${date.year}';
@@ -59,7 +63,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _processingQuantityErrors.clear();
       final quantityChecks = <Future<void>>[];
       for (final record in _records) {
-        if (record['record_type'] != 'processing') continue;
+        if (!_usesProcessingDocument(record)) continue;
         for (final rawItem in (record['items'] as List? ?? const [])) {
           if (rawItem is! Map) continue;
           final item = Map<String, dynamic>.from(rawItem);
@@ -670,7 +674,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         .toList();
     final currentProcessingProducts = <int, List<Map<String, dynamic>>>{};
     final processingQuantityErrors = <int, String>{};
-    if (record['record_type'] == 'processing') {
+    if (_usesProcessingDocument(record)) {
       for (final item in items) {
         final itemId = item['id'] as int?;
         if (itemId == null ||
@@ -761,7 +765,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                     'Работа',
                                 style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              if (record['record_type'] == 'processing' &&
+                              if (_usesProcessingDocument(record) &&
                                   item['sync_status']?.toString() == 'synced' &&
                                   currentProcessingProducts[item['id']]?.isNotEmpty == true)
                                 for (final remoteProduct in currentProcessingProducts[item['id']]!)
@@ -798,7 +802,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                   ),
                                 ),
                               const SizedBox(height: 3),
-                              if (record['record_type'] == 'processing' &&
+                              if (_usesProcessingDocument(record) &&
                                   item['sync_status']?.toString() == 'synced' &&
                                   currentProcessingProducts[item['id']]?.isNotEmpty == true) ...[
                                 for (final remoteProduct
@@ -820,7 +824,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                       ),
                                     ),
                                   ),
-                              ] else if (record['record_type'] == 'processing' &&
+                              ] else if (_usesProcessingDocument(record) &&
                                   item['sync_status']?.toString() == 'synced')
                                 Text(
                                   currentProcessingProducts[item['id']]?.isEmpty == true
@@ -1119,11 +1123,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                             const <Map<String, dynamic>>[])
                                                         : const <Map<String, dynamic>>[];
                                                     final config = _decodeConfig(item['config_json']);
-                                                    final appQuantity = record['record_type'] == 'processing'
+                                                    final appQuantity = _usesProcessingDocument(record)
                                                         ? (item['quantity'] as num? ?? 0) *
                                                             ((config['piecesPerWhole'] as num?) ?? 1)
                                                         : item['quantity'];
-                                                    final appUnit = record['record_type'] == 'processing'
+                                                    final appUnit = _usesProcessingDocument(record)
                                                         ? config['outputUnit'] ?? item['quantity_unit']
                                                         : item['quantity_unit'];
                                                     return ActionChip(
