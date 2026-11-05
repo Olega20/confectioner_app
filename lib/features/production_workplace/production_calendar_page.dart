@@ -27,6 +27,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _calendarExpanded = false;
   String? _error;
   List<Map<String, dynamic>> _records = [];
+  final Map<int, List<Map<String, dynamic>>> _currentProcessingProducts = {};
   final Set<int> _syncingRecordIds = <int>{};
   bool _sendingDayReport = false;
 
@@ -53,6 +54,30 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     });
     try {
       _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      _currentProcessingProducts.clear();
+      final quantityChecks = <Future<void>>[];
+      for (final record in _records) {
+        if (record['record_type'] != 'processing') continue;
+        for (final rawItem in (record['items'] as List? ?? const [])) {
+          if (rawItem is! Map) continue;
+          final item = Map<String, dynamic>.from(rawItem);
+          final itemId = item['id'] as int?;
+          if (itemId == null ||
+              item['sync_status']?.toString() != 'synced' ||
+              (item['moysklad_document_id']?.toString().trim() ?? '').isEmpty) {
+            continue;
+          }
+          quantityChecks.add(() async {
+            try {
+              _currentProcessingProducts[itemId] =
+                  await _syncService.getCurrentProcessingProducts(item);
+            } catch (_) {
+              // Keep the saved app quantity visible when MoySklad is unavailable.
+            }
+          }());
+        }
+      }
+      await Future.wait(quantityChecks);
     } catch (error) {
       _error = error.toString();
     } finally {
@@ -1061,11 +1086,41 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                             spacing: 8,
                                             children: [
                                               for (final item in items.take(3))
-                                                ActionChip(
-                                                  label: Text(
-                                                    '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(item['quantity'], item['quantity_unit'])} • ${_itemSyncText(item)}',
-                                                  ),
-                                                  onPressed: () => _showRecord(record),
+                                                Builder(
+                                                  builder: (context) {
+                                                    final remoteProducts = item['id'] is int
+                                                        ? (_currentProcessingProducts[item['id']] ??
+                                                            const <Map<String, dynamic>>[])
+                                                        : const <Map<String, dynamic>>[];
+                                                    return ActionChip(
+                                                      label: Column(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(item['quantity'], item['quantity_unit'])} • ${_itemSyncText(item)}',
+                                                          ),
+                                                          for (final remoteProduct in remoteProducts)
+                                                            Text(
+                                                              'МС: ${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
+                                                              '${_formatQuantity(
+                                                                remoteProduct['quantity'],
+                                                                ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
+                                                                    item['quantity_unit'],
+                                                              )}',
+                                                              style: TextStyle(
+                                                                color: _processingQuantityDiffers(item, remoteProduct)
+                                                                    ? Theme.of(context).colorScheme.error
+                                                                    : Theme.of(context).colorScheme.tertiary,
+                                                                fontSize: 11,
+                                                                fontWeight: FontWeight.w600,
+                                                              ),
+                                                            ),
+                                                        ],
+                                                      ),
+                                                      onPressed: () => _showRecord(record),
+                                                    );
+                                                  },
                                                 ),
                                               if (items.length > 3)
                                                 Chip(label: Text('+${items.length - 3}')),
