@@ -800,8 +800,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Календарь цеха'),
-        actions: [
-        ],
       ),
       body: Column(
         children: [
