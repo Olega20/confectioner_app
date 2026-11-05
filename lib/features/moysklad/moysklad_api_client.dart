@@ -271,6 +271,13 @@ class MoySkladApiClient {
           ),
         );
       }
+      // MoySklad DELETE endpoints may return HTTP 200 with an empty body
+      // or the JSON literal null. Both mean the deletion succeeded; callers
+      // use the empty map as the normalized no-content response.
+      if (method == 'DELETE' &&
+          (body.isEmpty || decoded == null)) {
+        return <String, dynamic>{};
+      }
       if (body.isEmpty && (response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.resetContent)) {
         return <String, dynamic>{};
       }
