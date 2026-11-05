@@ -761,15 +761,29 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                     'Работа',
                                 style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
-                              Text(
-                                'В приложении: ${_formatQuantity(
-                                  (item['quantity'] as num? ?? 0) *
-                                      ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1),
-                                  ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1) == 1
-                                      ? item['quantity_unit']
-                                      : _decodeConfig(item['config_json'])['outputUnit'] ?? item['quantity_unit'],
-                                )}',
-                              ),
+                              if (record['record_type'] == 'processing' &&
+                                  item['sync_status']?.toString() == 'synced' &&
+                                  currentProcessingProducts[item['id']]?.isNotEmpty == true)
+                                for (final remoteProduct in currentProcessingProducts[item['id']]!)
+                                  Text(
+                                    'Количество: ${_formatQuantity(
+                                      remoteProduct['quantity'],
+                                      ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
+                                          _decodeConfig(item['config_json'])['outputUnit'] ??
+                                          item['quantity_unit'],
+                                    )}',
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  )
+                              else
+                                Text(
+                                  'В приложении: ${_formatQuantity(
+                                    (item['quantity'] as num? ?? 0) *
+                                        ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1),
+                                    ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1) == 1
+                                        ? item['quantity_unit']
+                                        : _decodeConfig(item['config_json'])['outputUnit'] ?? item['quantity_unit'],
+                                  )}',
+                                ),
                               if (item['id'] is int &&
                                   processingQuantityErrors.containsKey(item['id']))
                                 Padding(
@@ -1118,7 +1132,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                         crossAxisAlignment: CrossAxisAlignment.start,
                                                         children: [
                                                           Text(
-                                                            '${item['item_name'] ?? 'Работа'}: ${_formatQuantity(appQuantity, appUnit)}${record['record_type'] == 'processing' && item['sync_status']?.toString() == 'synced' ? '' : ' • ${_itemSyncText(item)}'}',
+                                                            '${item['item_name'] ?? 'Работа'}: ${record['record_type'] == 'processing' && item['sync_status']?.toString() == 'synced'
+                                                                ? (remoteProducts.isNotEmpty
+                                                                    ? _formatQuantity(
+                                                                        remoteProducts.first['quantity'],
+                                                                        ((remoteProducts.first['assortment'] as Map?)?['uom'] as Map?)?['name'] ?? item['quantity_unit'],
+                                                                      )
+                                                                    : 'количество МС недоступно')
+                                                                : '${_formatQuantity(appQuantity, appUnit)} • ${_itemSyncText(item)}'}',
                                                           ),
                                                           if (record['record_type'] == 'processing' &&
                                                               item['sync_status']?.toString() == 'synced' &&
@@ -1142,22 +1163,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                                 fontWeight: FontWeight.w600,
                                                               ),
                                                             ),
-                                                          for (final remoteProduct in remoteProducts)
-                                                            Text(
-                                                              'В МойСклад: ${((remoteProduct['assortment'] as Map?)?['name'] ?? 'Продукция')}: '
-                                                              '${_formatQuantity(
-                                                                remoteProduct['quantity'],
-                                                                ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
-                                                                    item['quantity_unit'],
-                                                              )}',
-                                                              style: TextStyle(
-                                                                color: _processingQuantityDiffers(item, remoteProduct)
-                                                                    ? Theme.of(context).colorScheme.error
-                                                                    : Theme.of(context).colorScheme.tertiary,
-                                                                fontSize: 11,
-                                                                fontWeight: FontWeight.w600,
-                                                              ),
-                                                            ),
+
                                                         ],
                                                       ),
                                                       onPressed: () => _showRecord(record),
