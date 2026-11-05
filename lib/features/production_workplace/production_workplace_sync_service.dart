@@ -64,6 +64,22 @@ class ProductionWorkplaceSyncService {
     return null;
   }
 
+  /// Reads the live finished-product quantities for one linked workplace item.
+  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(
+    Map<String, dynamic> item,
+  ) async {
+    final documentId = _text(item['moysklad_document_id']);
+    if (documentId.isEmpty) return <Map<String, dynamic>>[];
+    final document = await _api.getProcessing(documentId);
+    if (document['isDeleted'] == true) {
+      throw const MoySkladApiException(
+        'Документ находится в корзине МойСклад.',
+        statusCode: 404,
+      );
+    }
+    return _api.getProcessingProducts(documentId);
+  }
+
   /// Removes one item and its MoySklad document position without touching
   /// the other positions in a grouped write-off document.
   Future<void> deleteRecordItemDocument({
