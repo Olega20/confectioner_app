@@ -248,9 +248,11 @@ class _ProductionPersonalWorksSectionState extends State<ProductionPersonalWorks
           'config': {'needsMoySklad': false, 'personalWorkId': work['id']},
         }],
       );
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Работа добавлена в календарь и отчёт. В МойСклад не отправляется.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Работа добавлена в календарь и отчёт. В МойСклад не отправляется.')),
+        );
+      }
     } finally { quantity.dispose(); }
   }
 
