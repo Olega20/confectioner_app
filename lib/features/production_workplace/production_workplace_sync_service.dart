@@ -156,6 +156,9 @@ class ProductionWorkplaceSyncService {
     }
   }
 
+  bool _isMissingMoySkladDocument(Object error) =>
+      error is MoySkladApiException && error.statusCode == 404;
+
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
@@ -345,15 +348,24 @@ class ProductionWorkplaceSyncService {
         }
         sentCount++;
       } catch (error) {
-        failedCount++;
-        final message = error.toString();
-        errors.add('Списание: $message');
-        for (final itemId in writeoffIds) {
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'error',
-            error: message,
-          );
+        if (_isMissingMoySkladDocument(error)) {
+          for (final itemId in writeoffIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'deleted',
+            );
+          }
+        } else {
+          failedCount++;
+          final message = error.toString();
+          errors.add('Списание: $message');
+          for (final itemId in writeoffIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'error',
+              error: message,
+            );
+          }
         }
       }
     }
@@ -478,14 +490,21 @@ class ProductionWorkplaceSyncService {
         );
         sentCount++;
       } catch (error) {
-        failedCount++;
-        final message = error.toString();
-        errors.add('${_text(item['item_name'])}: $message');
-        await _repository.updateRecordItemSyncStatus(
-          itemId: itemId,
-          status: 'error',
-          error: message,
-        );
+        if (_isMissingMoySkladDocument(error)) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'deleted',
+          );
+        } else {
+          failedCount++;
+          final message = error.toString();
+          errors.add('${_text(item['item_name'])}: $message');
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'error',
+            error: message,
+          );
+        }
       }
     }
 
