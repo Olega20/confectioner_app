@@ -64,6 +64,59 @@ class ProductionWorkplaceSyncService {
     return null;
   }
 
+  Future<void> deleteRecordDocuments(int recordId) async {
+    final record = await _repository.getRecordById(recordId);
+    if (record == null) {
+      throw const FormatException('Локальная запись не найдена.');
+    }
+    final items = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final deletedDocumentIds = <String>{};
+    for (final item in items) {
+      final documentId = _text(item['moysklad_document_id']);
+      if (documentId.isEmpty || !deletedDocumentIds.add(documentId)) continue;
+      if (_text(item['item_type']) == 'writeoff') {
+        await _api.deleteLoss(documentId);
+      } else if (_text(item['item_type']) != 'manual') {
+        await _api.deleteProcessing(documentId);
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _ensureDocumentPosted({
+    required String itemType,
+    required String documentId,
+    required Map<String, dynamic> document,
+  }) async {
+    if (document['applicable'] == true) return document;
+    if (itemType == 'writeoff') {
+      await _api.updateLoss(
+        documentId: documentId,
+        payload: {'applicable': true},
+      );
+      final verified = await _api.getLoss(documentId);
+      if (verified['applicable'] != true) {
+        throw const FormatException(
+          'Документ списания создан, но МойСклад не подтвердил проведение.',
+        );
+      }
+      return verified;
+    }
+    await _api.updateProcessing(
+      documentId: documentId,
+      payload: {'applicable': true},
+    );
+    final verified = await _api.getProcessing(documentId);
+    if (verified['applicable'] != true) {
+      throw const FormatException(
+        'Документ производства создан, но МойСклад не подтвердил проведение.',
+      );
+    }
+    return verified;
+  }
+
   Future<ProductionSyncResult> syncRecord(int recordId) async {
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
@@ -209,6 +262,11 @@ class ProductionWorkplaceSyncService {
             'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
           );
         }
+        document = await _ensureDocumentPosted(
+          itemType: 'writeoff',
+          documentId: documentId,
+          document: document,
+        );
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
@@ -332,6 +390,11 @@ class ProductionWorkplaceSyncService {
             'МойСклад ответил без ID документа. Проверь документ в МойСклад перед повторной отправкой.',
           );
         }
+        document = await _ensureDocumentPosted(
+          itemType: itemType,
+          documentId: documentId,
+          document: document,
+        );
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
           status: 'synced',
@@ -426,7 +489,7 @@ class ProductionWorkplaceSyncService {
       'externalCode': externalCode,
       'description': comment,
       'moment': _momentForDate(workDate),
-      'applicable': itemType == 'processing',
+      'applicable': true,
     };
     final configuredOrganizationId = _text(config['organizationId']);
     final organizationId = configuredOrganizationId.isNotEmpty
