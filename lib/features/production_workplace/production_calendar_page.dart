@@ -1007,7 +1007,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                         Wrap(
                                           alignment: WrapAlignment.start,
                                           crossAxisAlignment: WrapCrossAlignment.center,
-                                          spacing: 4,
+                                          spacing: 0,
                                           runSpacing: 0,
                                           children: [
                                             if (_syncingRecordIds.contains(record['id']))
@@ -1026,17 +1026,31 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                               'error',
                                             }.contains(item['sync_status']?.toString())))
                                               TextButton.icon(
+                                                style: TextButton.styleFrom(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                                  minimumSize: const Size(0, 36),
+                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                  visualDensity: VisualDensity.compact,
+                                                ),
                                                 onPressed: () => _syncRecord(record),
-                                                icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                                                label: const Text('Синхронизировать'),
+                                                icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+                                                label: const Text('Синхронизировать', style: TextStyle(fontSize: 12)),
                                               ),
                                             if (record['record_type'] != 'writeoff')
                                               TextButton.icon(
+                                                style: TextButton.styleFrom(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                                  minimumSize: const Size(0, 36),
+                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                  visualDensity: VisualDensity.compact,
+                                                ),
                                                 onPressed: () => _sendReport(record),
-                                                icon: const Icon(Icons.send_outlined, size: 18),
-                                                label: const Text('Отчёт'),
+                                                icon: const Icon(Icons.send_outlined, size: 17),
+                                                label: const Text('Отчёт', style: TextStyle(fontSize: 12)),
                                               ),
                                             IconButton(
+                                              visualDensity: VisualDensity.compact,
+                                              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                                               tooltip: 'Редактировать запись и документы МойСклад',
                                               onPressed: _syncingRecordIds.contains(record['id'])
                                                   ? null
@@ -1051,6 +1065,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                               icon: const Icon(Icons.edit_outlined),
                                             ),
                                             IconButton(
+                                              visualDensity: VisualDensity.compact,
+                                              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                                               tooltip: 'Удалить запись и связанные документы',
                                               onPressed: _syncingRecordIds.contains(record['id'])
                                                   ? null
