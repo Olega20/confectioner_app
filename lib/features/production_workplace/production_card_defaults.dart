@@ -34,6 +34,10 @@ class ProductionCardDefaults {
     String? organizationId = _text(initial['organizationId']);
     String? productsStoreId = _text(initial['productsStoreId']);
     String? materialsStoreId = _text(initial['materialsStoreId']);
+    final piecesPerWholeController = TextEditingController(
+      text: ((initial['piecesPerWhole'] as num?)?.toDouble() ?? 1).toString(),
+    );
+    String? multiplierError;
     if (organizationId.isEmpty) organizationId = null;
     if (productsStoreId.isEmpty) productsStoreId = null;
     if (materialsStoreId.isEmpty) materialsStoreId = null;
@@ -113,6 +117,18 @@ class ProductionCardDefaults {
                   ),
                   if (!isWriteoff) ...[
                     const SizedBox(height: 10),
+                    TextField(
+                      controller: piecesPerWholeController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Кратность',
+                        helperText: 'Количество штук в одном вводимом изделии',
+                        errorText: multiplierError,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onChanged: (_) => setDialogState(() => multiplierError = null),
+                    ),
+                    const SizedBox(height: 10),
                     DropdownButtonFormField<String?>(
                       initialValue: materialsStoreId,
                       isExpanded: true,
@@ -150,6 +166,16 @@ class ProductionCardDefaults {
             ),
             FilledButton(
               onPressed: () {
+                final piecesPerWhole = double.tryParse(
+                  piecesPerWholeController.text.trim().replaceAll(',', '.'),
+                ) ?? 0;
+                if (!isWriteoff &&
+                    (!piecesPerWhole.isFinite || piecesPerWhole <= 0)) {
+                  setDialogState(() {
+                    multiplierError = 'Кратность должна быть больше нуля.';
+                  });
+                  return;
+                }
                 Map<String, dynamic>? find(
                   List<Map<String, dynamic>> rows,
                   String? selectedId,
@@ -180,6 +206,7 @@ class ProductionCardDefaults {
                       : (_text(materialsStore?['name']).isNotEmpty
                           ? _text(materialsStore?['name'])
                           : _text(initial['materialsStoreName'])),
+                  if (!isWriteoff) 'piecesPerWhole': piecesPerWhole,
                 });
               },
               child: const Text('Сохранить'),
@@ -187,7 +214,7 @@ class ProductionCardDefaults {
           ],
         ),
       ),
-    );
+    ).whenComplete(piecesPerWholeController.dispose);
   }
 
   static String _text(dynamic value) => value?.toString() ?? '';
