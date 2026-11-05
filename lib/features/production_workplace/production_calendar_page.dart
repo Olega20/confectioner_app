@@ -992,18 +992,24 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                             ],
                                           ),
                                         ),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                _statusText(record),
-                                                style: TextStyle(
-                                                  color: _statusColor(context, record),
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
+                                        Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            _statusText(record),
+                                            style: TextStyle(
+                                              color: _statusColor(context, record),
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
                                             ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          alignment: WrapAlignment.start,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          spacing: 4,
+                                          runSpacing: 0,
+                                          children: [
                                             if (_syncingRecordIds.contains(record['id']))
                                               const Padding(
                                                 padding: EdgeInsets.symmetric(horizontal: 8),
@@ -1013,12 +1019,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                   child: CircularProgressIndicator(strokeWidth: 2),
                                                 ),
                                               )
-                                            else if (const {
+                                            else if (items.any((item) => const {
                                               'local',
                                               'pending',
                                               'pending_update',
                                               'error',
-                                            }.contains(record['sync_status']?.toString()))
+                                            }.contains(item['sync_status']?.toString())))
                                               TextButton.icon(
                                                 onPressed: () => _syncRecord(record),
                                                 icon: const Icon(Icons.cloud_upload_outlined, size: 18),
