@@ -585,6 +585,19 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> getProcessing(String documentId) =>
       _request('/entity/processing/$documentId');
 
+  /// Returns the current finished-product positions from a processing document.
+  Future<List<Map<String, dynamic>>> getProcessingProducts(
+    String documentId,
+  ) async {
+    final response = await _request(
+      '/entity/processing/$documentId/products?limit=100&expand=assortment',
+    );
+    return (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
   Future<Map<String, dynamic>> createProcessing(
     Map<String, dynamic> payload,
   ) =>
