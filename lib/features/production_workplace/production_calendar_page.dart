@@ -27,7 +27,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _calendarExpanded = false;
   String? _error;
   List<Map<String, dynamic>> _records = [];
-  final Map<int, List<Map<String, dynamic>>> _currentProcessingProducts = {};
+  final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
   final Set<int> _syncingRecordIds = <int>{};
   bool _sendingDayReport = false;
 
@@ -61,15 +61,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         for (final rawItem in (record['items'] as List? ?? const [])) {
           if (rawItem is! Map) continue;
           final item = Map<String, dynamic>.from(rawItem);
-          final itemId = item['id'] as int?;
-          if (itemId == null ||
-              item['sync_status']?.toString() != 'synced' ||
-              (item['moysklad_document_id']?.toString().trim() ?? '').isEmpty) {
-            continue;
-          }
+          final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
+          if (documentId.isEmpty) continue;
           quantityChecks.add(() async {
             try {
-              _currentProcessingProducts[itemId] =
+              _currentProcessingProducts[documentId] =
                   await _syncService.getCurrentProcessingProducts(item);
             } catch (_) {
               // Keep the saved app quantity visible when MoySklad is unavailable.
@@ -172,7 +168,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (hasDeletedOperations) return 'Техоперации в корзине';
     switch (record['sync_status']?.toString()) {
       case 'synced':
-        return 'Синхронизировано с МойСклад';
+        return 'синхронизировано';
       case 'error':
         return 'Ошибка синхронизации';
       case 'pending':
@@ -230,6 +226,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       case 'pending':
       case 'local':
         return colors.tertiary;
+      case 'synced':
+        return Colors.green;
       default:
         return colors.primary;
     }
@@ -1086,8 +1084,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                               for (final item in items.take(3))
                                                 Builder(
                                                   builder: (context) {
-                                                    final remoteProducts = item['id'] is int
-                                                        ? (_currentProcessingProducts[item['id']] ??
+                                                    final documentId =
+                                                        item['moysklad_document_id']?.toString().trim() ?? '';
+                                                    final remoteProducts = documentId.isNotEmpty
+                                                        ? (_currentProcessingProducts[documentId] ??
                                                             const <Map<String, dynamic>>[])
                                                         : const <Map<String, dynamic>>[];
                                                     final config = _decodeConfig(item['config_json']);
