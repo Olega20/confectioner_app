@@ -198,8 +198,11 @@ class MoySkladApiClient {
       request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
       request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
-      if (requestBody != null) {
+      // MoySklad also validates Content-Type on body-less DELETE requests.
+      if (requestBody != null || method == 'DELETE') {
         request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
+      }
+      if (requestBody != null) {
         request.write(jsonEncode(requestBody));
       }
       final response = await request.close().timeout(const Duration(seconds: 30));
