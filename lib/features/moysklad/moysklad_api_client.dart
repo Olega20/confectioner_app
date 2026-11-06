@@ -917,7 +917,7 @@ class MoySkladApiClient {
     if (rows.isEmpty) return '001';
 
     final name = rows.first['name']?.toString().trim() ?? '';
-    final match = RegExp(r'^(\\d+)
+    final match = RegExp(r'^(\d+)
 
   /// Creates an unposted customer order for products selected by a workplace employee.
   Future<Map<String, dynamic>> createDraftCustomerOrder({
@@ -966,7 +966,9 @@ class MoySkladApiClient {
       positions.add(position);
     }
 
-    final number = await getNextCustomerOrderNumber(\n      organizationId: organizationId,\n    );
+    final number = await getNextCustomerOrderNumber(
+      organizationId: organizationId,
+    );
     final payload = <String, dynamic>{
       'name': number,
       'description': 'Заказ создан сотрудником через рабочее место цеха. Документ оставлен непроведённым.',
