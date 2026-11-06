@@ -151,6 +151,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       if (!_favoriteIds.add(id)) _favoriteIds.remove(id);
     });
     await _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList()));
+    await _loadFavoriteStocks();
+    if (mounted) setState(() {});
   }
 
   Map<String, dynamic> _configFor(Map<String, dynamic> plan) {
@@ -202,6 +204,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     if (updated == null || !mounted) return;
     _planDefaults[id] = updated;
     await _repository.saveSetting(_defaultsKey, jsonEncode(_planDefaults));
+    if (_favoriteIds.contains(id)) await _loadFavoriteStocks();
     if (mounted) setState(() {});
   }
 
@@ -410,9 +413,19 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
             ? const CircleAvatar(child: Icon(Icons.check))
             : const CircleAvatar(child: Icon(Icons.receipt_long_outlined)),
         title: Text(plan['name']?.toString() ?? 'Без названия'),
-        subtitle: (plan['code']?.toString() ?? '').isEmpty
-            ? null
-            : Text('Код: ${plan['code']}'),
+        subtitle: (_favoriteStockLabels[id]?.isNotEmpty ?? false) ||
+                (plan['code']?.toString() ?? '').isNotEmpty
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if ((plan['code']?.toString() ?? '').isNotEmpty)
+                    Text('Код: ${plan['code']}'),
+                  ...(_favoriteStockLabels[id] ?? const <String>[])
+                      .map((label) => Text(label)),
+                ],
+              )
+            : null,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
