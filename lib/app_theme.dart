@@ -130,6 +130,13 @@ class AppThemeController extends ChangeNotifier {
     _accentColor = color;
     notifyListeners();
   }
+
+  Future<void> resetAccentColor() async {
+    if (_accentColor == null) return;
+    await _save('app_accent_color', '');
+    _accentColor = null;
+    notifyListeners();
+  }
 }
 
 class AppLayoutTheme extends ThemeExtension<AppLayoutTheme> {
