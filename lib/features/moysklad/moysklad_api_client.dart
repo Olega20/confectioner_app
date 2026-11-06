@@ -875,7 +875,6 @@ class MoySkladApiClient {
     required String counterpartyId,
     required String storeId,
     required List<Map<String, dynamic>> lines,
-    String priceTypeId = '',
   }) async {
     if (organizationId.trim().isEmpty ||
         counterpartyId.trim().isEmpty ||
@@ -939,15 +938,6 @@ class MoySkladApiClient {
       },
       'positions': positions,
     };
-    if (priceTypeId.trim().isNotEmpty) {
-      payload['priceType'] = {
-        'meta': {
-          'href': '$_baseUrl/context/companysettings/pricetype/$priceTypeId',
-          'type': 'pricetype',
-          'mediaType': 'application/json',
-        },
-      };
-    }
     return _request('/entity/customerorder', method: 'POST', requestBody: payload);
   }
 
