@@ -1,3 +1,4 @@
+import '../../app_theme.dart';
 import 'package:flutter/material.dart';
 import 'production_calendar_page.dart';
 import 'production_processing_page.dart';
@@ -9,7 +10,9 @@ import 'production_workplace_settings_page.dart';
 import '../../widgets/lzakup_date_picker.dart';
 
 class ProductionWorkplacePage extends StatefulWidget {
-  const ProductionWorkplacePage({super.key});
+  const ProductionWorkplacePage({super.key, required this.themeController});
+
+  final AppThemeController themeController;
 
   @override
   State<ProductionWorkplacePage> createState() =>
@@ -203,7 +206,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   Future<void> _openSettings() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => const ProductionWorkplaceSettingsPage(),
+        builder: (_) => ProductionWorkplaceSettingsPage(themeController: widget.themeController),
       ),
     );
   }
