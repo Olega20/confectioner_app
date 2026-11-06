@@ -71,7 +71,7 @@ class SettingsPage extends StatelessWidget {
                 trailing: const Icon(Icons.arrow_forward_rounded),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => const ProductionWorkplacePage(),
+                    builder: (_) => ProductionWorkplacePage(themeController: themeController),
                   ),
                 ),
               ),
