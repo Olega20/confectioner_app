@@ -331,9 +331,7 @@ class _ProductionWorkplaceSettingsPageState
                                     Text('#${accent.value.toRadixString(16).substring(2).toUpperCase()}'),
                                     const Spacer(),
                                     TextButton(
-                                      onPressed: () => controller.setAccentColor(
-                                        const Color(0xFF3563E9),
-                                      ),
+                                      onPressed: controller.resetAccentColor,
                                       child: const Text('Сбросить'),
                                     ),
                                   ],
