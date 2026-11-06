@@ -480,7 +480,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                               ),
                               subtitle: Text(
                                 '${price == null ? 'Цена не задана' : _money(price)} за $unit'
-                                '${quantity == null ? '' : ' • В заказе: $quantity $unit'}',
+                                '${quantity == null ? '' : ' • В заказе: $quantity $unit • Сумма: ${_money(price! * quantity)}'}',
                               ),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
