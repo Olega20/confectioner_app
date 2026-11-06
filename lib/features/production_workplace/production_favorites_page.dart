@@ -358,11 +358,16 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   Future<void> _toggleSelected(Map<String, dynamic> plan) async {
     final id = _id(plan);
     if (id.isEmpty) return;
+    final addedToFavorites = !_favoriteIds.contains(id);
     setState(() {
-      if (!_favoriteIds.contains(id)) _favoriteIds.add(id);
+      if (addedToFavorites) _favoriteIds.add(id);
       if (!_selectedIds.add(id)) _selectedIds.remove(id);
     });
     await _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList()));
+    if (addedToFavorites) {
+      await _loadFavoriteStocks();
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _createList() async {
