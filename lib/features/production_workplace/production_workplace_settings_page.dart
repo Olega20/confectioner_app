@@ -28,6 +28,12 @@ class _ProductionWorkplaceSettingsPageState
   String? _organizationId;
   String _organizationName = '';
   List<Map<String, dynamic>> _organizations = [];
+  String? _counterpartyId;
+  String _counterpartyName = '';
+  List<Map<String, dynamic>> _counterparties = [];
+  String? _priceTypeId;
+  String _priceTypeName = '';
+  List<Map<String, dynamic>> _priceTypes = [];
   String? _productsStoreId;
   String _productsStoreName = '';
   String? _materialsStoreId;
@@ -41,6 +47,18 @@ class _ProductionWorkplaceSettingsPageState
     final id = organization['id']?.toString().trim() ?? '';
     if (id.isNotEmpty) return id;
     final meta = organization['meta'];
+    if (meta is Map) {
+      final href = meta['href']?.toString() ?? '';
+      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return '';
+  }
+
+  String _entityIdOf(Map<String, dynamic> entity) {
+    final id = entity['id']?.toString().trim() ?? '';
+    if (id.isNotEmpty) return id;
+    final meta = entity['meta'];
     if (meta is Map) {
       final href = meta['href']?.toString() ?? '';
       final parts = href.split('/').where((part) => part.isNotEmpty).toList();
@@ -86,6 +104,18 @@ class _ProductionWorkplaceSettingsPageState
     final organizationName = await _repository.loadSetting(
       'production_workplace_default_organization_name',
     );
+    final counterpartyId = await _repository.loadSetting(
+      'production_workplace_default_counterparty_id',
+    );
+    final counterpartyName = await _repository.loadSetting(
+      'production_workplace_default_counterparty_name',
+    );
+    final priceTypeId = await _repository.loadSetting(
+      'production_workplace_default_price_type_id',
+    );
+    final priceTypeName = await _repository.loadSetting(
+      'production_workplace_default_price_type_name',
+    );
     final productsStoreId = await _repository.loadSetting(
       'production_workplace_default_products_store_id',
     );
@@ -100,15 +130,21 @@ class _ProductionWorkplaceSettingsPageState
     );
     List<Map<String, dynamic>> organizations = [];
     List<Map<String, dynamic>> stores = [];
+    List<Map<String, dynamic>> counterparties = [];
+    List<Map<String, dynamic>> priceTypes = [];
     String? organizationLoadError;
     try {
       if (await _api.isConfigured) {
         final values = await Future.wait([
           _api.getOrganizations(),
           _api.getStores(),
+          _api.getCounterparties(),
+          _api.getPriceTypes(),
         ]);
         organizations = values[0];
         stores = values[1];
+        counterparties = values[2];
+        priceTypes = values[3];
       } else {
         organizationLoadError = 'Сначала настрой токен МойСклад, чтобы загрузить организации и склады.';
       }
@@ -129,6 +165,16 @@ class _ProductionWorkplaceSettingsPageState
               : organizationId;
       _organizationName = organizationName ?? '';
       _organizations = organizations;
+      _counterpartyId = counterpartyId?.trim().isEmpty == true ? null : counterpartyId;
+      _counterpartyName = counterpartyName ?? '';
+      _counterparties = counterparties.where((row) => row['archived'] != true).toList()
+        ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase()
+            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
+      _priceTypeId = priceTypeId?.trim().isEmpty == true ? null : priceTypeId;
+      _priceTypeName = priceTypeName ?? '';
+      _priceTypes = priceTypes.where((row) => row['archived'] != true).toList()
+        ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase()
+            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
       _productsStoreId = productsStoreId?.trim().isEmpty == true ? null : productsStoreId;
       _productsStoreName = productsStoreName ?? '';
       _materialsStoreId = materialsStoreId?.trim().isEmpty == true ? null : materialsStoreId;
@@ -166,6 +212,34 @@ class _ProductionWorkplaceSettingsPageState
         'production_workplace_default_organization_name',
         selectedName,
       );
+      final selectedCounterparty = _counterparties.where(
+        (item) => _entityIdOf(item) == _counterpartyId,
+      );
+      final counterpartyName = selectedCounterparty.isNotEmpty
+          ? selectedCounterparty.first['name']?.toString() ?? ''
+          : _counterpartyName;
+      await _repository.saveSetting(
+        'production_workplace_default_counterparty_id',
+        _counterpartyId ?? '',
+      );
+      await _repository.saveSetting(
+        'production_workplace_default_counterparty_name',
+        counterpartyName,
+      );
+      final selectedPriceType = _priceTypes.where(
+        (item) => _entityIdOf(item) == _priceTypeId,
+      );
+      final priceTypeName = selectedPriceType.isNotEmpty
+          ? selectedPriceType.first['name']?.toString() ?? ''
+          : _priceTypeName;
+      await _repository.saveSetting(
+        'production_workplace_default_price_type_id',
+        _priceTypeId ?? '',
+      );
+      await _repository.saveSetting(
+        'production_workplace_default_price_type_name',
+        priceTypeName,
+      );
       String selectedStoreName(List<Map<String, dynamic>> stores, String? id, String fallback) {
         for (final store in stores) {
           if (_storeIdOf(store) == id) return store['name']?.toString() ?? '';
@@ -193,6 +267,8 @@ class _ProductionWorkplaceSettingsPageState
       if (!mounted) return;
       setState(() {
         _organizationName = selectedName;
+        _counterpartyName = counterpartyName;
+        _priceTypeName = priceTypeName;
         _productsStoreName = productsName;
         _materialsStoreName = materialsName;
       });
@@ -229,9 +305,7 @@ class _ProductionWorkplaceSettingsPageState
                   animation: widget.themeController,
                   builder: (context, _) {
                     final controller = widget.themeController;
-                    final dark = controller.darkMode ??
-                        (controller.style == AppStyle.graphite ||
-                            controller.style == AppStyle.midnight);
+                    final dark = controller.darkMode ?? false;
                     final accent = controller.accentColor ??
                         Theme.of(context).colorScheme.primary;
                     return Column(
@@ -258,47 +332,6 @@ class _ProductionWorkplaceSettingsPageState
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Архитектура и стиль интерфейса',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 8),
-                                DropdownButtonFormField<AppStyle>(
-                                  initialValue: controller.style,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Вариант оформления',
-                                    border: OutlineInputBorder(),
-                                  ),
-                                  items: [
-                                    for (final style in AppStyle.values)
-                                      DropdownMenuItem(
-                                        value: style,
-                                        child: Text(
-                                          '${style.title} — ${style.architectureTitle}',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (style) {
-                                    if (style != null) controller.setStyle(style);
-                                  },
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  controller.style.subtitle,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                         const SizedBox(height: 8),
                         Card(
                           child: Padding(
@@ -455,6 +488,78 @@ class _ProductionWorkplaceSettingsPageState
                   ],
                   onChanged: (value) =>
                       setState(() => _organizationId = value),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Контрагент по умолчанию',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: _counterpartyId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Контрагент по умолчанию',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Не выбран'),
+                    ),
+                    if (_counterpartyId != null &&
+                        !_counterparties.any((item) => _entityIdOf(item) == _counterpartyId))
+                      DropdownMenuItem<String?>(
+                        value: _counterpartyId,
+                        child: Text(_counterpartyName.isEmpty ? 'Сохранённый контрагент' : _counterpartyName),
+                      ),
+                    for (final item in _counterparties)
+                      if (_entityIdOf(item).isNotEmpty)
+                        DropdownMenuItem<String?>(
+                          value: _entityIdOf(item),
+                          child: Text(item['name']?.toString() ?? 'Без названия', overflow: TextOverflow.ellipsis),
+                        ),
+                  ],
+                  onChanged: (value) => setState(() => _counterpartyId = value),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Прайс по умолчанию',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: _priceTypeId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Тип цены',
+                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.sell_outlined),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Не выбран'),
+                    ),
+                    if (_priceTypeId != null &&
+                        !_priceTypes.any((item) => _entityIdOf(item) == _priceTypeId))
+                      DropdownMenuItem<String?>(
+                        value: _priceTypeId,
+                        child: Text(_priceTypeName.isEmpty ? 'Сохранённый прайс' : _priceTypeName),
+                      ),
+                    for (final item in _priceTypes)
+                      if (_entityIdOf(item).isNotEmpty)
+                        DropdownMenuItem<String?>(
+                          value: _entityIdOf(item),
+                          child: Text(item['name']?.toString() ?? 'Без названия', overflow: TextOverflow.ellipsis),
+                        ),
+                  ],
+                  onChanged: (value) => setState(() => _priceTypeId = value),
                 ),
                 const SizedBox(height: 24),
                 Text(
