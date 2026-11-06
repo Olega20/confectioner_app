@@ -329,7 +329,7 @@ class _ProductionWorkplaceSettingsPageState
                                       backgroundColor: accent,
                                     ),
                                     const SizedBox(width: 10),
-                                    Text('#${accent.value.toRadixString(16).substring(2).toUpperCase()}'),
+                                    Text('#${accent.toARGB32().toRadixString(16).substring(2).toUpperCase()}'),
                                     const Spacer(),
                                     TextButton(
                                       onPressed: controller.resetAccentColor,
