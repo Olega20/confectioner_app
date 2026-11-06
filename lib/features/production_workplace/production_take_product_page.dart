@@ -462,7 +462,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                       child: ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                         itemCount: _visibleProducts.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 6),
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (context, index) {
                           final product = _visibleProducts[index];
                           final id = _id(product);
