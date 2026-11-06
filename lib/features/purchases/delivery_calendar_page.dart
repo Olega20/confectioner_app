@@ -479,10 +479,11 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Use the single retained layout; legacy architecture variants were removed.
-    final compactLayout = false;
-    final spaciousLayout = true;
-    final expressiveLayout = false;
+    // Keep calendar spacing responsive without restoring the removed style presets.
+    final layoutWidth = MediaQuery.sizeOf(context).width;
+    final compactLayout = layoutWidth < 380;
+    final spaciousLayout = layoutWidth >= 600;
+    final expressiveLayout = layoutWidth >= 900;
     final today = DateTime.now();
     final todayKey = _dateKey(today);
     final todayCount = _items.where((item) => item['delivery_date'] == todayKey && item['is_received'] != 1).length;
