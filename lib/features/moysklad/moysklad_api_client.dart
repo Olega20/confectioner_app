@@ -925,6 +925,10 @@ class MoySkladApiClient {
       final productId = line['productId']?.toString().trim() ?? '';
       final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
       final price = (line['price'] as num?)?.round() ?? 0;
+      final rawVat = line['vat'];
+      final vat = rawVat is num
+          ? rawVat.round()
+          : int.tryParse(rawVat?.toString() ?? '') ?? 0;
       if (productId.isEmpty || quantity <= 0 || price < 0) {
         throw const MoySkladApiException(
           'Проверь товары, количество и цену в заказе.',
@@ -941,7 +945,7 @@ class MoySkladApiClient {
         'quantity': quantity,
         'price': price,
         'discount': 0,
-        'vat': (line['vat'] as num?)?.round() ?? int.tryParse(line['vat']?.toString() ?? '') ?? 0,
+        'vat': vat,
         'vatEnabled': line['vatEnabled'] == true,
       };
       positions.add(position);
