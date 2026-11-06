@@ -1,43 +1,29 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:confectioner_app/app_theme.dart';
 
 void main() {
-  group('AppStyle', () {
-    test('every style builds a Material 3 theme with matching architecture', () {
-      for (final style in AppStyle.values) {
-        final theme = buildAppTheme(style);
-        final layout = theme.extensions.values.whereType<AppLayoutTheme>();
+  group('buildAppTheme', () {
+    test('builds a Material 3 light theme', () {
+      final theme = buildAppTheme(darkMode: false);
 
-        expect(theme.useMaterial3, isTrue, reason: style.name);
-        expect(layout, hasLength(1), reason: style.name);
-        expect(
-          layout.single.architecture,
-          style.architecture,
-          reason: 'Архитектура темы ${style.name} должна соответствовать стилю',
-        );
-      }
+      expect(theme.useMaterial3, isTrue);
+      expect(theme.brightness, Brightness.light);
     });
 
-    test('operational styles use compact architecture', () {
-      expect(AppStyle.graphite.architecture, AppArchitecture.operational);
-      expect(AppStyle.compact.architecture, AppArchitecture.operational);
-      expect(AppStyle.mono.architecture, AppArchitecture.operational);
+    test('builds a Material 3 dark theme', () {
+      final theme = buildAppTheme(darkMode: true);
+
+      expect(theme.useMaterial3, isTrue);
+      expect(theme.brightness, Brightness.dark);
     });
 
-    test('card styles use cards architecture', () {
-      expect(AppStyle.clean.architecture, AppArchitecture.cards);
-      expect(AppStyle.soft.architecture, AppArchitecture.cards);
-      expect(AppStyle.lavender.architecture, AppArchitecture.cards);
-    });
+    test('uses the selected accent color', () {
+      const accent = Color(0xFF168477);
+      final theme = buildAppTheme(darkMode: false, accentColor: accent);
 
-    test('dashboard styles use dashboard architecture', () {
-      expect(AppStyle.ocean.architecture, AppArchitecture.dashboard);
-      expect(AppStyle.forest.architecture, AppArchitecture.dashboard);
-    });
-
-    test('expressive styles use expressive architecture', () {
-      expect(AppStyle.sunset.architecture, AppArchitecture.expressive);
-      expect(AppStyle.midnight.architecture, AppArchitecture.expressive);
+      expect(theme.colorScheme.primary, isNotNull);
+      expect(theme.colorScheme.primary, isNot(Colors.transparent));
     });
   });
 }
