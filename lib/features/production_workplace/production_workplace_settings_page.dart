@@ -597,9 +597,9 @@ class HueColorWheel extends StatelessWidget {
     final center = Offset(size.width / 2, size.height / 2);
     final delta = position - center;
     final radius = size.width / 2;
-    final distance = delta.distance.clamp(0.0, radius);
-    final hue = (delta.direction * 180 / 3.141592653589793 + 360) % 360;
-    final saturation = (distance / radius).clamp(0.12, 1.0);
+    final distance = delta.distance.clamp(0.0, radius).toDouble();
+    final hue = ((delta.direction * 180 / 3.141592653589793 + 360) % 360).toDouble();
+    final saturation = (distance / radius).clamp(0.12, 1.0).toDouble();
     onChanged(HSVColor.fromAHSV(1, hue, saturation, 0.92).toColor());
   }
 
