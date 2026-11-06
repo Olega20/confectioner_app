@@ -3,7 +3,6 @@ import 'package:sqflite/sqflite.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../app_theme.dart';
 import '../../data/database_helper.dart';
 import 'purchase_start_page.dart';
 import 'supplier_picker_dialog.dart';
@@ -481,9 +480,9 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     // Use the single retained layout; legacy architecture variants were removed.
-    const compactLayout = false;
-    const spaciousLayout = true;
-    const expressiveLayout = false;
+    final compactLayout = false;
+    final spaciousLayout = true;
+    final expressiveLayout = false;
     final today = DateTime.now();
     final todayKey = _dateKey(today);
     final todayCount = _items.where((item) => item['delivery_date'] == todayKey && item['is_received'] != 1).length;
