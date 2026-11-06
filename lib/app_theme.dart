@@ -174,7 +174,7 @@ ThemeData buildAppTheme(AppStyle style, {bool? darkMode, Color? accentColor}) {
     AppStyle.mono => const Color(0xFF424750),
     AppStyle.compact => const Color(0xFF168477),
   };
-  final background = switch (style) {
+  final styleBackground = switch (style) {
     AppStyle.graphite => const Color(0xFF101720),
     AppStyle.clean => const Color(0xFFF4F6FA),
     AppStyle.soft => const Color(0xFFF8F2E9),
@@ -186,7 +186,7 @@ ThemeData buildAppTheme(AppStyle style, {bool? darkMode, Color? accentColor}) {
     AppStyle.mono => const Color(0xFFF1F2F3),
     AppStyle.compact => const Color(0xFFF5F8F7),
   };
-  final cardColor = switch (style) {
+  final styleCardColor = switch (style) {
     AppStyle.graphite => const Color(0xFF1B2633),
     AppStyle.clean => Colors.white,
     AppStyle.soft => const Color(0xFFFFFCF7),
@@ -198,6 +198,13 @@ ThemeData buildAppTheme(AppStyle style, {bool? darkMode, Color? accentColor}) {
     AppStyle.mono => Colors.white,
     AppStyle.compact => Colors.white,
   };
+  final styleIsDark = style == AppStyle.graphite || style == AppStyle.midnight;
+  final background = isDark
+      ? (styleIsDark ? styleBackground : const Color(0xFF101720))
+      : (styleIsDark ? const Color(0xFFF4F6FA) : styleBackground);
+  final cardColor = isDark
+      ? (styleIsDark ? styleCardColor : const Color(0xFF1B2633))
+      : (styleIsDark ? Colors.white : styleCardColor);
   final radius = switch (style) {
     AppStyle.graphite => 13.0,
     AppStyle.clean => 18.0,
