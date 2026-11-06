@@ -141,10 +141,10 @@ class _ProductionWorkplaceSettingsPageState
           _api.getCounterparties(),
           _api.getPriceTypes(),
         ]);
-        organizations = values[0];
-        stores = values[1];
-        counterparties = values[2];
-        priceTypes = values[3];
+        organizations = (values[0] as List).cast<Map<String, dynamic>>();
+        stores = (values[1] as List).cast<Map<String, dynamic>>();
+        counterparties = (values[2] as List).cast<Map<String, dynamic>>();
+        priceTypes = (values[3] as List).cast<Map<String, dynamic>>();
       } else {
         organizationLoadError = 'Сначала настрой токен МойСклад, чтобы загрузить организации и склады.';
       }
