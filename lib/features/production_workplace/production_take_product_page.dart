@@ -208,6 +208,9 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     final id = _id(product);
     if (id.isEmpty) return;
     final initial = (_selected[id]?['_quantity'] as num?)?.toString() ?? '1';
+    final unitName = product['uom'] is Map
+        ? (product['uom'] as Map)['name']?.toString() ?? 'шт'
+        : 'шт';
     final controller = TextEditingController(text: initial);
     final quantity = await showDialog<double>(
       context: context,
@@ -218,7 +221,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
-            labelText: 'Количество (${(product['uom'] is Map ? (product['uom'] as Map)['name'] : null) ?? 'шт'})',
+            labelText: 'Количество ($unitName)',
           ),
         ),
         actions: [
@@ -337,7 +340,6 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     final colors = Theme.of(context).colorScheme;
     final commonStoreId = _commonStockStoreId;
     final needsManualStore = _selected.isNotEmpty && commonStoreId == null;
-    final effectiveStoreName = _storeName(_effectiveStoreId);
 
     return Scaffold(
       appBar: AppBar(
