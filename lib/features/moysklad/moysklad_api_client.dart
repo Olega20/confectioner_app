@@ -287,7 +287,8 @@ class MoySkladApiClient {
       // Normalize only these known report endpoints to the common rows shape.
       if (decoded is List &&
           (path.startsWith('/report/stock/bystore/current') ||
-              path.startsWith('/report/stock/byslot/current'))) {
+              path.startsWith('/report/stock/byslot/current') ||
+              path.startsWith('/context/companysettings/pricetype'))) {
         return <String, dynamic>{
           'rows': decoded
               .whereType<Map>()
