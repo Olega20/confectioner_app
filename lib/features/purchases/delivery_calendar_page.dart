@@ -480,10 +480,10 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final architecture = theme.extension<AppLayoutTheme>()?.architecture ?? AppArchitecture.cards;
-    final compactLayout = architecture == AppArchitecture.operational;
-    final spaciousLayout = architecture == AppArchitecture.cards;
-    final expressiveLayout = architecture == AppArchitecture.expressive;
+    // Use the single retained layout; legacy architecture variants were removed.
+    const compactLayout = false;
+    const spaciousLayout = true;
+    const expressiveLayout = false;
     final today = DateTime.now();
     final todayKey = _dateKey(today);
     final todayCount = _items.where((item) => item['delivery_date'] == todayKey && item['is_received'] != 1).length;
