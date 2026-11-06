@@ -32,7 +32,11 @@ class ConfectionerApp extends StatelessWidget {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme: buildAppTheme(themeController.style),
+          theme: buildAppTheme(
+            themeController.style,
+            darkMode: themeController.darkMode,
+            accentColor: themeController.accentColor,
+          ),
           home: const ProductionWorkplacePage(),
         ),
       );
