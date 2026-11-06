@@ -541,6 +541,10 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getProductCatalog() =>
       _getRows('/entity/product?expand=uom,productFolder', pageSize: 1000);
 
+  /// Unit dictionary used to resolve product UOM metadata when expand is incomplete.
+  Future<List<Map<String, dynamic>>> getUnitsOfMeasureCatalog() =>
+      _getRows('/entity/uom?order=name', pageSize: 1000);
+
   /// Product groups (folders) from MoySklad.
   Future<List<Map<String, dynamic>>> getProductFolders() =>
       _getRows('/entity/productfolder?order=name&expand=parentFolder', pageSize: 1000);
@@ -868,6 +872,34 @@ class MoySkladApiClient {
     return response;
   }
 
+  /// Customer orders belonging to the selected employee counterparty.
+  /// Positions are loaded with assortment and unit details for the history view.
+  Future<List<Map<String, dynamic>>> getCustomerOrdersForCounterparty(
+    String counterpartyId,
+  ) async {
+    final id = counterpartyId.trim();
+    if (id.isEmpty) {
+      throw const MoySkladApiException('Не выбран контрагент по умолчанию.');
+    }
+    final agentHref = '$_baseUrl/entity/counterparty/$id';
+    final filter = Uri.encodeQueryComponent('agent=$agentHref');
+    final orders = await _getRows(
+      '/entity/customerorder?filter=$filter&order=moment,desc&expand=agent,store',
+      pageSize: 100,
+    );
+    final result = <Map<String, dynamic>>[];
+    for (final order in orders) {
+      final orderId = order['id']?.toString().trim() ?? '';
+      if (orderId.isEmpty) continue;
+      final positions = await _getRows(
+        '/entity/customerorder/$orderId/positions?expand=assortment,assortment.uom',
+        pageSize: 100,
+      );
+      result.add({...order, 'historyPositions': positions});
+    }
+    return result;
+  }
+
   /// Returns the next customer-order number, including unposted drafts.
   Future<String> getNextCustomerOrderNumber() =>
       _getNextNumericDocumentNumber('customerorder');
@@ -909,7 +941,7 @@ class MoySkladApiClient {
         'quantity': quantity,
         'price': price,
         'discount': 0,
-        'vat': (line['vat'] as num?)?.toDouble() ?? 0,
+        'vat': (line['vat'] as num?)?.round() ?? int.tryParse(line['vat']?.toString() ?? '') ?? 0,
         'vatEnabled': line['vatEnabled'] == true,
       };
       positions.add(position);
