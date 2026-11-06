@@ -124,8 +124,8 @@ class AppThemeController extends ChangeNotifier {
   }
 
   Future<void> setAccentColor(Color color) async {
-    final value = color.value;
-    if (_accentColor?.value == value) return;
+    final value = color.toARGB32();
+    if (_accentColor?.toARGB32() == value) return;
     await _save('app_accent_color', value.toString());
     _accentColor = color;
     notifyListeners();
