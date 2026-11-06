@@ -5,6 +5,7 @@ import 'production_calendar_page.dart';
 import 'production_processing_page.dart';
 import 'production_favorites_page.dart';
 import 'production_writeoff_page.dart';
+import 'production_take_product_page.dart';
 import 'production_templates_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_settings_page.dart';
@@ -352,6 +353,18 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                         onTap: () => _openTemplates(
                           type: 'writeoff',
                           title: 'Списки списаний',
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.shopping_bag_outlined),
+                        title: const Text('Взял товар'),
+                        subtitle: const Text('Сформировать заказ покупателя в МойСклад'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ProductionTakeProductPage(),
+                          ),
                         ),
                       ),
                       const Divider(height: 1),
