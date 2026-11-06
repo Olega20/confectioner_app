@@ -867,8 +867,6 @@ class MoySkladApiClient {
     return response;
   }
 
-  /// Creates an unposted inventory document and adds the selected products.
-  /// Quantities start at zero so the user must enter actual counts in the app.
   /// Creates an unposted customer order for products selected by a workplace employee.
   Future<Map<String, dynamic>> createDraftCustomerOrder({
     required String organizationId,
@@ -941,6 +939,8 @@ class MoySkladApiClient {
     return _request('/entity/customerorder', method: 'POST', requestBody: payload);
   }
 
+  /// Creates an unposted inventory document and adds the selected products.
+  /// Quantities start at zero so the user must enter actual counts in the app.
   Future<Map<String, dynamic>> createInventoryForProducts({
     required String storeId,
     required String organizationId,
