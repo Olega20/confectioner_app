@@ -576,7 +576,7 @@ class _ProductionWorkplaceSettingsPageState
                   initialValue: _productsStoreId,
                   isExpanded: true,
                   decoration: const InputDecoration(
-                    labelText: 'Склад готовой продукции / списания',
+                    labelText: 'Склад продукции по умолчанию',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.inventory_2_outlined),
                   ),
