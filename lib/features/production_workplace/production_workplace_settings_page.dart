@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../app_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -267,7 +269,7 @@ class _ProductionWorkplaceSettingsPageState
                                 ),
                                 const SizedBox(height: 8),
                                 DropdownButtonFormField<AppStyle>(
-                                  value: controller.style,
+                                  initialValue: controller.style,
                                   isExpanded: true,
                                   decoration: const InputDecoration(
                                     labelText: 'Вариант оформления',
@@ -652,11 +654,11 @@ class _HueWheelPainter extends CustomPainter {
     canvas.drawCircle(center, radius, saturationPaint);
 
     final hsv = HSVColor.fromColor(selectedColor);
-    final angle = hsv.hue * 3.141592653589793 / 180;
+    final angle = hsv.hue * math.pi / 180;
     final markerRadius = radius * hsv.saturation;
     final marker = center + Offset(
-      markerRadius * _cos(angle),
-      markerRadius * _sin(angle),
+      markerRadius * math.cos(angle),
+      markerRadius * math.sin(angle),
     );
     canvas.drawCircle(
       marker,
@@ -669,25 +671,8 @@ class _HueWheelPainter extends CustomPainter {
     canvas.drawCircle(marker, 7, Paint()..color = selectedColor);
   }
 
-  double _cos(double value) => value == 0 ? 1 : _trig(value, true);
-  double _sin(double value) => _trig(value, false);
-
-  double _trig(double value, bool cosine) {
-    return cosine
-        ? (value + 1.5707963267948966).sinApprox()
-        : value.sinApprox();
-  }
-
   @override
   bool shouldRepaint(covariant _HueWheelPainter oldDelegate) =>
       oldDelegate.selectedColor != selectedColor;
 }
 
-extension on double {
-  double sinApprox() {
-    // Taylor approximation is sufficient for positioning the selector.
-    final x = this % 6.283185307179586;
-    final x2 = x * x;
-    return x * (1 - x2 / 6 + x2 * x2 / 120 - x2 * x2 * x2 / 5040);
-  }
-}
