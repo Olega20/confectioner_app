@@ -1,3 +1,4 @@
+import '../../app_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../moysklad/moysklad_api_client.dart';
@@ -5,7 +6,9 @@ import '../moysklad/moysklad_settings_page.dart';
 import 'production_workplace_repository.dart';
 
 class ProductionWorkplaceSettingsPage extends StatefulWidget {
-  const ProductionWorkplaceSettingsPage({super.key});
+  const ProductionWorkplaceSettingsPage({super.key, required this.themeController});
+
+  final AppThemeController themeController;
 
   @override
   State<ProductionWorkplaceSettingsPage> createState() =>
@@ -219,6 +222,129 @@ class _ProductionWorkplaceSettingsPageState
           : ListView(
               padding: const EdgeInsets.all(18),
               children: [
+                AnimatedBuilder(
+                  animation: widget.themeController,
+                  builder: (context, _) {
+                    final controller = widget.themeController;
+                    final dark = controller.darkMode ??
+                        (controller.style == AppStyle.graphite ||
+                            controller.style == AppStyle.midnight);
+                    final accent = controller.accentColor ??
+                        Theme.of(context).colorScheme.primary;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Внешний вид приложения',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Настройки сохраняются на этом телефоне и применяются сразу.',
+                        ),
+                        const SizedBox(height: 12),
+                        Card(
+                          child: SwitchListTile(
+                            secondary: Icon(dark ? Icons.dark_mode : Icons.light_mode),
+                            title: const Text('Тёмная тема'),
+                            subtitle: Text(dark ? 'Включена' : 'Выключена'),
+                            value: dark,
+                            onChanged: controller.setDarkMode,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Архитектура и стиль интерфейса',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<AppStyle>(
+                                  value: controller.style,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Вариант оформления',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: [
+                                    for (final style in AppStyle.values)
+                                      DropdownMenuItem(
+                                        value: style,
+                                        child: Text(
+                                          '${style.title} — ${style.architectureTitle}',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                  ],
+                                  onChanged: (style) {
+                                    if (style != null) controller.setStyle(style);
+                                  },
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  controller.style.subtitle,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Акцентный цвет',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Выбери цвет кнопок, выделений и основных элементов.',
+                                ),
+                                const SizedBox(height: 12),
+                                Center(
+                                  child: HueColorWheel(
+                                    color: accent,
+                                    onChanged: controller.setAccentColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 13,
+                                      backgroundColor: accent,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text('#${accent.value.toRadixString(16).substring(2).toUpperCase()}'),
+                                    const Spacer(),
+                                    TextButton(
+                                      onPressed: () => controller.setAccentColor(
+                                        const Color(0xFF3563E9),
+                                      ),
+                                      child: const Text('Сбросить'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    );
+                  },
+                ),
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.cloud_sync_outlined),
@@ -452,5 +578,116 @@ class _ProductionWorkplaceSettingsPageState
               ],
             ),
     );
+  }
+}
+
+
+class HueColorWheel extends StatelessWidget {
+  const HueColorWheel({
+    super.key,
+    required this.color,
+    required this.onChanged,
+  });
+
+  final Color color;
+  final ValueChanged<Color> onChanged;
+
+  void _select(Offset position, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final delta = position - center;
+    final radius = size.width / 2;
+    final distance = delta.distance.clamp(0.0, radius);
+    final hue = (delta.direction * 180 / 3.141592653589793 + 360) % 360;
+    final saturation = (distance / radius).clamp(0.12, 1.0);
+    onChanged(HSVColor.fromAHSV(1, hue, saturation, 0.92).toColor());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const wheelSize = 224.0;
+    return SizedBox(
+      width: wheelSize,
+      height: wheelSize,
+      child: LayoutBuilder(
+        builder: (context, constraints) => GestureDetector(
+          onPanDown: (event) => _select(event.localPosition, constraints.biggest),
+          onPanUpdate: (event) => _select(event.localPosition, constraints.biggest),
+          child: CustomPaint(
+            painter: _HueWheelPainter(color),
+            size: const Size.square(wheelSize),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HueWheelPainter extends CustomPainter {
+  const _HueWheelPainter(this.selectedColor);
+
+  final Color selectedColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2 - 5;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final huePaint = Paint()
+      ..shader = const SweepGradient(
+        colors: [
+          Color(0xFFFF0000),
+          Color(0xFFFFFF00),
+          Color(0xFF00FF00),
+          Color(0xFF00FFFF),
+          Color(0xFF0000FF),
+          Color(0xFFFF00FF),
+          Color(0xFFFF0000),
+        ],
+      ).createShader(rect);
+    canvas.drawCircle(center, radius, huePaint);
+    final saturationPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [Colors.white, Colors.white.withValues(alpha: 0)],
+      ).createShader(rect);
+    canvas.drawCircle(center, radius, saturationPaint);
+
+    final hsv = HSVColor.fromColor(selectedColor);
+    final angle = hsv.hue * 3.141592653589793 / 180;
+    final markerRadius = radius * hsv.saturation;
+    final marker = center + Offset(
+      markerRadius * _cos(angle),
+      markerRadius * _sin(angle),
+    );
+    canvas.drawCircle(
+      marker,
+      10,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+    canvas.drawCircle(marker, 7, Paint()..color = selectedColor);
+  }
+
+  double _cos(double value) => value == 0 ? 1 : _trig(value, true);
+  double _sin(double value) => _trig(value, false);
+
+  double _trig(double value, bool cosine) {
+    return cosine
+        ? (value + 1.5707963267948966).sinApprox()
+        : value.sinApprox();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HueWheelPainter oldDelegate) =>
+      oldDelegate.selectedColor != selectedColor;
+}
+
+extension on double {
+  double sinApprox() {
+    // Taylor approximation is sufficient for positioning the selector.
+    final x = this % 6.283185307179586;
+    final x2 = x * x;
+    return x * (1 - x2 / 6 + x2 * x2 / 120 - x2 * x2 * x2 / 5040);
   }
 }
