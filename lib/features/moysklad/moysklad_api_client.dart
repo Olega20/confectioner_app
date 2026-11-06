@@ -867,6 +867,10 @@ class MoySkladApiClient {
     return response;
   }
 
+  /// Returns the next customer-order number, including unposted drafts.
+  Future<String> getNextCustomerOrderNumber() =>
+      _getNextNumericDocumentNumber('customerorder');
+
   /// Creates an unposted customer order for products selected by a workplace employee.
   Future<Map<String, dynamic>> createDraftCustomerOrder({
     required String organizationId,
@@ -910,7 +914,9 @@ class MoySkladApiClient {
       positions.add(position);
     }
 
+    final number = await getNextCustomerOrderNumber();
     final payload = <String, dynamic>{
+      'name': number,
       'description': 'Заказ создан сотрудником через рабочее место цеха. Документ оставлен непроведённым.',
       'applicable': false,
       'organization': {
