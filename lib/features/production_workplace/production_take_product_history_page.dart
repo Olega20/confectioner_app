@@ -25,6 +25,9 @@ class _ProductionTakeProductHistoryPageState
   bool _calendarMode = true;
   bool _loading = true;
   String? _error;
+  final Map<String, List<Map<String, dynamic>>> _positionsByOrder = {};
+  final Set<String> _loadingPositions = {};
+  final Map<String, String> _positionErrors = {};
 
   @override
   void initState() {
@@ -43,6 +46,9 @@ class _ProductionTakeProductHistoryPageState
       if (!mounted) return;
       setState(() {
         _orders = orders;
+        _positionsByOrder.clear();
+        _loadingPositions.clear();
+        _positionErrors.clear();
         _loading = false;
       });
     } catch (error) {
@@ -50,6 +56,32 @@ class _ProductionTakeProductHistoryPageState
       setState(() {
         _error = error.toString();
         _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadPositions(String orderId) async {
+    if (orderId.isEmpty ||
+        _positionsByOrder.containsKey(orderId) ||
+        _loadingPositions.contains(orderId)) {
+      return;
+    }
+    setState(() {
+      _loadingPositions.add(orderId);
+      _positionErrors.remove(orderId);
+    });
+    try {
+      final positions = await _api.getCustomerOrderPositions(orderId);
+      if (!mounted) return;
+      setState(() {
+        _positionsByOrder[orderId] = positions;
+        _loadingPositions.remove(orderId);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingPositions.remove(orderId);
+        _positionErrors[orderId] = error.toString();
       });
     }
   }
@@ -85,13 +117,17 @@ class _ProductionTakeProductHistoryPageState
 
   Widget _orderCard(Map<String, dynamic> order) {
     final moment = _moment(order);
-    final positions = (order['historyPositions'] as List? ?? const [])
-        .whereType<Map>()
-        .toList();
+    final orderId = order['id']?.toString().trim() ?? '';
+    final positions = _positionsByOrder[orderId] ?? const [];
+    final loadingPositions = _loadingPositions.contains(orderId);
+    final positionError = _positionErrors[orderId];
     final number = order['name']?.toString().trim();
     final status = order['applicable'] == true ? 'Проведён' : 'Не проведён';
     return Card(
       child: ExpansionTile(
+        onExpansionChanged: (expanded) {
+          if (expanded) _loadPositions(orderId);
+        },
         leading: const Icon(Icons.shopping_bag_outlined),
         title: Text(
           number?.isNotEmpty == true ? 'Заказ №$number' : 'Заказ покупателя',
@@ -102,8 +138,24 @@ class _ProductionTakeProductHistoryPageState
           ' • $status • ${_money(order['sum'])}',
         ),
         children: [
-          if (positions.isEmpty)
-            const ListTile(title: Text('Позиции заказа не найдены'))
+          if (loadingPositions)
+            const Padding(
+              padding: EdgeInsets.all(18),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (positionError != null)
+            ListTile(
+              title: Text('Не удалось загрузить состав заказа: $positionError'),
+              trailing: IconButton(
+                tooltip: 'Повторить',
+                onPressed: () => _loadPositions(orderId),
+                icon: const Icon(Icons.refresh),
+              ),
+            )
+          else if (!_positionsByOrder.containsKey(orderId))
+            const ListTile(title: Text('Откройте заказ, чтобы загрузить позиции'))
+          else if (positions.isEmpty)
+            const ListTile(title: Text('В заказе нет позиций'))
           else
             for (final position in positions)
               Builder(builder: (context) {
