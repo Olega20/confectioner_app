@@ -273,7 +273,7 @@ class _ProductionWorkplaceSettingsPageState
         _materialsStoreName = materialsName;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Настройки отчётов сохранены.')),
+        const SnackBar(content: Text('Настройки рабочего места сохранены.')),
       );
     } catch (error) {
       if (mounted) {
@@ -331,7 +331,6 @@ class _ProductionWorkplaceSettingsPageState
                             onChanged: controller.setDarkMode,
                           ),
                         ),
-                        const SizedBox(height: 8),
                         const SizedBox(height: 8),
                         Card(
                           child: Padding(
