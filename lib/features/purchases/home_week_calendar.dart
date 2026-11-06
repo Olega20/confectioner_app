@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../app_theme.dart';
 import '../../data/database_helper.dart';
 import 'delivery_calendar_page.dart';
 
@@ -90,9 +89,9 @@ class _HomeWeekCalendarState extends State<HomeWeekCalendar> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     // Use the single retained layout; legacy architecture variants were removed.
-    const compactLayout = false;
-    const spaciousLayout = true;
-    const expressiveLayout = false;
+    final compactLayout = false;
+    final spaciousLayout = true;
+    final expressiveLayout = false;
     final today = DateTime.now();
     final todayKey = _dateKey(today);
     final weekStart = _startOfWeek(today);
