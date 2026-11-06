@@ -33,6 +33,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   List<Map<String, dynamic>> _templates = [];
   Set<String> _favoriteIds = {};
   Map<String, Map<String, dynamic>> _planDefaults = {};
+  Map<String, List<String>> _favoriteStockLabels = {};
   Map<String, dynamic> _employeeTechCardConfigs = {};
   String _employeeKey = '';
   String _defaultOrganizationId = '';
