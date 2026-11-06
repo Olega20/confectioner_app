@@ -228,7 +228,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
           final productName = output['name']?.toString() ?? 'Готовая продукция';
           final unit = output['unit']?.toString() ?? 'шт';
           final quantity = stock[productId] ?? 0;
-          return productName + ': ' + _formatStockQuantity(quantity) + ' ' + unit;
+          return '$productName: ${_formatStockQuantity(quantity)} $unit';
         }).toList();
       }
     }
