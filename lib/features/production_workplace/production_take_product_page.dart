@@ -297,7 +297,6 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
         organizationId: _organizationId,
         counterpartyId: _counterpartyId,
         storeId: _effectiveStoreId!,
-        priceTypeId: _priceTypeId,
         lines: [
           for (final entry in _selected.entries)
             {
@@ -404,7 +403,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                               if (needsManualStore) ...[
                                 const SizedBox(height: 12),
                                 DropdownButtonFormField<String>(
-                                  value: _manualStoreId,
+                                  initialValue: _manualStoreId,
                                   isExpanded: true,
                                   decoration: const InputDecoration(
                                     labelText: 'Выберите склад вручную',
@@ -483,15 +482,35 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                                 '${price == null ? 'Цена не задана' : _money(price)} за $unit'
                                 '${quantity == null ? '' : ' • В заказе: $quantity $unit'}',
                               ),
-                              trailing: IconButton(
-                                tooltip: selected == null ? 'Добавить' : 'Изменить количество',
-                                onPressed: _sending ? null : () => _editQuantity(product),
-                                icon: Icon(
-                                  selected == null
-                                      ? Icons.add_circle_outline
-                                      : Icons.edit_outlined,
-                                  color: colors.primary,
-                                ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (selected != null)
+                                    IconButton(
+                                      tooltip: 'Убрать из заказа',
+                                      onPressed: _sending
+                                          ? null
+                                          : () => setState(() {
+                                                _selected.remove(id);
+                                                _manualStoreId = null;
+                                              }),
+                                      icon: const Icon(Icons.remove_circle_outline),
+                                    ),
+                                  IconButton(
+                                    tooltip: selected == null
+                                        ? 'Добавить'
+                                        : 'Изменить количество',
+                                    onPressed: _sending
+                                        ? null
+                                        : () => _editQuantity(product),
+                                    icon: Icon(
+                                      selected == null
+                                          ? Icons.add_circle_outline
+                                          : Icons.edit_outlined,
+                                      color: colors.primary,
+                                    ),
+                                  ),
+                                ],
                               ),
                               onTap: _sending ? null : () => _editQuantity(product),
                             ),
