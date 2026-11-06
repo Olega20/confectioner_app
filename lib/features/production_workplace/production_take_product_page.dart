@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
+import 'production_take_product_history_page.dart';
 
 /// Employee shopping flow: creates a customer-order draft in MoySklad.
 class ProductionTakeProductPage extends StatefulWidget {
@@ -21,7 +22,6 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
   List<Map<String, dynamic>> _products = [];
   List<Map<String, dynamic>> _stores = [];
   final Map<String, Map<String, dynamic>> _selected = {};
-  final Map<String, Map<String, double>> _stockByStore = {};
   String _search = '';
   String _organizationId = '';
   String _organizationName = '';
@@ -29,7 +29,8 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
   String _counterpartyName = '';
   String _priceTypeId = '';
   String _priceTypeName = '';
-  String? _manualStoreId;
+  String _productsStoreId = '';
+  String _productsStoreName = '';
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -78,31 +79,24 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     return null;
   }
 
-  double _stock(String storeId, String productId) =>
-      _stockByStore[storeId]?[productId] ?? 0;
-
-  String? get _commonStockStoreId {
-    if (_selected.isEmpty) return null;
-    for (final store in _stores) {
-      final storeId = _id(store);
-      if (storeId.isEmpty) continue;
-      final hasAll = _selected.keys.every(
-        (productId) => _stock(storeId, productId) > 0,
-      );
-      if (hasAll) return storeId;
-    }
-    return null;
-  }
-
   String? get _effectiveStoreId =>
-      _commonStockStoreId ?? _manualStoreId;
+      _productsStoreId.isEmpty ? null : _productsStoreId;
 
   String _storeName(String? id) {
     if (id == null) return '';
     for (final store in _stores) {
       if (_id(store) == id) return store['name']?.toString() ?? '';
     }
-    return '';
+    return id == _productsStoreId ? _productsStoreName : '';
+  }
+
+  String _unitName(Map<String, dynamic> product) {
+    final uom = product['uom'];
+    if (uom is Map) {
+      final name = uom['name']?.toString().trim() ?? '';
+      if (name.isNotEmpty) return name;
+    }
+    return 'ед.';
   }
 
   double get _total => _selected.entries.fold<double>(
@@ -130,12 +124,15 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
       final values = await Future.wait([
         _api.getProductCatalog(),
         _api.getStores(),
+        _api.getUnitsOfMeasureCatalog(),
         _repository.loadSetting('production_workplace_default_organization_id'),
         _repository.loadSetting('production_workplace_default_organization_name'),
         _repository.loadSetting('production_workplace_default_counterparty_id'),
         _repository.loadSetting('production_workplace_default_counterparty_name'),
         _repository.loadSetting('production_workplace_default_price_type_id'),
         _repository.loadSetting('production_workplace_default_price_type_name'),
+        _repository.loadSetting('production_workplace_default_products_store_id'),
+        _repository.loadSetting('production_workplace_default_products_store_name'),
       ]);
       final products = (values[0] as List<Map<String, dynamic>>)
           .where((row) => row['archived'] != true)
@@ -147,41 +144,34 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
           .toList()
         ..sort((a, b) => (a['name']?.toString() ?? '').toLowerCase()
             .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      final stockByStore = <String, Map<String, double>>{};
-      for (final store in stores) {
-        final storeId = _id(store);
-        if (storeId.isEmpty) continue;
-        try {
-          final rows = await _api.getStockByStoreCurrent(storeId);
-          final balances = <String, double>{};
-          for (final row in rows) {
-            final assortment = row['assortment'];
-            final productId = assortment is Map
-                ? _id(Map<String, dynamic>.from(assortment))
-                : '';
-            final amount = row['stock'] ?? row['quantity'];
-            if (productId.isNotEmpty && amount is num) {
-              balances[productId] = amount.toDouble();
-            }
+      final units = values[2] as List<Map<String, dynamic>>;
+      final unitsById = {
+        for (final unit in units)
+          if (_id(unit).isNotEmpty) _id(unit): unit,
+      };
+      for (final product in products) {
+        final rawUom = product['uom'];
+        if (rawUom is Map) {
+          final unit = Map<String, dynamic>.from(rawUom);
+          final unitId = _id(unit);
+          if ((unit['name'] == null || unit['name'].toString().isEmpty) &&
+              unitsById.containsKey(unitId)) {
+            product['uom'] = unitsById[unitId];
           }
-          stockByStore[storeId] = balances;
-        } catch (_) {
-          stockByStore[storeId] = {};
         }
       }
       if (!mounted) return;
       setState(() {
         _products = products;
         _stores = stores;
-        _stockByStore
-          ..clear()
-          ..addAll(stockByStore);
-        _organizationId = values[2]?.toString().trim() ?? '';
-        _organizationName = values[3]?.toString().trim() ?? '';
-        _counterpartyId = values[4]?.toString().trim() ?? '';
-        _counterpartyName = values[5]?.toString().trim() ?? '';
-        _priceTypeId = values[6]?.toString().trim() ?? '';
-        _priceTypeName = values[7]?.toString().trim() ?? '';
+        _organizationId = values[3]?.toString().trim() ?? '';
+        _organizationName = values[4]?.toString().trim() ?? '';
+        _counterpartyId = values[5]?.toString().trim() ?? '';
+        _counterpartyName = values[6]?.toString().trim() ?? '';
+        _priceTypeId = values[7]?.toString().trim() ?? '';
+        _priceTypeName = values[8]?.toString().trim() ?? '';
+        _productsStoreId = values[9]?.toString().trim() ?? '';
+        _productsStoreName = values[10]?.toString().trim() ?? '';
         _loading = false;
       });
     } catch (error) {
@@ -208,9 +198,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     final id = _id(product);
     if (id.isEmpty) return;
     final initial = (_selected[id]?['_quantity'] as num?)?.toString() ?? '1';
-    final unitName = product['uom'] is Map
-        ? (product['uom'] as Map)['name']?.toString() ?? 'шт'
-        : 'шт';
+    final unitName = _unitName(product);
     final controller = TextEditingController(text: initial);
     final quantity = await showDialog<double>(
       context: context,
@@ -251,7 +239,6 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     }
     setState(() {
       _selected[id] = {...product, '_quantity': quantity};
-      _manualStoreId = null;
     });
   }
 
@@ -338,13 +325,25 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final commonStoreId = _commonStockStoreId;
-    final needsManualStore = _selected.isNotEmpty && commonStoreId == null;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Взял товар'),
         actions: [
+          IconButton(
+            tooltip: 'История моих заказов',
+            onPressed: _loading || _sending || _counterpartyId.isEmpty
+                ? null
+                : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ProductionTakeProductHistoryPage(
+                          counterpartyId: _counterpartyId,
+                          counterpartyName: _counterpartyName,
+                        ),
+                      ),
+                    ),
+            icon: const Icon(Icons.calendar_month_outlined),
+          ),
           IconButton(
             tooltip: 'Обновить товары и остатки',
             onPressed: _loading || _sending ? null : _load,
@@ -402,43 +401,21 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                                     ? 'Не выбран в настройках'
                                     : _priceTypeName,
                               ),
-                              if (needsManualStore) ...[
-                                const SizedBox(height: 12),
-                                DropdownButtonFormField<String>(
-                                  initialValue: _manualStoreId,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Выберите склад вручную',
-                                    prefixIcon: Icon(Icons.warehouse_outlined),
-                                  ),
-                                  items: [
-                                    for (final store in _stores)
-                                      if (_id(store).isNotEmpty)
-                                        DropdownMenuItem(
-                                          value: _id(store),
-                                          child: Text(
-                                            store['name']?.toString() ?? 'Склад',
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                  ],
-                                  onChanged: (value) =>
-                                      setState(() => _manualStoreId = value),
-                                ),
-                              ] else if (commonStoreId != null) ...[
-                                const SizedBox(height: 8),
-                                _InfoLine(
-                                  label: 'Склад по остаткам',
-                                  value: _storeName(commonStoreId),
-                                ),
-                              ],
+                              const SizedBox(height: 8),
+                              _InfoLine(
+                                label: 'Склад продукции по умолчанию',
+                                value: _productsStoreId.isEmpty
+                                    ? 'Не выбран в настройках'
+                                    : _storeName(_productsStoreId),
+                              ),
                               if (_organizationId.isEmpty ||
                                   _counterpartyId.isEmpty ||
-                                  _priceTypeId.isEmpty)
+                                  _priceTypeId.isEmpty ||
+                                  _productsStoreId.isEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 10),
                                   child: Text(
-                                    'Заполните организацию, контрагента и прайс в настройках рабочего места.',
+                                    'Заполните организацию, контрагента, прайс и склад продукции в настройках рабочего места.',
                                     style: TextStyle(color: colors.error),
                                   ),
                                 ),
@@ -470,9 +447,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                           final price = _price(product);
                           final quantity =
                               (selected?['_quantity'] as num?)?.toDouble();
-                          final unit = product['uom'] is Map
-                              ? (product['uom'] as Map)['name']?.toString() ?? 'шт'
-                              : 'шт';
+                          final unit = _unitName(product);
                           return Card(
                             child: ListTile(
                               title: Text(
@@ -494,8 +469,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                                           ? null
                                           : () => setState(() {
                                                 _selected.remove(id);
-                                                _manualStoreId = null;
-                                              }),
+                                                                                      }),
                                       icon: const Icon(Icons.remove_circle_outline),
                                     ),
                                   IconButton(
