@@ -926,7 +926,7 @@ class MoySkladApiClient {
       final rawVat = line['vat'];
       final vat = rawVat is num
           ? rawVat.round()
-          : int.tryParse(rawVat?.toString() ?? '') ?? 0;
+          : double.tryParse(rawVat?.toString() ?? '')?.round() ?? 0;
       if (productId.isEmpty || quantity <= 0 || price < 0) {
         throw const MoySkladApiException(
           'Проверь товары, количество и цену в заказе.',
