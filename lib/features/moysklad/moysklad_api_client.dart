@@ -516,6 +516,13 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getOrganizations() =>
       _getRows('/entity/organization?order=name');
 
+  Future<List<Map<String, dynamic>>> getCounterparties() =>
+      _getRows('/entity/counterparty?order=name');
+
+  Future<List<Map<String, dynamic>>> getPriceTypes() =>
+      _getRows('/context/companysettings/pricetype');
+
+
   /// Read-only slot data used by the initial placement workflow.
   Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
       _getRows('/entity/store/$storeId/zones');
@@ -862,6 +869,88 @@ class MoySkladApiClient {
 
   /// Creates an unposted inventory document and adds the selected products.
   /// Quantities start at zero so the user must enter actual counts in the app.
+  /// Creates an unposted customer order for products selected by a workplace employee.
+  Future<Map<String, dynamic>> createDraftCustomerOrder({
+    required String organizationId,
+    required String counterpartyId,
+    required String storeId,
+    required List<Map<String, dynamic>> lines,
+    String priceTypeId = '',
+  }) async {
+    if (organizationId.trim().isEmpty ||
+        counterpartyId.trim().isEmpty ||
+        storeId.trim().isEmpty ||
+        lines.isEmpty) {
+      throw const MoySkladApiException(
+        'Для заказа нужны организация, контрагент, склад и хотя бы один товар.',
+      );
+    }
+
+    final positions = <Map<String, dynamic>>[];
+    for (final line in lines) {
+      final productId = line['productId']?.toString().trim() ?? '';
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      final price = (line['price'] as num?)?.round() ?? 0;
+      if (productId.isEmpty || quantity <= 0 || price < 0) {
+        throw const MoySkladApiException(
+          'Проверь товары, количество и цену в заказе.',
+        );
+      }
+      final position = <String, dynamic>{
+        'assortment': {
+          'meta': {
+            'href': '$_baseUrl/entity/product/$productId',
+            'type': 'product',
+            'mediaType': 'application/json',
+          },
+        },
+        'quantity': quantity,
+        'price': price,
+        'discount': 0,
+        'vat': (line['vat'] as num?)?.toDouble() ?? 0,
+        'vatEnabled': line['vatEnabled'] == true,
+      };
+      positions.add(position);
+    }
+
+    final payload = <String, dynamic>{
+      'description': 'Заказ создан сотрудником через рабочее место цеха. Документ оставлен непроведённым.',
+      'applicable': false,
+      'organization': {
+        'meta': {
+          'href': '$_baseUrl/entity/organization/$organizationId',
+          'type': 'organization',
+          'mediaType': 'application/json',
+        },
+      },
+      'agent': {
+        'meta': {
+          'href': '$_baseUrl/entity/counterparty/$counterpartyId',
+          'type': 'counterparty',
+          'mediaType': 'application/json',
+        },
+      },
+      'store': {
+        'meta': {
+          'href': '$_baseUrl/entity/store/$storeId',
+          'type': 'store',
+          'mediaType': 'application/json',
+        },
+      },
+      'positions': positions,
+    };
+    if (priceTypeId.trim().isNotEmpty) {
+      payload['priceType'] = {
+        'meta': {
+          'href': '$_baseUrl/context/companysettings/pricetype/$priceTypeId',
+          'type': 'pricetype',
+          'mediaType': 'application/json',
+        },
+      };
+    }
+    return _request('/entity/customerorder', method: 'POST', requestBody: payload);
+  }
+
   Future<Map<String, dynamic>> createInventoryForProducts({
     required String storeId,
     required String organizationId,
