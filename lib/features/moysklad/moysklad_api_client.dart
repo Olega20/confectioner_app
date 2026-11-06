@@ -887,18 +887,16 @@ class MoySkladApiClient {
       '/entity/customerorder?filter=$filter&order=moment,desc&expand=agent,store',
       pageSize: 100,
     );
-    final result = <Map<String, dynamic>>[];
-    for (final order in orders) {
-      final orderId = order['id']?.toString().trim() ?? '';
-      if (orderId.isEmpty) continue;
-      final positions = await _getRows(
+    return orders;
+  }
+
+  Future<List<Map<String, dynamic>>> getCustomerOrderPositions(
+    String orderId,
+  ) =>
+      _getRows(
         '/entity/customerorder/$orderId/positions?expand=assortment,assortment.uom',
         pageSize: 100,
       );
-      result.add({...order, 'historyPositions': positions});
-    }
-    return result;
-  }
 
   /// Returns the next customer-order number, including unposted drafts.
   Future<String> getNextCustomerOrderNumber() =>
