@@ -75,36 +75,59 @@ extension AppStyleDetails on AppStyle {
 
 class AppThemeController extends ChangeNotifier {
   AppStyle _style = AppStyle.clean;
+  bool? _darkMode;
+  Color? _accentColor;
 
   AppStyle get style => _style;
+  bool? get darkMode => _darkMode;
+  Color? get accentColor => _accentColor;
 
   Future<void> load() async {
     final db = await DatabaseHelper.instance.database;
-    final rows = await db.query(
-      'app_settings',
-      columns: ['setting_value'],
-      where: 'setting_key = ?',
-      whereArgs: ['app_style'],
-      limit: 1,
-    );
-    if (rows.isEmpty) return;
-
-    final saved = rows.first['setting_value']?.toString();
+    final rows = await db.query('app_settings');
+    final values = {
+      for (final row in rows)
+        row['setting_key']?.toString(): row['setting_value']?.toString(),
+    };
+    final savedStyle = values['app_style'];
     _style = AppStyle.values.firstWhere(
-      (style) => style.name == saved,
+      (style) => style.name == savedStyle,
       orElse: () => AppStyle.clean,
+    );
+    final savedDarkMode = values['app_dark_mode'];
+    _darkMode = savedDarkMode == null ? null : savedDarkMode == 'true';
+    final savedAccent = int.tryParse(values['app_accent_color'] ?? '');
+    _accentColor = savedAccent == null ? null : Color(savedAccent);
+  }
+
+  Future<void> _save(String key, String value) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'app_settings',
+      {'setting_key': key, 'setting_value': value},
+      conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
   Future<void> setStyle(AppStyle style) async {
     if (_style == style) return;
-    final db = await DatabaseHelper.instance.database;
-    await db.insert(
-      'app_settings',
-      {'setting_key': 'app_style', 'setting_value': style.name},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await _save('app_style', style.name);
     _style = style;
+    notifyListeners();
+  }
+
+  Future<void> setDarkMode(bool enabled) async {
+    if (_darkMode == enabled) return;
+    await _save('app_dark_mode', enabled.toString());
+    _darkMode = enabled;
+    notifyListeners();
+  }
+
+  Future<void> setAccentColor(Color color) async {
+    final value = color.value;
+    if (_accentColor?.value == value) return;
+    await _save('app_accent_color', value.toString());
+    _accentColor = color;
     notifyListeners();
   }
 }
@@ -125,9 +148,9 @@ class AppLayoutTheme extends ThemeExtension<AppLayoutTheme> {
   }
 }
 
-ThemeData buildAppTheme(AppStyle style) {
+ThemeData buildAppTheme(AppStyle style, {bool? darkMode, Color? accentColor}) {
   final architecture = style.architecture;
-  final isDark = style == AppStyle.graphite || style == AppStyle.midnight;
+  final isDark = darkMode ?? (style == AppStyle.graphite || style == AppStyle.midnight);
   final isCompact = architecture == AppArchitecture.operational;
   final isSpacious = architecture == AppArchitecture.cards;
   final isDashboard = architecture == AppArchitecture.dashboard;
@@ -181,7 +204,7 @@ ThemeData buildAppTheme(AppStyle style) {
     AppStyle.compact => 10.0,
   };
   final colorScheme = ColorScheme.fromSeed(
-    seedColor: seed,
+    seedColor: accentColor ?? seed,
     brightness: isDark ? Brightness.dark : Brightness.light,
   );
 
