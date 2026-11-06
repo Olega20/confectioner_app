@@ -37,7 +37,7 @@ class ConfectionerApp extends StatelessWidget {
             darkMode: themeController.darkMode,
             accentColor: themeController.accentColor,
           ),
-          home: const ProductionWorkplacePage(),
+          home: ProductionWorkplacePage(themeController: themeController),
         ),
       );
 }
