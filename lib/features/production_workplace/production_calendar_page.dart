@@ -340,7 +340,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
     }
-    return lines.join('\\n');
+    return lines.join('\n');
   }
 
   Future<void> _sendDayReport() async {
