@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
-import '../production_workplace/production_workplace_page.dart';
 import '../production_workplace/production_workplace_settings_page.dart';
-import '../moysklad/moysklad_settings_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.themeController});
@@ -87,36 +85,7 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.cloud_sync_outlined),
-                  title: const Text('Подключение МойСклад'),
-                  subtitle: const Text('Токен API и организация по умолчанию'),
-                  trailing: const Icon(Icons.arrow_forward_rounded),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const MoySkladSettingsPage(),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.precision_manufacturing_outlined),
-                  title: const Text('Рабочее место сотрудника цеха'),
-                  subtitle: const Text('Производство, списания и выдача товаров'),
-                  trailing: const Icon(Icons.arrow_forward_rounded),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ProductionWorkplacePage(
-                        themeController: themeController,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+
             ],
           );
         },
