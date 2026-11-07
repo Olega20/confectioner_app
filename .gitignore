@@ -49,3 +49,6 @@ app.*.map.json
 
 /android/build.gradle.kts.bak
 /android/settings.gradle.kts.bak
+
+# Local counter for numbered release APK copies
+/android/.apk-build-number
