@@ -35,7 +35,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   int _pendingReports = 0;
   bool _developerMode = false;
   int _developerTapCount = 0;
-  DateTime? _lastDeveloperTap;
 
   String get _employeeName => [
         _firstName.trim(),
@@ -50,14 +49,9 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 
   void _handleDeveloperTap() {
-    final now = DateTime.now();
-    if (_lastDeveloperTap == null ||
-        now.difference(_lastDeveloperTap!) > const Duration(seconds: 3)) {
-      _developerTapCount = 0;
-    }
-    _lastDeveloperTap = now;
+    if (_developerMode) return;
     _developerTapCount++;
-    if (_developerTapCount < 10 || _developerMode) return;
+    if (_developerTapCount < 10) return;
     setState(() => _developerMode = true);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Режим разработчика активирован.')),
