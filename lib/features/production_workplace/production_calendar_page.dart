@@ -966,75 +966,115 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         ),
       );
     }
+
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final record in records) {
+      final key = record['work_date']?.toString() ?? '';
+      grouped.putIfAbsent(key, () => <Map<String, dynamic>>[]).add(record);
+    }
+    final dates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: records.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemCount: dates.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final record = records[index];
-          final items = (record['items'] as List? ?? const [])
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList();
-          final parsedDate = DateTime.tryParse(record['work_date']?.toString() ?? '');
-          final date = parsedDate == null
-              ? record['work_date']?.toString() ?? ''
-              : _displayDate(parsedDate);
+          final dateKey = dates[index];
+          final parsedDate = DateTime.tryParse(dateKey);
+          final date = parsedDate == null ? dateKey : _displayDate(parsedDate);
+          final dayRecords = grouped[dateKey]!;
           return Card(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => _showRecord(record),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      date,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      record['title']?.toString() ?? 'Работа',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${record['employee_role'] ?? ''} ${record['employee_name'] ?? ''} • '
-                      '${items.length} поз. • ${_statusText(record)}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const Divider(height: 18),
-                    for (final item in items)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(Icons.check_circle_outline, size: 17),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${item['item_name'] ?? item['moysklad_plan_name'] ?? 'Работа'} — '
-                                '${_formatQuantity(item['quantity'], item['quantity_unit'])}',
-                              ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.calendar_today_outlined,
+                          size: 18, color: Theme.of(context).colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        date,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w800,
                             ),
-                          ],
-                        ),
                       ),
+                      const Spacer(),
+                      Text(
+                        '${dayRecords.length} ${dayRecords.length == 1 ? 'запись' : 'записей'}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 20),
+                  for (var recordIndex = 0;
+                      recordIndex < dayRecords.length;
+                      recordIndex++) ...[
+                    if (recordIndex > 0) const Divider(height: 22),
+                    _buildHistoryRecord(context, dayRecords[recordIndex]),
                   ],
-                ),
+                ],
               ),
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildHistoryRecord(
+    BuildContext context,
+    Map<String, dynamic> record,
+  ) {
+    final items = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _showRecord(record),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              record['title']?.toString() ?? 'Работа',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '${record['employee_role'] ?? ''} ${record['employee_name'] ?? ''} • '
+              '${items.length} поз. • ${_statusText(record)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.check_circle_outline, size: 17),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${item['item_name'] ?? item['moysklad_plan_name'] ?? 'Работа'} — '
+                        '${_formatQuantity(item['quantity'], item['quantity_unit'])}',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
