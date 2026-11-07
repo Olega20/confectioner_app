@@ -33,6 +33,9 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   DateTime _selectedDate = DateTime.now();
   int _pendingSync = 0;
   int _pendingReports = 0;
+  bool _developerMode = false;
+  int _developerTapCount = 0;
+  DateTime? _lastDeveloperTap;
 
   String get _employeeName => [
         _firstName.trim(),
@@ -44,6 +47,21 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     super.initState();
     _loadProfile();
     _loadStatusCounts();
+  }
+
+  void _handleDeveloperTap() {
+    final now = DateTime.now();
+    if (_lastDeveloperTap == null ||
+        now.difference(_lastDeveloperTap!) > const Duration(seconds: 3)) {
+      _developerTapCount = 0;
+    }
+    _lastDeveloperTap = now;
+    _developerTapCount++;
+    if (_developerTapCount < 10 || _developerMode) return;
+    setState(() => _developerMode = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Режим разработчика активирован.')),
+    );
   }
 
   Future<void> _loadProfile() async {
@@ -81,6 +99,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 
   Future<void> _editProfile() async {
+    if (!_developerMode) return;
     final firstNameController = TextEditingController(text: _firstName);
     final lastNameController = TextEditingController(text: _lastName);
     var selectedRole = _role;
@@ -206,9 +225,13 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 
   Future<void> _openSettings() async {
+    if (!_developerMode) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ProductionWorkplaceSettingsPage(themeController: widget.themeController),
+        builder: (_) => ProductionWorkplaceSettingsPage(
+          themeController: widget.themeController,
+          developerMode: _developerMode,
+        ),
       ),
     );
   }
@@ -241,18 +264,23 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Рабочее место цеха'),
+        title: GestureDetector(
+          onTap: _handleDeveloperTap,
+          child: const Text('Рабочее место цеха'),
+        ),
         actions: [
-          IconButton(
-            tooltip: 'Настройки рабочего места',
-            onPressed: _loading ? null : _openSettings,
-            icon: const Icon(Icons.tune_outlined),
-          ),
-          IconButton(
-            tooltip: 'Профиль сотрудника',
-            onPressed: _loading ? null : _editProfile,
-            icon: const Icon(Icons.manage_accounts_outlined),
-          ),
+          if (_developerMode) ...[
+            IconButton(
+              tooltip: 'Настройки рабочего места',
+              onPressed: _loading ? null : _openSettings,
+              icon: const Icon(Icons.tune_outlined),
+            ),
+            IconButton(
+              tooltip: 'Профиль сотрудника',
+              onPressed: _loading ? null : _editProfile,
+              icon: const Icon(Icons.manage_accounts_outlined),
+            ),
+          ],
         ],
       ),
       body: _loading
@@ -296,15 +324,16 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                                     ?.copyWith(color: colors.onSurfaceVariant),
                               ),
                               const SizedBox(height: 12),
-                              OutlinedButton.icon(
-                                onPressed: _editProfile,
-                                icon: const Icon(Icons.edit_outlined, size: 18),
-                                label: Text(
-                                  profileComplete
-                                      ? 'Изменить профиль'
-                                      : 'Заполнить профиль',
+                              if (_developerMode)
+                                OutlinedButton.icon(
+                                  onPressed: _editProfile,
+                                  icon: const Icon(Icons.edit_outlined, size: 18),
+                                  label: Text(
+                                    profileComplete
+                                        ? 'Изменить профиль'
+                                        : 'Заполнить профиль',
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
