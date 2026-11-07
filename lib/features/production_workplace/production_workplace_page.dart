@@ -263,18 +263,17 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
           child: const Text('Рабочее место цеха'),
         ),
         actions: [
-          if (_developerMode) ...[
-            IconButton(
-              tooltip: 'Настройки рабочего места',
-              onPressed: _loading ? null : _openSettings,
-              icon: const Icon(Icons.tune_outlined),
-            ),
+          IconButton(
+            tooltip: 'Настройки рабочего места',
+            onPressed: _loading ? null : _openSettings,
+            icon: const Icon(Icons.tune_outlined),
+          ),
+          if (_developerMode)
             IconButton(
               tooltip: 'Профиль сотрудника',
               onPressed: _loading ? null : _editProfile,
               icon: const Icon(Icons.manage_accounts_outlined),
             ),
-          ],
         ],
       ),
       body: _loading
