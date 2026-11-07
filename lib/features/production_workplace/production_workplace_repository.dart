@@ -280,6 +280,25 @@ class ProductionWorkplaceRepository {
     return result;
   }
 
+  Future<List<Map<String, dynamic>>> getAllRecords() async {
+    final db = await _databaseHelper.database;
+    final records = await db.query(
+      'production_records',
+      orderBy: 'work_date DESC, created_at DESC, id DESC',
+    );
+    final result = <Map<String, dynamic>>[];
+    for (final record in records) {
+      final items = await db.query(
+        'production_record_items',
+        where: 'record_id = ?',
+        whereArgs: [record['id']],
+        orderBy: 'sort_order, id',
+      );
+      result.add({...record, 'items': items});
+    }
+    return result;
+  }
+
   Future<Map<String, dynamic>?> getRecordById(int recordId) async {
     final db = await _databaseHelper.database;
     final records = await db.query(
