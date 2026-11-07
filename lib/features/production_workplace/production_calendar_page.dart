@@ -358,6 +358,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (records.isEmpty || _sendingDayReport) return;
 
     final message = await _dayReportText(records);
+    if (!mounted) return;
     final preview = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
