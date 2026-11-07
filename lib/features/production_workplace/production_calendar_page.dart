@@ -294,16 +294,26 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     return <String, dynamic>{};
   }
 
-  String _dayReportText(List<Map<String, dynamic>> records) {
+  Future<String> _dayReportText(List<Map<String, dynamic>> records) async {
     final first = records.first;
-    final role = first['employee_role']?.toString().trim() ?? '';
-    final name = first['employee_name']?.toString().trim() ?? '';
-    final employee = role.isEmpty
-        ? name
-        : name.toLowerCase().startsWith('${role.toLowerCase()} ')
-            ? name
-            : [role, name].where((part) => part.isNotEmpty).join(' ');
-    final rawDate = first['work_date']?.toString() ?? '';
+    final profile = await _repository.loadProfile();
+    final role = (profile['role'] ?? first['employee_role'] ?? '')
+        .toString()
+        .trim();
+    final profileName = [
+      profile['firstName']?.toString().trim() ?? '',
+      profile['lastName']?.toString().trim() ?? '',
+    ].where((part) => part.isNotEmpty).join(' ');
+    var name = profileName.isNotEmpty
+        ? profileName
+        : (first['employee_name']?.toString().trim() ?? '');
+    if (role.isNotEmpty) {
+      final prefix = RegExp('^${RegExp.escape(role)}(?:\\s*[:：]?\\s*)',
+          caseSensitive: false);
+      name = name.replaceFirst(prefix, '').trim();
+    }
+    final employee = role.isEmpty ? name : '$role: $name';
+    final rawDate = first['work_date']?.toString().trim() ?? '';
     final parsedDate = DateTime.tryParse(rawDate);
     final date = parsedDate == null ? rawDate : _displayDate(parsedDate);
     final lines = <String>[
@@ -347,7 +357,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         .toList();
     if (records.isEmpty || _sendingDayReport) return;
 
-    final message = _dayReportText(records);
+    final message = await _dayReportText(records);
     final preview = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
