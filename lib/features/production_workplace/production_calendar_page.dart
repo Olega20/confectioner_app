@@ -25,6 +25,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
   bool _calendarExpanded = false;
+  bool _listMode = false;
+  final Set<int> _expandedRecordIds = <int>{};
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
@@ -58,12 +60,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _error = null;
     });
     try {
-      _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      _records = _listMode
+          ? await _repository.getAllRecords()
+          : await _repository.getRecordsForDate(_dateKey(_selectedDate));
       _currentProcessingProducts.clear();
       _processingQuantityErrors.clear();
       final quantityChecks = <Future<void>>[];
       for (final record in _records) {
-        if (!_usesProcessingDocument(record)) continue;
+        if (_listMode || !_usesProcessingDocument(record)) continue;
         for (final rawItem in (record['items'] as List? ?? const [])) {
           if (rawItem is! Map) continue;
           final item = Map<String, dynamic>.from(rawItem);
@@ -953,6 +957,93 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     );
   }
 
+  Widget _buildHistoryList(List<Map<String, dynamic>> records) {
+    if (records.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(28),
+          child: Text('История работ пока пуста.', textAlign: TextAlign.center),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        itemCount: records.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 8),
+        itemBuilder: (context, index) {
+          final record = records[index];
+          final items = (record['items'] as List? ?? const [])
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+          final parsedDate = DateTime.tryParse(record['work_date']?.toString() ?? '');
+          final date = parsedDate == null
+              ? record['work_date']?.toString() ?? ''
+              : _displayDate(parsedDate);
+          return Card(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _showRecord(record),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      date,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      record['title']?.toString() ?? 'Работа',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${record['employee_role'] ?? ''} ${record['employee_name'] ?? ''} • '
+                      '${items.length} поз. • ${_statusText(record)}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const Divider(height: 18),
+                    for (final item in items)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.check_circle_outline, size: 17),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${item['item_name'] ?? item['moysklad_plan_name'] ?? 'Работа'} — '
+                                '${_formatQuantity(item['quantity'], item['quantity_unit'])}',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _toggleListMode() async {
+    setState(() => _listMode = !_listMode);
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -981,62 +1072,73 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Календарь цеха'),
+        title: Text(_listMode ? 'История работ' : 'Календарь цеха'),
+        actions: [
+          IconButton(
+            tooltip: _listMode ? 'Показать календарь' : 'Показать список',
+            onPressed: _toggleListMode,
+            icon: Icon(_listMode ? Icons.calendar_month_outlined : Icons.view_list_outlined),
+          ),
+        ],
       ),
       body: Column(
         children: [
-          AnimatedSize(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeInOut,
-            alignment: Alignment.topCenter,
-            child: _calendarExpanded
-                ? Card(
-                    margin: EdgeInsets.zero,
-                    child: CalendarDatePicker(
-                      initialDate: _selectedDate,
-                      firstDate: DateTime(DateTime.now().year - 3),
-                      lastDate: DateTime(DateTime.now().year + 3),
-                      onDateChanged: (date) async {
-                        setState(() => _selectedDate = date);
-                        await _load();
-                      },
-                    ),
-                  )
-                : _buildCompactWeek(colors),
-          ),
-          Align(
-            alignment: Alignment.center,
-            child: IconButton(
-              tooltip: _calendarExpanded ? 'Свернуть календарь' : 'Развернуть календарь',
-              onPressed: () => setState(() => _calendarExpanded = !_calendarExpanded),
-              icon: Icon(_calendarExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
+          if (!_listMode) ...[
+            AnimatedSize(
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topCenter,
+              child: _calendarExpanded
+                  ? Card(
+                      margin: EdgeInsets.zero,
+                      child: CalendarDatePicker(
+                        initialDate: _selectedDate,
+                        firstDate: DateTime(DateTime.now().year - 3),
+                        lastDate: DateTime(DateTime.now().year + 3),
+                        onDateChanged: (date) async {
+                          setState(() => _selectedDate = date);
+                          await _load();
+                        },
+                      ),
+                    )
+                  : _buildCompactWeek(colors),
             ),
-          ),
-          if (!_loading &&
-              _records.any((record) => record['record_type'] != 'writeoff'))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _sendingDayReport ? null : _sendDayReport,
-                  icon: _sendingDayReport
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send_outlined),
-                  label: const Text('Отправить работы за день'),
-                ),
+            Align(
+              alignment: Alignment.center,
+              child: IconButton(
+                tooltip: _calendarExpanded ? 'Свернуть календарь' : 'Развернуть календарь',
+                onPressed: () => setState(() => _calendarExpanded = !_calendarExpanded),
+                icon: Icon(_calendarExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
               ),
             ),
+            if (!_loading &&
+                _records.any((record) => record['record_type'] != 'writeoff'))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _sendingDayReport ? null : _sendDayReport,
+                    icon: _sendingDayReport
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_outlined),
+                    label: const Text('Отправить работы за день'),
+                  ),
+                ),
+              ),
+          ],
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                     ? Center(child: Text(_error!, textAlign: TextAlign.center))
-                    : activeRecords.isEmpty && deletedItems.isEmpty
+                    : _listMode
+                        ? _buildHistoryList(activeRecords)
+                        : activeRecords.isEmpty && deletedItems.isEmpty
                         ? const Center(
                             child: Padding(
                               padding: EdgeInsets.all(28),
@@ -1129,7 +1231,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                           child: Wrap(
                                             spacing: 8,
                                             children: [
-                                              for (final item in items.take(3))
+                                              for (final item in (_expandedRecordIds.contains(record['id']) ? items : items.take(3)))
                                                 Builder(
                                                   builder: (context) {
                                                     final documentId =
@@ -1191,7 +1293,21 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                   },
                                                 ),
                                               if (items.length > 3)
-                                                Chip(label: Text('+${items.length - 3}')),
+                                                TextButton(
+                                                  onPressed: () => setState(() {
+                                                    final id = record['id'] as int;
+                                                    if (_expandedRecordIds.contains(id)) {
+                                                      _expandedRecordIds.remove(id);
+                                                    } else {
+                                                      _expandedRecordIds.add(id);
+                                                    }
+                                                  }),
+                                                  child: Text(
+                                                    _expandedRecordIds.contains(record['id'])
+                                                        ? 'Свернуть'
+                                                        : 'Показать все (+${items.length - 3})',
+                                                  ),
+                                                ),
                                             ],
                                           ),
                                         ),
