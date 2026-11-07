@@ -9,9 +9,14 @@ import '../moysklad/moysklad_settings_page.dart';
 import 'production_workplace_repository.dart';
 
 class ProductionWorkplaceSettingsPage extends StatefulWidget {
-  const ProductionWorkplaceSettingsPage({super.key, required this.themeController});
+  const ProductionWorkplaceSettingsPage({
+    super.key,
+    required this.themeController,
+    required this.developerMode,
+  });
 
   final AppThemeController themeController;
+  final bool developerMode;
 
   @override
   State<ProductionWorkplaceSettingsPage> createState() =>
@@ -92,6 +97,10 @@ class _ProductionWorkplaceSettingsPageState
   }
 
   Future<void> _load() async {
+    if (!widget.developerMode) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     final phone = await _repository.loadSetting(
       'production_workplace_report_phone',
     );
@@ -188,6 +197,7 @@ class _ProductionWorkplaceSettingsPageState
   }
 
   Future<void> _save() async {
+    if (!widget.developerMode) return;
     setState(() => _saving = true);
     try {
       await _repository.saveSetting(
@@ -378,6 +388,7 @@ class _ProductionWorkplaceSettingsPageState
                     );
                   },
                 ),
+                if (widget.developerMode) ...[
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.cloud_sync_outlined),
@@ -680,6 +691,7 @@ class _ProductionWorkplaceSettingsPageState
                       : const Icon(Icons.save_outlined),
                   label: Text(_saving ? 'Сохранение…' : 'Сохранить настройки'),
                 ),
+                ],
               ],
             ),
     );
