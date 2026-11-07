@@ -296,13 +296,18 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   String _dayReportText(List<Map<String, dynamic>> records) {
     final first = records.first;
-    final employee = [
-      first['employee_role']?.toString().trim() ?? '',
-      first['employee_name']?.toString().trim() ?? '',
-    ].where((part) => part.isNotEmpty).join(' ');
-    final date = first['work_date']?.toString() ?? '';
+    final role = first['employee_role']?.toString().trim() ?? '';
+    final name = first['employee_name']?.toString().trim() ?? '';
+    final employee = role.isEmpty
+        ? name
+        : name.toLowerCase().startsWith('${role.toLowerCase()} ')
+            ? name
+            : [role, name].where((part) => part.isNotEmpty).join(' ');
+    final rawDate = first['work_date']?.toString() ?? '';
+    final parsedDate = DateTime.tryParse(rawDate);
+    final date = parsedDate == null ? rawDate : _displayDate(parsedDate);
     final lines = <String>[
-      'Кондитер: ${employee.isEmpty ? 'Не указан' : employee}',
+      employee.isEmpty ? 'Не указан' : employee,
       'Дата: $date',
       '',
       'Выполнено:',
@@ -325,7 +330,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
     }
-    return lines.join('\n');
+    return lines.join('\\n');
   }
 
   Future<void> _sendDayReport() async {
