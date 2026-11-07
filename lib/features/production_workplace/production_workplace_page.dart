@@ -48,14 +48,56 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     _loadStatusCounts();
   }
 
+  static const String _developerPassword = 'Restart';
+
   void _handleDeveloperTap() {
     if (_developerMode) return;
     _developerTapCount++;
     if (_developerTapCount < 10) return;
-    setState(() => _developerMode = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Режим разработчика активирован.')),
+    _developerTapCount = 0;
+    _askDeveloperPassword();
+  }
+
+  Future<void> _askDeveloperPassword() async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Режим разработчика'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: true,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+          decoration: const InputDecoration(
+            labelText: 'Введите пароль',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Войти'),
+          ),
+        ],
+      ),
     );
+    controller.dispose();
+    if (!mounted || password == null) return;
+    if (password == _developerPassword) {
+      setState(() => _developerMode = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Режим разработчика активирован.')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Неверный пароль.')),
+      );
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -219,7 +261,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 
   Future<void> _openSettings() async {
-    if (!_developerMode) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => ProductionWorkplaceSettingsPage(
