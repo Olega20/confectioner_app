@@ -341,9 +341,7 @@ class ProductionWorkplaceSyncService {
           }
         } else {
           document = await _api.findLossByExternalCode(groupedExternalCode);
-          if (document == null) {
-            document = await _api.createLoss(groupedPayload);
-          }
+          document ??= await _api.createLoss(groupedPayload);
         }
         var documentId = _documentId(document);
         if (documentId.isEmpty) {
@@ -475,11 +473,9 @@ class ProductionWorkplaceSyncService {
           document = itemType == 'writeoff'
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
-          if (document == null) {
-            document = itemType == 'writeoff'
-                ? await _api.createLoss(payload)
-                : await _api.createProcessing(payload);
-          }
+          document ??= itemType == 'writeoff'
+              ? await _api.createLoss(payload)
+              : await _api.createProcessing(payload);
         }
 
         var documentId = _documentId(document);
