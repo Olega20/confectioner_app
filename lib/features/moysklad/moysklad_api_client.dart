@@ -935,7 +935,7 @@ class MoySkladApiClient {
       return updated.isNotEmpty ? updated : created;
     } catch (error) {
       throw MoySkladApiException(
-        'Документ $documentName создан в МойСклад, но добавить позиции не удалось: $error',
+        'Документ ${created['name']?.toString() ?? 'без номера'} создан в МойСклад, но добавить позиции не удалось: $error',
       );
     }
   }
