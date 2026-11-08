@@ -342,11 +342,7 @@ class ProductionWorkplaceSyncService {
         } else {
           document = await _api.findLossByExternalCode(groupedExternalCode);
           if (document == null) {
-            final nextNumber = await _api.getNextLossNumber();
-            document = await _api.createLoss({
-              ...groupedPayload,
-              'name': nextNumber,
-            });
+            document = await _api.createLoss(groupedPayload);
           }
         }
         var documentId = _documentId(document);
@@ -480,20 +476,9 @@ class ProductionWorkplaceSyncService {
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
           if (document == null) {
-            if (itemType == 'writeoff') {
-              final nextNumber = await _api.getNextLossNumber();
-              document = await _api.createLoss({
-                ...payload,
-                'name': nextNumber,
-              });
-            } else {
-              // Preserve the numeric formatting used by MoySklad (for example 00481).
-              final nextNumber = await _api.getNextProcessingNumber();
-              document = await _api.createProcessing({
-                ...payload,
-                'name': nextNumber,
-              });
-            }
+            document = itemType == 'writeoff'
+                ? await _api.createLoss(payload)
+                : await _api.createProcessing(payload);
           }
         }
 
@@ -610,11 +595,7 @@ class ProductionWorkplaceSyncService {
         .map((part) => part.trim())
         .where((part) => part.isNotEmpty)
         .join(' ');
-    final itemName = _text(item['item_name']).isEmpty
-        ? _text(item['moysklad_plan_name'])
-        : _text(item['item_name']);
     final payload = <String, dynamic>{
-      'name': itemName,
       'externalCode': externalCode,
       'description': comment,
       'moment': _momentForDate(workDate),
