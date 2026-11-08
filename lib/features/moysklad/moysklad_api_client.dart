@@ -362,130 +362,12 @@ class MoySkladApiClient {
     return rows;
   }
 
-  /// Reads only the latest document by moment, including unposted drafts.
-  /// This avoids paging through the complete document history during sync.
-  Future<List<Map<String, dynamic>>> _getRecentRows(String path) async {
-    const limit = 1;
-    final separator = path.contains('?') ? '&' : '?';
-    final response = await _request(
-      '$path${separator}limit=$limit&offset=0',
-    );
-    return (response['rows'] as List? ?? const [])
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList();
-  }
-
   /// Reads active and archived cards; UI can hide archived cards by default.
   Future<List<Map<String, dynamic>>> getProcessingPlans() =>
       _getRows('/entity/processingplan?order=name');
 
   Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
       _request('/entity/processingplan/$planId');
-
-  /// Returns the next number for a specific document type, using only the
-  /// latest document of that type (including unposted drafts) and preserving
-  /// its zero-padding.
-  Future<String> _getNextNumericDocumentNumber(String entity) async {
-    final rows = await _getRecentRows('/entity/$entity?order=moment,desc');
-    if (rows.isEmpty) return '001';
-
-    final name = rows.first['name']?.toString().trim() ?? '';
-    final match = RegExp(r'^(\d+)$').firstMatch(name);
-    if (match == null) {
-      throw MoySkladApiException(
-        'Не удалось определить следующий номер для $entity: '
-        'последний документ имеет номер "$name". Номер не изменён, чтобы '
-        'не создать документ с ошибочной нумерацией.',
-      );
-    }
-    final digits = match.group(1)!;
-    final number = int.tryParse(digits);
-    if (number == null) {
-      throw MoySkladApiException(
-        'Не удалось прочитать номер последнего документа $entity: "$name".',
-      );
-    }
-    return (number + 1).toString().padLeft(digits.length, '0');
-  }
-
-  /// Independent sequences: processing, moves, enters, and losses must not
-  /// borrow numbers from one another.
-  Future<String> getNextProcessingNumber() =>
-      _getNextNumericDocumentNumber('processing');
-
-  Future<String> getNextMoveNumber() =>
-      _getNextNumericDocumentNumber('move');
-
-  /// Continue compound numbering for enter documents.
-  Future<String> getNextEnterNumber() async {
-    final rows = await _getRecentRows('/entity/enter?order=moment,desc');
-    if (rows.isEmpty) return '00001-001';
-    final name = rows.first['name']?.toString().trim() ?? '';
-    final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
-    if (splitMatch != null) {
-      final prefix = splitMatch.group(1)!;
-      final suffix = splitMatch.group(2)!;
-      final suffixNumber = int.tryParse(suffix);
-      if (suffixNumber == null) throw MoySkladApiException('Не удалось прочитать номер последнего приходного документа: "$name".');
-      final nextNumber = suffixNumber + 1;
-      return '$prefix-${nextNumber.toString().padLeft(suffix.length, '0')}';
-    }
-    final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
-    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
-    throw MoySkladApiException('Не удалось определить следующий номер приходного документа: последний документ имеет номер "$name". Номер не изменён, чтобы избежать ошибки.');
-  }
-
-  /// Returns the next write-off number in the existing NNNNN-NNN format.
-  /// The sequence is read from the latest loss, including unposted drafts.
-  Future<String> getNextLossNumber() async {
-    final rows = await _getRecentRows('/entity/loss?order=moment,desc');
-    if (rows.isEmpty) return '00001-001';
-
-    final name = rows.first['name']?.toString().trim() ?? '';
-    final splitMatch = RegExp(r'^(\d+)-(\d+)$').firstMatch(name);
-    if (splitMatch != null) {
-      final prefix = splitMatch.group(1)!;
-      final suffix = splitMatch.group(2)!;
-      final suffixNumber = int.tryParse(suffix);
-      if (suffixNumber == null) {
-        throw MoySkladApiException(
-          'Не удалось прочитать номер последнего списания: "$name".',
-        );
-      }
-      final next = suffixNumber + 1;
-      return '$prefix-${next.toString().padLeft(suffix.length, '0')}';
-    }
-
-    final numberMatch = RegExp(r'^(\d+)$').firstMatch(name);
-    if (numberMatch != null) return '${numberMatch.group(1)!}-001';
-
-    throw MoySkladApiException(
-      'Не удалось определить следующий номер списания: последний документ '
-      'имеет номер "$name". Номер не изменён, чтобы избежать ошибки.',
-    );
-  }
-  /// Returns the next inventory number based on the most recently created
-  /// inventory, regardless of whether it has been posted. Older app versions
-  /// used timestamp-based names; when the latest name is not numeric, start
-  /// the new sequential series at 001.
-  Future<String> getNextInventoryNumber() async {
-    final rows = await _getRecentRows('/entity/inventory?order=created,desc');
-    if (rows.isEmpty) return '001';
-
-    final name = rows.first['name']?.toString().trim() ?? '';
-    final match = RegExp(r'^(\d+)$').firstMatch(name);
-    if (match == null) return '001';
-
-    final digits = match.group(1)!;
-    final number = int.tryParse(digits);
-    if (number == null) {
-      throw MoySkladApiException(
-        'Не удалось прочитать номер последней инвентаризации: "$name".',
-      );
-    }
-    return (number + 1).toString().padLeft(digits.length, '0');
-  }
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name');
@@ -771,12 +653,8 @@ class MoySkladApiClient {
     }
 
     final entity = writeOff ? 'loss' : 'enter';
-    final number = writeOff
-        ? await getNextLossNumber()
-        : await getNextEnterNumber();
     final organization = await _requireDefaultOrganizationMeta();
     final payload = <String, dynamic>{
-      'name': number,
       'description': writeOff
           ? 'Черновик LZakup для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
           : 'Черновик LZakup для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
@@ -858,10 +736,8 @@ class MoySkladApiClient {
     final description = isCorrection
         ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
         : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
-    final number = await getNextMoveNumber();
     final organization = await _requireDefaultOrganizationMeta();
     final response = await _request('/entity/move', method: 'POST', requestBody: {
-      'name': number,
       'description': description,
       'applicable': false,
       'organization': organization,
@@ -897,43 +773,6 @@ class MoySkladApiClient {
         '/entity/customerorder/$orderId/positions?expand=assortment,assortment.uom',
         pageSize: 100,
       );
-
-  /// Returns the next customer-order number for the selected organization,
-  /// including unposted drafts, while preserving the existing zero-padding.
-  Future<String> getNextCustomerOrderNumber({
-    required String organizationId,
-  }) async {
-    final id = organizationId.trim();
-    if (id.isEmpty) {
-      throw const MoySkladApiException(
-        'Не выбрана организация для определения номера заказа покупателя.',
-      );
-    }
-    final organizationHref = '$_baseUrl/entity/organization/$id';
-    final filter = Uri.encodeQueryComponent('organization=$organizationHref');
-    final rows = await _getRecentRows(
-      '/entity/customerorder?filter=$filter&order=moment,desc',
-    );
-    if (rows.isEmpty) return '001';
-
-    final name = rows.first['name']?.toString().trim() ?? '';
-    final match = RegExp(r'^(\d+)$').firstMatch(name);
-    if (match == null) {
-      throw MoySkladApiException(
-        'Не удалось определить следующий номер заказа покупателя: '
-        'последний заказ этой организации имеет номер "$name". '
-        'Номер не изменён, чтобы не создать заказ с ошибочной нумерацией.',
-      );
-    }
-    final digits = match.group(1)!;
-    final number = int.tryParse(digits);
-    if (number == null) {
-      throw MoySkladApiException(
-        'Не удалось прочитать номер последнего заказа покупателя: "$name".',
-      );
-    }
-    return (number + 1).toString().padLeft(digits.length, '0');
-  }
 
   /// Creates an unposted customer order for products selected by a workplace employee.
   Future<Map<String, dynamic>> createDraftCustomerOrder({
@@ -982,11 +821,7 @@ class MoySkladApiClient {
       positions.add(position);
     }
 
-    final number = await getNextCustomerOrderNumber(
-      organizationId: organizationId,
-    );
     final payload = <String, dynamic>{
-      'name': number,
       'description': 'Заказ создан сотрудником через рабочее место цеха. Документ оставлен непроведённым.',
       'applicable': false,
       'organization': {
@@ -1045,12 +880,10 @@ class MoySkladApiClient {
         'mediaType': 'application/json',
       },
     };
-    final documentName = await getNextInventoryNumber();
     final created = await _request(
       '/entity/inventory',
       method: 'POST',
       requestBody: {
-        'name': documentName,
         'description': description,
         'applicable': false,
         'organization': organization,
