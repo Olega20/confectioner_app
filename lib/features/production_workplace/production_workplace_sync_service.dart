@@ -173,9 +173,6 @@ class ProductionWorkplaceSyncService {
     }
   }
 
-  bool _isMissingMoySkladDocument(Object error) =>
-      error is MoySkladApiException && error.statusCode == 404;
-
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
 
