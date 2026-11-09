@@ -271,6 +271,8 @@ class ProductionWorkplaceSyncService {
           status == 'pending' ||
           status == 'pending_update' ||
           status == 'pending_check' ||
+          status == 'sending' ||
+          status == 'checking' ||
           status == 'error' ||
           status == 'deleted';
     });
@@ -359,7 +361,7 @@ class ProductionWorkplaceSyncService {
           }
         } else {
           document = await _api.findLossByExternalCode(groupedExternalCode);
-          if (document == null && allWriteoffItems.any((item) => _text(item['sync_status']) == 'pending_check')) {
+          if (document == null && allWriteoffItems.any((item) => ['pending_check', 'sending', 'checking'].contains(_text(item['sync_status'])))) {
             throw const FormatException(
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
             );
@@ -464,7 +466,9 @@ class ProductionWorkplaceSyncService {
               itemStatus == 'pending_update' ||
               itemStatus == 'error' ||
               itemStatus == 'deleted' ||
-              itemStatus == 'pending_check');
+              itemStatus == 'pending_check' ||
+              itemStatus == 'sending' ||
+              itemStatus == 'checking');
       if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
         skippedCount++;
         continue;
@@ -541,6 +545,12 @@ class ProductionWorkplaceSyncService {
           document = itemType == 'writeoff'
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
+          if (document == null &&
+              ['pending_check', 'sending', 'checking'].contains(itemStatus)) {
+            throw const FormatException(
+              'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
+            );
+          }
           if (document == null && itemStatus == 'pending_check') {
             throw const FormatException(
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
