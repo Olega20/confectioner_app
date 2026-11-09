@@ -71,7 +71,7 @@ class ProductionWorkplaceSyncService {
     final documentId = _text(item['moysklad_document_id']);
     if (documentId.isEmpty) return <Map<String, dynamic>>[];
     final document = await _api.getProcessing(documentId);
-    if (document['isDeleted'] == true) {
+    if (_isDeletedDocument(document)) {
       throw const MoySkladApiException(
         'Документ находится в корзине МойСклад.',
         statusCode: 404,
@@ -176,6 +176,9 @@ class ProductionWorkplaceSyncService {
   bool _isMissingMoySkladDocument(Object error) =>
       error is MoySkladApiException && error.statusCode == 404;
 
+  bool _isDeletedDocument(Map<String, dynamic> document) =>
+      document['isDeleted'] == true || document['deleted'] == true;
+
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
@@ -256,7 +259,8 @@ class ProductionWorkplaceSyncService {
           status == 'local' ||
           status == 'pending' ||
           status == 'pending_update' ||
-          status == 'error';
+          status == 'error' ||
+          status == 'deleted';
     });
     final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
         linkedWriteoffIds.length <= 1 &&
@@ -321,7 +325,7 @@ class ProductionWorkplaceSyncService {
             : linkedWriteoffIds.single;
         if (linkedId.isNotEmpty) {
           final existing = await _api.getLoss(linkedId);
-          if (existing['isDeleted'] == true) {
+          if (_isDeletedDocument(existing)) {
             throw const MoySkladApiException(
               'Документ находится в корзине МойСклад.',
               statusCode: 404,
@@ -341,6 +345,12 @@ class ProductionWorkplaceSyncService {
           }
         } else {
           document = await _api.findLossByExternalCode(groupedExternalCode);
+          if (document == null &&
+              allWriteoffItems.any((item) => _text(item['sync_status']) == 'deleted')) {
+            throw const FormatException(
+              'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
+            );
+          }
           document ??= await _api.createLoss(groupedPayload);
         }
         var documentId = _documentId(document);
@@ -354,6 +364,14 @@ class ProductionWorkplaceSyncService {
         if (documentId.isEmpty) {
           throw const FormatException(
             'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
+          );
+        }
+        for (final itemId in writeoffIds) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'pending',
+            documentId: documentId,
+            documentHref: _documentHref(document),
           );
         }
         document = await _ensureDocumentPosted(
@@ -380,7 +398,6 @@ class ProductionWorkplaceSyncService {
               itemId: itemId,
               status: 'error',
               error: message,
-              clearDocumentLink: true,
             );
           }
         } else {
@@ -417,7 +434,9 @@ class ProductionWorkplaceSyncService {
       final linkedDocumentId = _text(item['moysklad_document_id']);
       final itemStatus = _text(item['sync_status']);
       final shouldUpdate = linkedDocumentId.isNotEmpty &&
-          (itemStatus == 'pending_update' || itemStatus == 'error');
+          (itemStatus == 'pending_update' ||
+              itemStatus == 'error' ||
+              itemStatus == 'deleted');
       if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
         skippedCount++;
         continue;
@@ -478,6 +497,11 @@ class ProductionWorkplaceSyncService {
           document = itemType == 'writeoff'
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
+          if (document == null && itemStatus == 'deleted') {
+            throw const FormatException(
+              'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
+            );
+          }
           document ??= itemType == 'writeoff'
               ? await _api.createLoss(payload)
               : await _api.createProcessing(payload);
@@ -498,6 +522,12 @@ class ProductionWorkplaceSyncService {
             'МойСклад ответил без ID документа. Проверь документ в МойСклад перед повторной отправкой.',
           );
         }
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'pending',
+          documentId: documentId,
+          documentHref: _documentHref(document),
+        );
         document = await _ensureDocumentPosted(
           itemType: itemType,
           documentId: documentId,
@@ -519,7 +549,6 @@ class ProductionWorkplaceSyncService {
             itemId: itemId,
             status: 'error',
             error: message,
-            clearDocumentLink: true,
           );
         } else {
           failedCount++;
