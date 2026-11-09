@@ -374,9 +374,16 @@ class MoySkladApiClient {
     return rows;
   }
 
-  /// Reads active and archived cards; UI can hide archived cards by default.
-  Future<List<Map<String, dynamic>>> getProcessingPlans() =>
-      _getRows('/entity/processingplan?order=name');
+  /// Reads processing plans. When search is provided, MoySklad performs
+  /// contextual server-side search instead of downloading the full catalog.
+  Future<List<Map<String, dynamic>>> getProcessingPlans({String? search}) {
+    final normalizedSearch = search?.trim() ?? '';
+    if (normalizedSearch.isEmpty) {
+      return _getRows('/entity/processingplan?order=name');
+    }
+    final query = Uri.encodeQueryComponent(normalizedSearch);
+    return _getRows('/entity/processingplan?search=$query&order=name');
+  }
 
   Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
       _request('/entity/processingplan/$planId');
