@@ -436,7 +436,7 @@ class ProductionWorkplaceSyncService {
         final needsResultCheck = groupedResolvedDocumentId == null &&
             (isAmbiguousCreate ||
                 allWriteoffItems.any(
-                  (item) => _text(item['sync_status']) == 'pending_check',
+                  (item) => ['pending_check', 'sending', 'checking'].contains(_text(item['sync_status'])),
                 ));
         errors.add('Списание: $message');
         for (final itemId in writeoffIds) {
@@ -622,7 +622,8 @@ class ProductionWorkplaceSyncService {
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
         final needsResultCheck = resolvedDocumentId == null &&
-            (isAmbiguousCreate || itemStatus == 'pending_check');
+            (isAmbiguousCreate ||
+                ['pending_check', 'sending', 'checking'].contains(itemStatus));
         errors.add('${_text(item['item_name'])}: $message');
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
