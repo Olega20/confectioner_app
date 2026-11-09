@@ -334,16 +334,6 @@ class ProductionWorkplaceSyncService {
               statusCode: 404,
             );
           }
-          if (itemStatus == 'pending' && existing['applicable'] == true) {
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'synced',
-              documentId: linkedDocumentId,
-              documentHref: _documentHref(existing),
-            );
-            sentCount++;
-            continue;
-          }
           if (existing['applicable'] == true) {
             await _api.unpostLoss(linkedId);
           }
@@ -490,6 +480,16 @@ class ProductionWorkplaceSyncService {
               'Документ находится в корзине МойСклад.',
               statusCode: 404,
             );
+          }
+          if (itemStatus == 'pending' && existing['applicable'] == true) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'synced',
+              documentId: linkedDocumentId,
+              documentHref: _documentHref(existing),
+            );
+            sentCount++;
+            continue;
           }
           if (existing['applicable'] == true) {
             if (itemType == 'writeoff') {
