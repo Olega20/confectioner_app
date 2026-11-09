@@ -31,6 +31,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   List<Map<String, dynamic>> _records = [];
   final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
   final Map<int, String> _processingQuantityErrors = {};
+  final Set<int> _quantityCheckingItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
   bool _sendingDayReport = false;
 
@@ -65,6 +66,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           : await _repository.getRecordsForDate(_dateKey(_selectedDate));
       _currentProcessingProducts.clear();
       _processingQuantityErrors.clear();
+      _quantityCheckingItemIds.clear();
       final quantityChecks = <Future<void>>[];
       for (final record in _records) {
         if (_listMode || !_usesProcessingDocument(record)) continue;
@@ -81,6 +83,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             }
             continue;
           }
+          if (itemId != null) _quantityCheckingItemIds.add(itemId);
           quantityChecks.add(() async {
             try {
               _currentProcessingProducts[documentId] =
@@ -89,6 +92,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
               if (itemId != null) {
                 _processingQuantityErrors[itemId] = error.toString();
               }
+            } finally {
+              if (itemId != null) _quantityCheckingItemIds.remove(itemId);
             }
           }());
         }
@@ -193,7 +198,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final hasPendingCheck = (record['items'] as List? ?? const []).any(
       (item) => item is Map && item['sync_status']?.toString() == 'pending_check',
     );
-    if (hasPendingCheck) return 'Проверяем результат в МойСклад';
+    if (hasPendingCheck) return 'Сверяем';
+    final items = (record['items'] as List? ?? const []);
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
+    if (items.any((item) => item is Map && item['id'] is int && _quantityCheckingItemIds.contains(item['id'] as int))) return 'Сверяем';
+    if (record['sync_status']?.toString() == 'checking') return 'Сверяем';
+    if (record['sync_status']?.toString() == 'sending') return 'Отправляем';
     switch (record['sync_status']?.toString()) {
       case 'synced':
         return 'Синхронизировано';
@@ -210,6 +221,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   String _itemSyncText(Map<String, dynamic> item) {
+    final itemId = item['id'] as int?;
+    if (itemId != null && _quantityCheckingItemIds.contains(itemId)) {
+      return 'Сверяем';
+    }
     switch (item['sync_status']?.toString()) {
       case 'synced':
         return 'Проведено в МойСклад';
@@ -218,7 +233,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       case 'deleted':
         return 'Ошибка синхронизации: документ удалён в МойСклад';
       case 'pending_check':
-        return 'Проверяем результат в МойСклад';
+      case 'checking':
+        return 'Сверяем';
+      case 'sending':
+        return 'Отправляем';
       case 'pending':
       case 'pending_update':
       case 'local':
@@ -239,6 +257,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       case 'deleted':
         return colors.error;
       case 'pending_check':
+      case 'checking':
+      case 'sending':
         return colors.tertiary;
       default:
         return colors.onSurfaceVariant;
@@ -257,6 +277,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         return colors.error;
       case 'pending':
       case 'local':
+      case 'sending':
+      case 'checking':
         return colors.tertiary;
       case 'synced':
         return Colors.green;
@@ -839,7 +861,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                   Padding(
                                     padding: const EdgeInsets.only(top: 3),
                                     child: Text(
-                                      'В МойСклад: ${_formatQuantity(
+                                       '${_processingQuantityDiffers(item, remoteProduct) ? 'Не совпадает • ' : ''}В МойСклад: ${_formatQuantity(
                                         remoteProduct['quantity'],
                                         ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
                                             _decodeConfig(item['config_json'])['outputUnit'] ??
