@@ -236,8 +236,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       final assortment = remoteProduct['assortment'];
       final meta = assortment is Map ? assortment['meta'] : null;
       final href = meta is Map ? meta['href']?.toString() ?? '' : '';
+      final productIdParts =
+          href.split('/').where((part) => part.isNotEmpty).toList();
       final remoteProductId =
-          href.split('/').where((part) => part.isNotEmpty).lastOrNull ?? '';
+          productIdParts.isEmpty ? '' : productIdParts.last;
       final outputs = (config['outputs'] as List? ?? const [])
           .whereType<Map>()
           .map((output) => Map<String, dynamic>.from(output))
