@@ -309,12 +309,26 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
     if (items.any((item) => item is Map && item['id'] is int && _quantityCheckingItemIds.contains(item['id'] as int))) return 'Сверяем';
     if (items.any((rawItem) {
-      if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') return false;
+      if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
+        return false;
+      }
       final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
-      if (documentId.isEmpty) return false;
+      if (documentId.isEmpty ||
+          !_currentProcessingProducts.containsKey(documentId)) {
+        return false;
+      }
       final item = Map<String, dynamic>.from(rawItem);
-      return (_currentProcessingProducts[documentId] ?? const <Map<String, dynamic>>[])
-          .any((product) => _processingQuantityDiffers(item, product));
+      final remoteProducts = _currentProcessingProducts[documentId]!;
+      if (remoteProducts.isEmpty) return true;
+      final config = _decodeConfig(item['config_json']);
+      final expectedOutputs = (config['outputs'] as List? ?? const []);
+      if (item['item_type']?.toString() == 'processing' &&
+          expectedOutputs.length != remoteProducts.length) {
+        return true;
+      }
+      return remoteProducts.any(
+        (product) => _processingQuantityDiffers(item, product),
+      );
     })) return 'Не совпадает';
 
     if (record['sync_status']?.toString() == 'checking') return 'Сверяем';
