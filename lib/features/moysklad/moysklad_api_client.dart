@@ -30,9 +30,11 @@ class MoySkladApiClient {
   static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
   final FlutterSecureStorage _secureStorage;
 
-  // Serialize requests across client instances in this app. This prevents
-  // parallel taps/screens from flooding the same MoySklad account.
+  // Serialize and pace requests across client instances. A queue without a
+  // minimum interval can still exceed MoySklad's rate limit during batch work.
   static Future<void> _requestTail = Future<void>.value();
+  static DateTime? _lastRequestStartedAt;
+  static const _minimumRequestInterval = Duration(milliseconds: 350);
 
   Future<bool> get isConfigured async =>
       (await _secureStorage.read(key: _tokenKey))?.trim().isNotEmpty ?? false;
@@ -113,6 +115,15 @@ class MoySkladApiClient {
       try {
         for (var attempt = 0; ; attempt++) {
           try {
+            final lastStartedAt = _lastRequestStartedAt;
+            if (lastStartedAt != null) {
+              final remaining = _minimumRequestInterval -
+                  DateTime.now().difference(lastStartedAt);
+              if (remaining > Duration.zero) {
+                await Future<void>.delayed(remaining);
+              }
+            }
+            _lastRequestStartedAt = DateTime.now();
             completer.complete(await _performRequest(
               path,
               method: method,
@@ -120,11 +131,12 @@ class MoySkladApiClient {
             ));
             return;
           } on MoySkladApiException catch (error) {
-            // Retry safe GET requests after rate limits or temporary service
-            // outages. Never automatically retry writes: a 503 can occur after
-            // the server has already processed a POST/PUT.
-            final canRetry = method == 'GET' &&
-                (error.statusCode == 429 || error.statusCode == 503);
+            // HTTP 429 explicitly rejects the request due to rate limiting,
+            // so it is safe to retry both reads and writes after the requested
+            // delay. A 503 on a write is ambiguous: the server may have applied
+            // it before failing, so only GET requests retry on 503.
+            final canRetry = error.statusCode == 429 ||
+                (method == 'GET' && error.statusCode == 503);
             if (!canRetry || attempt >= 3) rethrow;
             final seconds = error.retryAfterSeconds ?? (1 << attempt);
             await Future<void>.delayed(
