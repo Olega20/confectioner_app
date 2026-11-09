@@ -230,10 +230,15 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
     } else {
       _favoritePlanCache.remove(id);
     }
+    _plans = _favoriteIds
+        .map((favoriteId) => _favoritePlanCache[favoriteId])
+        .whereType<Map<String, dynamic>>()
+        .toList();
     await Future.wait([
       _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList())),
       _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoritePlanCache)),
     ]);
+    if (mounted) setState(() {});
   }
 
   Future<void> _createSavedList() async {
@@ -291,6 +296,7 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
 
   Future<void> _editPlanDefaults(Map<String, dynamic> plan) async {
     await _ensureStoresAndOrganizations();
+    if (!mounted) return;
     final id = _remoteId(plan);
     if (id.isEmpty) return;
     final defaults = _planDefaults[id] ?? <String, dynamic>{};
@@ -328,6 +334,7 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   Future<void> _startPlan(Map<String, dynamic> plan) async {
     if (_openingPlanId != null) return;
     await _ensureStoresAndOrganizations();
+    if (!mounted) return;
     final planId = _remoteId(plan);
     if (planId.isEmpty) return;
     if (_stores.isEmpty || _organizations.isEmpty) {
