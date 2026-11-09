@@ -739,15 +739,36 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       final hasMoySkladItems = items.any(
         (item) => item['sync_status'] == 'local',
       );
-      final recordId = await _repository.createRecord(
-        workDate: _dateKey(_workDate),
-        recordType: recordType,
-        title: _activeTemplate['name']?.toString() ?? 'Работа',
-        employeeName: _employeeName,
-        employeeRole: _employeeRole,
-        items: items,
-        syncStatus: hasMoySkladItems ? 'local' : 'not_required',
-      );
+      // A production list is a convenient input form, not one calendar
+      // operation. Persist every work as its own record, just as if it had
+      // been entered and posted separately. Processing and write-off retain
+      // their multi-position document semantics.
+      final recordIds = <int>[];
+      if (recordType == 'production' && items.length > 1) {
+        for (final item in items) {
+          recordIds.add(await _repository.createRecord(
+            workDate: _dateKey(_workDate),
+            recordType: recordType,
+            title: item['item_name']?.toString().trim().isNotEmpty == true
+                ? item['item_name'].toString()
+                : 'Работа',
+            employeeName: _employeeName,
+            employeeRole: _employeeRole,
+            items: [item],
+            syncStatus: item['sync_status'] == 'local' ? 'local' : 'not_required',
+          ));
+        }
+      } else {
+        recordIds.add(await _repository.createRecord(
+          workDate: _dateKey(_workDate),
+          recordType: recordType,
+          title: _activeTemplate['name']?.toString() ?? 'Работа',
+          employeeName: _employeeName,
+          employeeRole: _employeeRole,
+          items: items,
+          syncStatus: hasMoySkladItems ? 'local' : 'not_required',
+        ));
+      }
 
       if (!mounted) return;
       if (!hasMoySkladItems) {
@@ -792,7 +813,32 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
 
       if (sendNow == true && mounted) {
-        final result = await _syncService.syncRecord(recordId);
+        var sentCount = 0;
+        var skippedCount = 0;
+        var failedCount = 0;
+        final errors = <String>[];
+        var allSucceeded = true;
+        // Keep the batch sequential. Each record has its own externalCode,
+        // so an interrupted batch can safely resume without duplicating
+        // documents that MoySklad has already accepted.
+        for (final recordId in recordIds) {
+          final syncResult = await _syncService.syncRecord(recordId);
+          sentCount += syncResult.sentCount;
+          skippedCount += syncResult.skippedCount;
+          failedCount += syncResult.failedCount;
+          errors.addAll(syncResult.errors);
+          if (!syncResult.success) allSucceeded = false;
+        }
+        final result = ProductionSyncResult(
+          success: allSucceeded,
+          message: allSucceeded
+              ? 'Успешно оприходовано: $sentCount.'
+              : 'Успешно оприходовано: $sentCount. Пропущено: $skippedCount. Ошибок: $failedCount. Остальные работы сохранены и доступны для повторной синхронизации.',
+          sentCount: sentCount,
+          skippedCount: skippedCount,
+          failedCount: failedCount,
+          errors: errors,
+        );
         if (mounted) {
           await showDialog<void>(
             context: context,
