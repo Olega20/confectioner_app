@@ -101,7 +101,7 @@ class ProductionWorkplaceSyncService {
       throw const FormatException('Локальная запись не найдена.');
     }
     final document = await _api.getLoss(documentId);
-    if (document['isDeleted'] == true) return;
+    if (_isDeletedDocument(document)) return;
     final positions = (document['positions'] as List? ?? const [])
         .whereType<Map>()
         .map((position) => Map<String, dynamic>.from(position))
@@ -184,7 +184,7 @@ class ProductionWorkplaceSyncService {
     required String documentId,
     required Map<String, dynamic> document,
   }) async {
-    if (document['isDeleted'] == true) {
+    if (_isDeletedDocument(document)) {
       throw const MoySkladApiException(
         'Документ находится в корзине МойСклад.',
         statusCode: 404,
@@ -462,7 +462,7 @@ class ProductionWorkplaceSyncService {
           final existing = itemType == 'writeoff'
               ? await _api.getLoss(linkedDocumentId)
               : await _api.getProcessing(linkedDocumentId);
-          if (existing['isDeleted'] == true) {
+          if (_isDeletedDocument(existing)) {
             throw const MoySkladApiException(
               'Документ находится в корзине МойСклад.',
               statusCode: 404,
