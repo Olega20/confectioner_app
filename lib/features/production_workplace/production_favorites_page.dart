@@ -226,6 +226,9 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     } finally {
       _refreshingFavorites = false;
       if (mounted) setState(() {});
+      if (_favoriteIds.any((id) => !refreshedIds.contains(id))) {
+        _refreshFavorites();
+      }
     }
   }
 
@@ -499,7 +502,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось загрузить склады и организации: $error')),
+          SnackBar(content: Text('Не удалось загрузить склады: $error')),
         );
       }
       return;
