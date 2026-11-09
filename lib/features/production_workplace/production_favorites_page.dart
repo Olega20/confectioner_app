@@ -190,6 +190,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   Future<void> _refreshFavorites() async {
     if (_refreshingFavorites || _favoriteIds.isEmpty) return;
     _refreshingFavorites = true;
+    final refreshedIds = <String>{};
     if (mounted) setState(() => _syncMessage = 'Обновляем избранные техкарты…');
     try {
       final ids = _favoriteIds.toList();
@@ -205,6 +206,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
           }
         } catch (_) {
           // Keep the last locally saved card if it was deleted or is unavailable.
+        } finally {
+          refreshedIds.add(id);
         }
       }
       if (!mounted) return;
@@ -225,7 +228,9 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       }
     } finally {
       _refreshingFavorites = false;
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+      }
       if (_favoriteIds.any((id) => !refreshedIds.contains(id))) {
         _refreshFavorites();
       }
@@ -452,6 +457,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
 
   Future<void> _editPlanDefaults(Map<String, dynamic> plan) async {
     await _ensureStoresAndOrganizations();
+    if (!mounted) return;
     final id = _id(plan);
     if (id.isEmpty) return;
     final initial = _configFor(plan);
@@ -507,6 +513,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       }
       return;
     }
+    if (!mounted) return;
     if (_stores.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
