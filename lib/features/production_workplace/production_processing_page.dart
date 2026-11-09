@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ class ProductionProcessingPage extends StatefulWidget {
 
 class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   static const _favoritesKey = 'production_workplace_favorite_processing_plan_ids';
+  static const _favoriteCacheKey = 'production_workplace_favorite_processing_plan_cache';
   static const _defaultsKey = 'production_workplace_plan_defaults';
 
   final MoySkladApiClient _api = MoySkladApiClient();
@@ -28,6 +30,8 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   final TextEditingController _searchController = TextEditingController();
 
   List<Map<String, dynamic>> _plans = [];
+  List<Map<String, dynamic>> _searchResults = [];
+  Map<String, Map<String, dynamic>> _favoritePlanCache = {};
   List<Map<String, dynamic>> _stores = [];
   List<Map<String, dynamic>> _organizations = [];
   List<Map<String, dynamic>> _templates = [];
@@ -40,6 +44,9 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   String _defaultMaterialsStoreId = '';
   String _defaultMaterialsStoreName = '';
   String _search = '';
+  Timer? _searchDebounce;
+  int _searchRequest = 0;
+  bool _searching = false;
   bool _loading = true;
   String? _error;
   String? _openingPlanId;
@@ -48,13 +55,24 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   void initState() {
     super.initState();
     _searchController.addListener(() {
-      if (mounted) setState(() => _search = _searchController.text.trim());
+      final value = _searchController.text.trim();
+      if (mounted) setState(() => _search = value);
+      _searchDebounce?.cancel();
+      final request = ++_searchRequest;
+      if (value.length < 2) {
+        if (mounted) setState(() { _searchResults = []; _searching = false; });
+        return;
+      }
+      _searchDebounce = Timer(const Duration(milliseconds: 450), () {
+        _runSearch(value, request);
+      });
     });
     _load();
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -102,67 +120,104 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() { _loading = true; _error = null; });
     try {
-      if (!await _api.isConfigured) {
-        throw const FormatException(
-          'В настройках LZakup не найдено подключение к МойСклад.',
-        );
-      }
-      final results = await Future.wait([
-        _api.getProcessingPlans(),
-        _api.getStores(),
-        _api.getOrganizations(),
+      final values = await Future.wait([
         _repository.getTemplates(templateType: 'processing'),
+        _repository.loadSetting('production_workplace_default_organization_id'),
+        _repository.loadSetting('production_workplace_default_organization_name'),
+        _repository.loadSetting('production_workplace_default_products_store_id'),
+        _repository.loadSetting('production_workplace_default_products_store_name'),
+        _repository.loadSetting('production_workplace_default_materials_store_id'),
+        _repository.loadSetting('production_workplace_default_materials_store_name'),
+        _repository.loadSetting(_favoritesKey),
+        _repository.loadSetting(_favoriteCacheKey),
       ]);
-      _plans = results[0].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _stores = results[1].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _organizations = results[2]
-          .where((row) => row['archived'] != true)
-          .toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _templates = results[3];
-      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
-      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
-      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
-      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
-      _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
-      _defaultMaterialsStoreName = (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
+      _templates = values[0] as List<Map<String, dynamic>>;
+      _defaultOrganizationId = (values[1] as String? ?? '').trim();
+      _defaultOrganizationName = (values[2] as String? ?? '').trim();
+      _defaultProductsStoreId = (values[3] as String? ?? '').trim();
+      _defaultProductsStoreName = (values[4] as String? ?? '').trim();
+      _defaultMaterialsStoreId = (values[5] as String? ?? '').trim();
+      _defaultMaterialsStoreName = (values[6] as String? ?? '').trim();
       _planDefaults = await ProductionCardDefaults.load(_repository, _defaultsKey);
-      final rawFavorites = await _repository.loadSetting(_favoritesKey);
-      final decoded = jsonDecode(rawFavorites ?? '[]');
+      final decoded = jsonDecode(values[7] as String? ?? '[]');
       _favoriteIds = decoded is List
           ? decoded.map((value) => value.toString()).toSet()
           : <String>{};
+      _favoritePlanCache = {};
+      try {
+        final cache = jsonDecode(values[8] as String? ?? '{}');
+        if (cache is Map) {
+          for (final entry in cache.entries) {
+            if (entry.value is Map) {
+              _favoritePlanCache[entry.key.toString()] =
+                  Map<String, dynamic>.from(entry.value as Map);
+            }
+          }
+        }
+      } catch (_) {}
+      _plans = _favoriteIds
+          .map((id) => _favoritePlanCache[id])
+          .whereType<Map<String, dynamic>>()
+          .toList();
     } catch (error) {
       _error = error.toString();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    if (_error == null && await _api.isConfigured) {
+      _refreshFavorites();
+    }
   }
 
-  List<Map<String, dynamic>> get _filteredPlans {
-    final query = _search.toLowerCase();
-    final source = query.isEmpty
-        ? _plans.where((plan) => _favoriteIds.contains(_remoteId(plan)))
-        : _plans;
-    return source.where((plan) {
-      final name = plan['name']?.toString().toLowerCase() ?? '';
-      final code = plan['code']?.toString().toLowerCase() ?? '';
-      return query.isEmpty || name.contains(query) || code.contains(query);
-    }).toList();
+  Future<void> _refreshFavorites() async {
+    if (_favoriteIds.isEmpty) return;
+    final ids = _favoriteIds.toList();
+    for (final id in ids) {
+      if (!_favoriteIds.contains(id)) continue;
+      try {
+        final plan = await _api.getProcessingPlan(id);
+        if (plan['archived'] != true) _favoritePlanCache[id] = plan;
+      } catch (_) {}
+    }
+    _plans = _favoriteIds
+        .map((id) => _favoritePlanCache[id])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    await _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoritePlanCache));
+    if (mounted) setState(() {});
   }
+
+  Future<void> _runSearch(String query, int request) async {
+    setState(() => _searching = true);
+    try {
+      final rows = await _api.getProcessingPlans(search: query);
+      if (!mounted || request != _searchRequest ||
+          query != _searchController.text.trim()) return;
+      setState(() {
+        _searchResults = rows.where((row) => row['archived'] != true).toList();
+        _searching = false;
+      });
+    } catch (error) {
+      if (!mounted || request != _searchRequest) return;
+      setState(() { _searching = false; _error = 'Не удалось выполнить поиск: $error'; });
+    }
+  }
+
+  Future<void> _ensureStoresAndOrganizations() async {
+    final values = await Future.wait([
+      if (_stores.isEmpty) _api.getStores() else Future.value(_stores),
+      if (_organizations.isEmpty) _api.getOrganizations() else Future.value(_organizations),
+    ]);
+    _stores = (values[0] as List<Map<String, dynamic>>)
+        .where((row) => row['archived'] != true).toList();
+    _organizations = (values[1] as List<Map<String, dynamic>>)
+        .where((row) => row['archived'] != true).toList();
+  }
+
+  List<Map<String, dynamic>> get _filteredPlans =>
+      _search.isEmpty ? _plans : _searchResults;
 
   Future<void> _toggleFavorite(Map<String, dynamic> plan) async {
     final id = _remoteId(plan);
@@ -170,7 +225,15 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
     setState(() {
       if (!_favoriteIds.add(id)) _favoriteIds.remove(id);
     });
-    await _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList()));
+    if (_favoriteIds.contains(id)) {
+      _favoritePlanCache[id] = plan;
+    } else {
+      _favoritePlanCache.remove(id);
+    }
+    await Future.wait([
+      _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList())),
+      _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoritePlanCache)),
+    ]);
   }
 
   Future<void> _createSavedList() async {
@@ -227,6 +290,7 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   }
 
   Future<void> _editPlanDefaults(Map<String, dynamic> plan) async {
+    await _ensureStoresAndOrganizations();
     final id = _remoteId(plan);
     if (id.isEmpty) return;
     final defaults = _planDefaults[id] ?? <String, dynamic>{};
@@ -263,6 +327,7 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
 
   Future<void> _startPlan(Map<String, dynamic> plan) async {
     if (_openingPlanId != null) return;
+    await _ensureStoresAndOrganizations();
     final planId = _remoteId(plan);
     if (planId.isEmpty) return;
     if (_stores.isEmpty || _organizations.isEmpty) {
@@ -417,9 +482,16 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                       child: TextField(
                         controller: _searchController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Какую техкарту добавить?',
-                          prefixIcon: Icon(Icons.search),
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searching
+                              ? const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox(width: 18, height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2)),
+                                )
+                              : null,
                         ),
                       ),
                     ),
