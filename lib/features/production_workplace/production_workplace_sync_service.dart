@@ -229,6 +229,11 @@ class ProductionWorkplaceSyncService {
       );
     }
 
+    await _repository.updateRecordSyncStatus(
+      recordId: recordId,
+      status: 'sending',
+      error: null,
+    );
     final employeeName = _text(record['employee_name']);
     final employeeRole = _text(record['employee_role']);
     final workDate = _text(record['work_date']);
@@ -392,6 +397,14 @@ class ProductionWorkplaceSyncService {
             documentHref: _documentHref(document),
           );
         }
+        for (final itemId in writeoffIds) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'checking',
+            documentId: documentId,
+            documentHref: _documentHref(document),
+          );
+        }
         document = await _ensureDocumentPosted(
           itemType: 'writeoff',
           documentId: documentId,
@@ -460,6 +473,10 @@ class ProductionWorkplaceSyncService {
       final externalCode = 'lzakup-workplace-$recordId-$itemId';
       var createAttempted = false;
       String? resolvedDocumentId;
+      await _repository.updateRecordItemSyncStatus(
+        itemId: itemId,
+        status: 'sending',
+      );
       try {
         final payload = _buildPayload(
           item: item,
@@ -564,6 +581,12 @@ class ProductionWorkplaceSyncService {
           documentId: documentId,
           documentHref: _documentHref(document),
         );
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'checking',
+          documentId: documentId,
+          documentHref: _documentHref(document),
+        );
         document = await _ensureDocumentPosted(
           itemType: itemType,
           documentId: documentId,
@@ -606,6 +629,8 @@ class ProductionWorkplaceSyncService {
     final hasPending = statuses.any(
       (status) =>
           status == 'local' ||
+          status == 'sending' ||
+          status == 'checking' ||
           status == 'pending' ||
           status == 'pending_update' ||
           status == 'pending_check',
@@ -617,17 +642,23 @@ class ProductionWorkplaceSyncService {
             status == 'error' ||
             status == 'deleted' ||
             status == 'local' ||
+            status == 'sending' ||
+            status == 'checking' ||
             status == 'pending' ||
             status == 'pending_update' ||
             status == 'pending_check')
         .length;
     final recordStatus = hasErrors || hasDeleted
         ? 'error'
-        : hasPending
-            ? 'pending'
-            : allNotRequired
-                ? 'not_required'
-                : 'synced';
+        : statuses.contains('checking')
+            ? 'checking'
+            : statuses.contains('sending')
+                ? 'sending'
+                : hasPending
+                    ? 'pending'
+                    : allNotRequired
+                        ? 'not_required'
+                        : 'synced';
     await _repository.updateRecordSyncStatus(
       recordId: recordId,
       status: recordStatus,
