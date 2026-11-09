@@ -186,6 +186,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           (item) => item is Map && item['sync_status']?.toString() == 'deleted',
         );
     if (hasDeletedOperations) return 'Ошибка синхронизации';
+    final hasPendingCheck = (record['items'] as List? ?? const []).any(
+      (item) => item is Map && item['sync_status']?.toString() == 'pending_check',
+    );
+    if (hasPendingCheck) return 'Проверяем результат в МойСклад';
     switch (record['sync_status']?.toString()) {
       case 'synced':
         return 'Синхронизировано';
@@ -209,6 +213,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         return 'Ошибка отправки';
       case 'deleted':
         return 'Ошибка синхронизации: документ удалён в МойСклад';
+      case 'pending_check':
+        return 'Проверяем результат в МойСклад';
       case 'pending':
       case 'pending_update':
       case 'local':
@@ -228,6 +234,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       case 'error':
       case 'deleted':
         return colors.error;
+      case 'pending_check':
+        return colors.tertiary;
       default:
         return colors.onSurfaceVariant;
     }
