@@ -976,53 +976,40 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView.separated(
+      child: ListView(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: dates.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final dateKey = dates[index];
-          final parsedDate = DateTime.tryParse(dateKey);
-          final date = parsedDate == null ? dateKey : _displayDate(parsedDate);
-          final dayRecords = grouped[dateKey]!;
-          return Card(
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final dateKey in dates) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.calendar_today_outlined,
-                          size: 18, color: Theme.of(context).colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        date,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        '${dayRecords.length} ${dayRecords.length == 1 ? 'запись' : 'записей'}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
-                  const Divider(height: 20),
-                  for (var recordIndex = 0;
-                      recordIndex < dayRecords.length;
-                      recordIndex++) ...[
-                    if (recordIndex > 0) const Divider(height: 22),
-                    _buildHistoryRecord(context, dayRecords[recordIndex]),
-                  ],
+                  const SizedBox(width: 8),
+                  Text(
+                    DateTime.tryParse(dateKey) == null
+                        ? dateKey
+                        : _displayDate(DateTime.parse(dateKey)),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
                 ],
               ),
             ),
-          );
-        },
+            for (final record in grouped[dateKey]!)
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: _buildHistoryRecord(context, record),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ],
       ),
     );
   }
