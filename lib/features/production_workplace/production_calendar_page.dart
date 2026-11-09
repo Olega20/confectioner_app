@@ -99,9 +99,17 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     for (final record in records) {
       if (!_usesProcessingDocument(record)) continue;
       for (final rawItem in (record['items'] as List? ?? const [])) {
-        if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
+        if (rawItem is! Map) continue;
+        final itemStatus = rawItem['sync_status']?.toString();
+        final documentId =
+            rawItem['moysklad_document_id']?.toString().trim() ?? '';
+        if (itemStatus == 'sending' || itemStatus == 'checking') {
+          if (documentId.isNotEmpty) {
+            _currentProcessingProducts.remove(documentId);
+          }
           continue;
         }
+        if (itemStatus != 'synced') continue;
         final item = Map<String, dynamic>.from(rawItem);
         final itemId = item['id'] as int?;
         final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
