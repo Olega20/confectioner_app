@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import '../../utils/smart_search.dart';
 
 import 'package:flutter/material.dart';
 
@@ -296,11 +295,10 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   List<Map<String, dynamic>> get _filteredProducts {
-    final source = _search.isEmpty ? _products : _searchResults;
-    return source.where((product) {
+    if (_search.isNotEmpty) return _searchResults;
+    return _products.where((product) {
       final group = product['pathName']?.toString().trim() ?? '';
-      return _search.isEmpty ||
-          (_selectedGroup == null || group == _selectedGroup);
+      return _selectedGroup == null || group == _selectedGroup;
     }).toList();
   }
 
@@ -315,10 +313,15 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     } else {
       _favoriteProductCache.remove(id);
     }
+    _products = _favoriteIds
+        .map((favoriteId) => _favoriteProductCache[favoriteId])
+        .whereType<Map<String, dynamic>>()
+        .toList();
     await Future.wait([
       _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList())),
       _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoriteProductCache)),
     ]);
+    if (mounted) setState(() {});
   }
 
   void _toggleProduct(Map<String, dynamic> product) {
