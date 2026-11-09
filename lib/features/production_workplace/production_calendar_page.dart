@@ -326,6 +326,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Color _statusColor(BuildContext context, Map<String, dynamic> record) {
     final colors = Theme.of(context).colorScheme;
+    if (_statusText(record) == 'Не совпадает') return colors.error;
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         (record['items'] as List? ?? const []).any(
           (item) => item is Map && item['sync_status']?.toString() == 'deleted',
