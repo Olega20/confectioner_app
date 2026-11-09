@@ -327,8 +327,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     ];
     for (final record in records) {
       final items = (record['items'] as List? ?? const [])
-          .whereType<Map>()
-;
+          .whereType<Map>();
       for (final raw in items) {
         final item = Map<String, dynamic>.from(raw);
         final name = item['item_name']?.toString().trim().isNotEmpty == true
