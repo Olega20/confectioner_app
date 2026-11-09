@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import '../../utils/smart_search.dart';
 
@@ -18,6 +19,7 @@ class ProductionWriteoffPage extends StatefulWidget {
 
 class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   static const _favoritesKey = 'production_workplace_favorite_writeoff_product_ids';
+  static const _favoriteCacheKey = 'production_workplace_favorite_writeoff_product_cache';
   static const _defaultsKey = 'production_workplace_writeoff_product_defaults';
 
   final MoySkladApiClient _api = MoySkladApiClient();
@@ -26,6 +28,8 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   final TextEditingController _searchController = TextEditingController();
 
   List<Map<String, dynamic>> _products = [];
+  List<Map<String, dynamic>> _searchResults = [];
+  Map<String, Map<String, dynamic>> _favoriteProductCache = {};
   List<Map<String, dynamic>> _units = [];
   List<Map<String, dynamic>> _stores = [];
   List<Map<String, dynamic>> _organizations = [];
@@ -38,6 +42,9 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   String _defaultProductsStoreId = '';
   String _defaultProductsStoreName = '';
   String _search = '';
+  Timer? _searchDebounce;
+  int _searchRequest = 0;
+  bool _searching = false;
   String? _selectedGroup;
   bool _loading = true;
   final bool _saving = false;
@@ -47,13 +54,24 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   void initState() {
     super.initState();
     _searchController.addListener(() {
-      if (mounted) setState(() => _search = _searchController.text.trim());
+      final value = _searchController.text.trim();
+      if (mounted) setState(() => _search = value);
+      _searchDebounce?.cancel();
+      final request = ++_searchRequest;
+      if (value.length < 2) {
+        if (mounted) setState(() { _searchResults = []; _searching = false; });
+        return;
+      }
+      _searchDebounce = Timer(const Duration(milliseconds: 450), () {
+        _runSearch(value, request);
+      });
     });
     _load();
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -143,6 +161,8 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Future<void> _editProductDefaults(Map<String, dynamic> product) async {
+    await _ensureStoresAndOrganizations();
+    if (!mounted) return;
     final id = _id(product);
     if (id.isEmpty) return;
     final initial = _config(product);
@@ -164,80 +184,108 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    setState(() { _loading = true; _error = null; });
     try {
-      if (!await _api.isConfigured) {
-        throw const FormatException(
-          'В настройках LZakup не найдено подключение к МойСклад.',
-        );
-      }
       final values = await Future.wait([
-        _api.getAssortmentCatalog(),
-        _api.getStores(),
-        _api.getOrganizations(),
         _repository.getTemplates(templateType: 'writeoff'),
+        _repository.loadSetting('production_workplace_default_organization_id'),
+        _repository.loadSetting('production_workplace_default_organization_name'),
+        _repository.loadSetting('production_workplace_default_products_store_id'),
+        _repository.loadSetting('production_workplace_default_products_store_name'),
+        _repository.loadSetting(_favoritesKey),
+        _repository.loadSetting(_favoriteCacheKey),
       ]);
-      try {
-        _units = await _api.getUnitsOfMeasure();
-      } catch (_) {
-        // The assortment catalog may already contain expanded unit names.
-        _units = [];
-      }
-      _products = values[0].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      final unresolvedUnitIds = _products
-          .where((product) {
-            final unitId = _unitIdFor(product);
-            return unitId.isNotEmpty &&
-                !_units.any((unit) =>
-                    _id(unit) == unitId &&
-                    (unit['name']?.toString().trim().isNotEmpty ?? false)) &&
-                ((product['uom'] is! Map) ||
-                    ((product['uom'] as Map)['name']?.toString().trim().isEmpty ?? true));
-          })
-          .map(_unitIdFor)
-          .toSet();
-      for (final unitId in unresolvedUnitIds) {
-        try {
-          final unit = await _api.getUnitOfMeasure(unitId);
-          if (_id(unit).isNotEmpty && !_units.any((row) => _id(row) == _id(unit))) {
-            _units.add(unit);
-          }
-        } catch (_) {
-          // Keep the rest of the catalog usable if one unit reference is unavailable.
-        }
-      }
-      _stores = values[1].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _organizations = values[2].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _templates = values[3];
-      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
-      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
-      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
-      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
+      _templates = values[0] as List<Map<String, dynamic>>;
+      _defaultOrganizationId = (values[1] as String? ?? '').trim();
+      _defaultOrganizationName = (values[2] as String? ?? '').trim();
+      _defaultProductsStoreId = (values[3] as String? ?? '').trim();
+      _defaultProductsStoreName = (values[4] as String? ?? '').trim();
       _productDefaults = await ProductionCardDefaults.load(_repository, _defaultsKey);
-      final rawFavorites = await _repository.loadSetting(_favoritesKey);
-      final decoded = jsonDecode(rawFavorites ?? '[]');
+      final decoded = jsonDecode(values[5] as String? ?? '[]');
       _favoriteIds = decoded is List
           ? decoded.map((value) => value.toString()).toSet()
           : <String>{};
-      _favoriteIds.removeWhere((id) => !_products.any((product) => _id(product) == id));
-      _selected.removeWhere((id, _) => !_products.any((product) => _id(product) == id));
+      _favoriteProductCache = {};
+      try {
+        final cache = jsonDecode(values[6] as String? ?? '{}');
+        if (cache is Map) {
+          for (final entry in cache.entries) {
+            if (entry.value is Map) {
+              _favoriteProductCache[entry.key.toString()] =
+                  Map<String, dynamic>.from(entry.value as Map);
+            }
+          }
+        }
+      } catch (_) {}
+      _products = _favoriteIds
+          .map((id) => _favoriteProductCache[id])
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      _units = [];
+      _selected.removeWhere((id, _) =>
+          !_products.any((product) => _id(product) == id));
     } catch (error) {
       _error = error.toString();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+    if (_error == null && await _api.isConfigured) {
+      _refreshFavoriteProducts();
+    }
+  }
+
+  Future<void> _refreshFavoriteProducts() async {
+    if (_favoriteIds.isEmpty) return;
+    final ids = _favoriteIds.toList();
+    for (final id in ids) {
+      if (!_favoriteIds.contains(id)) continue;
+      try {
+        final product = await _api.getAssortment(id);
+        if (product['archived'] != true) {
+          _favoriteProductCache[id] = product;
+        }
+      } catch (_) {}
+    }
+    _products = _favoriteIds
+        .map((id) => _favoriteProductCache[id])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    await _repository.saveSetting(
+      _favoriteCacheKey,
+      jsonEncode(_favoriteProductCache),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _runSearch(String query, int request) async {
+    if (mounted) setState(() => _searching = true);
+    try {
+      final rows = await _api.searchAssortment(query);
+      if (!mounted || request != _searchRequest ||
+          query != _searchController.text.trim()) return;
+      setState(() {
+        _searchResults = rows.where((row) => row['archived'] != true).toList();
+        _searching = false;
+      });
+    } catch (error) {
+      if (!mounted || request != _searchRequest) return;
+      setState(() {
+        _searching = false;
+        _error = 'Не удалось выполнить поиск: $error';
+      });
+    }
+  }
+
+  Future<void> _ensureStoresAndOrganizations() async {
+    final values = await Future.wait([
+      if (_stores.isEmpty) _api.getStores() else Future.value(_stores),
+      if (_organizations.isEmpty) _api.getOrganizations()
+      else Future.value(_organizations),
+    ]);
+    _stores = (values[0] as List<Map<String, dynamic>>)
+        .where((row) => row['archived'] != true).toList();
+    _organizations = (values[1] as List<Map<String, dynamic>>)
+        .where((row) => row['archived'] != true).toList();
   }
 
   List<String> get _groups => _products
@@ -248,15 +296,10 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   List<Map<String, dynamic>> get _filteredProducts {
-    final query = _search.toLowerCase();
-    final source = query.isEmpty
-        ? _products.where((product) => _favoriteIds.contains(_id(product)))
-        : _products;
+    final source = _search.isEmpty ? _products : _searchResults;
     return source.where((product) {
-      final name = product['name']?.toString().toLowerCase() ?? '';
-      final code = product['code']?.toString().toLowerCase() ?? '';
       final group = product['pathName']?.toString().trim() ?? '';
-      return matchesSmartSearch(query, [name, code]) &&
+      return _search.isEmpty ||
           (_selectedGroup == null || group == _selectedGroup);
     }).toList();
   }
@@ -267,7 +310,15 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     setState(() {
       if (!_favoriteIds.add(id)) _favoriteIds.remove(id);
     });
-    await _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList()));
+    if (_favoriteIds.contains(id)) {
+      _favoriteProductCache[id] = product;
+    } else {
+      _favoriteProductCache.remove(id);
+    }
+    await Future.wait([
+      _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList())),
+      _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoriteProductCache)),
+    ]);
   }
 
   void _toggleProduct(Map<String, dynamic> product) {
@@ -287,6 +338,8 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Future<void> _startWriteoff({String? onlyId, bool saveAsList = false}) async {
+    await _ensureStoresAndOrganizations();
+    if (!mounted) return;
     final chosen = onlyId == null
         ? _selected.entries.toList()
         : _selected.entries.where((entry) => entry.key == onlyId).toList();
@@ -575,9 +628,16 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                       child: TextField(
                         controller: _searchController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Поиск товара для списания',
-                          prefixIcon: Icon(Icons.search),
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searching
+                              ? const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox(width: 18, height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2)),
+                                )
+                              : null,
                         ),
                       ),
                     ),
