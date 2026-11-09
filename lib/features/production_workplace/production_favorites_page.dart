@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import '../../utils/smart_search.dart';
 
@@ -20,6 +21,7 @@ class ProductionFavoritesPage extends StatefulWidget {
 
 class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   static const _favoritesKey = 'production_workplace_favorite_plan_ids';
+  static const _favoriteCacheKey = 'production_workplace_favorite_plan_cache';
   static const _defaultsKey = 'production_workplace_plan_defaults';
 
   final MoySkladApiClient _api = MoySkladApiClient();
@@ -28,12 +30,14 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   final TextEditingController _searchController = TextEditingController();
 
   List<Map<String, dynamic>> _plans = [];
+  List<Map<String, dynamic>> _searchResults = [];
   List<Map<String, dynamic>> _stores = [];
   List<Map<String, dynamic>> _organizations = [];
   List<Map<String, dynamic>> _templates = [];
   Set<String> _favoriteIds = {};
   Map<String, Map<String, dynamic>> _planDefaults = {};
   Map<String, List<String>> _favoriteStockLabels = {};
+  Map<String, Map<String, dynamic>> _favoritePlanCache = {};
   Map<String, dynamic> _employeeTechCardConfigs = {};
   String _employeeKey = '';
   String _defaultOrganizationId = '';
@@ -47,20 +51,43 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   bool _savedListsExpanded = false;
   bool _favoritesExpanded = false;
   bool _loading = true;
+  bool _refreshingFavorites = false;
+  bool _searching = false;
   final bool _saving = false;
+  int _searchRequest = 0;
+  Timer? _searchDebounce;
+  String? _searchError;
+  String? _syncMessage;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(() {
-      if (mounted) setState(() => _search = _searchController.text.trim());
+      final value = _searchController.text.trim();
+      if (mounted) setState(() => _search = value);
+      _searchDebounce?.cancel();
+      final request = ++_searchRequest;
+      if (value.length < 2) {
+        if (mounted) {
+          setState(() {
+            _searchResults = [];
+            _searching = false;
+            _searchError = null;
+          });
+        }
+        return;
+      }
+      _searchDebounce = Timer(const Duration(milliseconds: 450), () {
+        _runSearch(value, request);
+      });
     });
     _load();
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -78,55 +105,170 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _syncMessage = null;
     });
     try {
-      if (!await _api.isConfigured) {
-        throw const FormatException(
-          'В настройках LZakup не найдено подключение к МойСклад.',
-        );
-      }
       final values = await Future.wait([
-        _api.getProcessingPlans(),
-        _api.getStores(),
-        _api.getOrganizations(),
         _repository.getTemplates(templateType: 'production'),
+        _repository.loadProfile(),
+        _repository.loadSetting(_favoritesKey),
+        _repository.loadSetting(_favoriteCacheKey),
+        _repository.loadSetting('production_workplace_default_organization_id'),
+        _repository.loadSetting('production_workplace_default_organization_name'),
+        _repository.loadSetting('production_workplace_default_products_store_id'),
+        _repository.loadSetting('production_workplace_default_products_store_name'),
+        _repository.loadSetting('production_workplace_default_materials_store_id'),
+        _repository.loadSetting('production_workplace_default_materials_store_name'),
       ]);
-      _plans = values[0].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _stores = values[1].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _organizations = values[2].where((row) => row['archived'] != true).toList()
-        ..sort((a, b) => (a['name']?.toString() ?? '')
-            .toLowerCase()
-            .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-      _templates = values[3];
-      final profile = await _repository.loadProfile();
+      _templates = values[0] as List<Map<String, dynamic>>;
+      final profile = values[1] as Map<String, dynamic>;
       _employeeKey = _repository.employeeProfileKey(profile);
       _employeeTechCardConfigs =
           await _repository.loadEmployeeTechCardConfigs(_employeeKey);
-      _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
-      _defaultOrganizationName = (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
-      _defaultProductsStoreId = (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
-      _defaultProductsStoreName = (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
-      _defaultMaterialsStoreId = (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
-      _defaultMaterialsStoreName = (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
+      _defaultOrganizationId = (values[4] as String? ?? '').trim();
+      _defaultOrganizationName = (values[5] as String? ?? '').trim();
+      _defaultProductsStoreId = (values[6] as String? ?? '').trim();
+      _defaultProductsStoreName = (values[7] as String? ?? '').trim();
+      _defaultMaterialsStoreId = (values[8] as String? ?? '').trim();
+      _defaultMaterialsStoreName = (values[9] as String? ?? '').trim();
       _planDefaults = await ProductionCardDefaults.load(_repository, _defaultsKey);
-      final rawFavorites = await _repository.loadSetting(_favoritesKey);
-      final decoded = jsonDecode(rawFavorites ?? '[]');
-      _favoriteIds = decoded is List
-          ? decoded.map((value) => value.toString()).toSet()
+
+      final decodedFavorites = jsonDecode(values[2] as String? ?? '[]');
+      _favoriteIds = decodedFavorites is List
+          ? decodedFavorites.map((value) => value.toString()).toSet()
           : <String>{};
-      _selectedIds.removeWhere((id) => !_plans.any((plan) => _id(plan) == id));
-      await _loadFavoriteStocks();
+      _favoritePlanCache = {};
+      try {
+        final decodedCache = jsonDecode(values[3] as String? ?? '{}');
+        if (decodedCache is Map) {
+          for (final entry in decodedCache.entries) {
+            if (entry.value is Map) {
+              _favoritePlanCache[entry.key.toString()] =
+                  Map<String, dynamic>.from(entry.value as Map);
+            }
+          }
+        }
+      } catch (_) {
+        _favoritePlanCache = {};
+      }
+
+      _plans = _favoriteIds
+          .map((id) => _favoritePlanCache[id]?['plan'])
+          .whereType<Map>()
+          .map((plan) => Map<String, dynamic>.from(plan))
+          .toList();
+      _favoriteStockLabels = {
+        for (final id in _favoriteIds)
+          if (_favoritePlanCache[id]?['stockLabels'] is List)
+            id: (_favoritePlanCache[id]!['stockLabels'] as List)
+                .map((value) => value.toString())
+                .toList(),
+      };
+      _selectedIds.removeWhere((id) =>
+          !_plans.any((plan) => _id(plan) == id) &&
+          !_searchResults.any((plan) => _id(plan) == id));
     } catch (error) {
       _error = error.toString();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+
+    if (_error == null) {
+      if (await _api.isConfigured) {
+        _refreshFavorites();
+      } else if (mounted) {
+        setState(() => _syncMessage =
+            'Нет подключения к МойСклад. Показаны сохранённые данные.');
+      }
+    }
+  }
+
+  Future<void> _saveFavoritePlanCache() async {
+    await _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoritePlanCache));
+  }
+
+  Future<void> _refreshFavorites() async {
+    if (_refreshingFavorites || _favoriteIds.isEmpty) return;
+    _refreshingFavorites = true;
+    if (mounted) setState(() => _syncMessage = 'Обновляем избранные техкарты…');
+    try {
+      final ids = _favoriteIds.toList();
+      for (final id in ids) {
+        try {
+          final plan = await _api.getProcessingPlan(id);
+          if (plan['archived'] != true && _favoriteIds.contains(id)) {
+            final previous = _favoritePlanCache[id] ?? <String, dynamic>{};
+            _favoritePlanCache[id] = {
+              ...previous,
+              'plan': plan,
+            };
+          }
+        } catch (_) {
+          // Keep the last locally saved card if it was deleted or is unavailable.
+        }
+      }
+      if (!mounted) return;
+      _plans = _favoriteIds
+          .map((id) => _favoritePlanCache[id]?['plan'])
+          .whereType<Map>()
+          .map((plan) => Map<String, dynamic>.from(plan))
+          .toList();
+      await _saveFavoritePlanCache();
+      await _loadFavoriteStocks();
+      if (mounted) {
+        setState(() => _syncMessage = null);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _syncMessage =
+            'Не удалось обновить избранное. Показаны сохранённые данные.');
+      }
+    } finally {
+      _refreshingFavorites = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _runSearch(String query, int request) async {
+    if (query.length < 2) return;
+    if (mounted) {
+      setState(() {
+        _searching = true;
+        _searchError = null;
+      });
+    }
+    try {
+      final rows = await _api.getProcessingPlans(search: query);
+      if (!mounted || request != _searchRequest ||
+          query != _searchController.text.trim()) return;
+      setState(() {
+        _searchResults = rows.where((row) => row['archived'] != true).toList();
+        _searching = false;
+      });
+    } catch (error) {
+      if (!mounted || request != _searchRequest) return;
+      setState(() {
+        _searching = false;
+        _searchError = 'Не удалось выполнить поиск: $error';
+      });
+    }
+  }
+
+  Future<void> _ensureStoresAndOrganizations() async {
+    if (_stores.isNotEmpty && _organizations.isNotEmpty) return;
+    final values = await Future.wait([
+      _api.getStores(),
+      _api.getOrganizations(),
+    ]);
+    _stores = values[0].where((row) => row['archived'] != true).toList()
+      ..sort((a, b) => (a['name']?.toString() ?? '')
+          .toLowerCase()
+          .compareTo((b['name']?.toString() ?? '').toLowerCase()));
+    _organizations =
+        values[1].where((row) => row['archived'] != true).toList()
+          ..sort((a, b) => (a['name']?.toString() ?? '')
+              .toLowerCase()
+              .compareTo((b['name']?.toString() ?? '').toLowerCase()));
   }
 
   String _formatStockQuantity(double value) {
@@ -233,6 +375,14 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       }
     }
     _favoriteStockLabels = labels;
+    for (final entry in labels.entries) {
+      final previous = _favoritePlanCache[entry.key] ?? <String, dynamic>{};
+      _favoritePlanCache[entry.key] = {
+        ...previous,
+        'stockLabels': entry.value,
+      };
+    }
+    await _saveFavoritePlanCache();
   }
   List<Map<String, dynamic>> _filter(Iterable<Map<String, dynamic>> source) {
     final query = _search.toLowerCase();
@@ -247,11 +397,22 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     final id = _id(plan);
     if (id.isEmpty) return;
     setState(() {
-      if (!_favoriteIds.add(id)) _favoriteIds.remove(id);
+      if (!_favoriteIds.add(id)) {
+        _favoriteIds.remove(id);
+        _favoritePlanCache.remove(id);
+        _favoriteStockLabels.remove(id);
+        _plans.removeWhere((row) => _id(row) == id);
+      } else {
+        _favoritePlanCache[id] = {
+          ...?_favoritePlanCache[id],
+          'plan': plan,
+        };
+        if (!_plans.any((row) => _id(row) == id)) _plans.add(plan);
+      }
     });
     await _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList()));
-    await _loadFavoriteStocks();
-    if (mounted) setState(() {});
+    await _saveFavoritePlanCache();
+    if (_favoriteIds.contains(id)) _refreshFavorites();
   }
 
   Map<String, dynamic> _configFor(Map<String, dynamic> plan) {
@@ -283,6 +444,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   }
 
   Future<void> _editPlanDefaults(Map<String, dynamic> plan) async {
+    await _ensureStoresAndOrganizations();
     final id = _id(plan);
     if (id.isEmpty) return;
     final initial = _configFor(plan);
@@ -328,6 +490,16 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   }
 
   Future<void> _startPlan(Map<String, dynamic> plan) async {
+    try {
+      await _ensureStoresAndOrganizations();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось загрузить склады и организации: $error')),
+        );
+      }
+      return;
+    }
     if (_stores.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -360,19 +532,29 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     if (id.isEmpty) return;
     final addedToFavorites = !_favoriteIds.contains(id);
     setState(() {
-      if (addedToFavorites) _favoriteIds.add(id);
+      if (addedToFavorites) {
+        _favoriteIds.add(id);
+        _favoritePlanCache[id] = {
+          ...?_favoritePlanCache[id],
+          'plan': plan,
+        };
+      }
       if (!_selectedIds.add(id)) _selectedIds.remove(id);
     });
     await _repository.saveSetting(_favoritesKey, jsonEncode(_favoriteIds.toList()));
     if (addedToFavorites) {
-      await _loadFavoriteStocks();
-      if (mounted) setState(() {});
+      await _saveFavoritePlanCache();
+      _refreshFavorites();
     }
   }
 
   Future<void> _createList() async {
-    final selected = _plans
-        .where((plan) => _selectedIds.contains(_id(plan)))
+    final availablePlans = <String, Map<String, dynamic>>{
+      for (final plan in [..._plans, ..._searchResults]) _id(plan): plan,
+    };
+    final selected = _selectedIds
+        .map((id) => availablePlans[id])
+        .whereType<Map<String, dynamic>>()
         .toList();
     if (selected.isEmpty || _saving) return;
     final controller = TextEditingController();
@@ -559,10 +741,10 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final favorites = _filter(
-      _plans.where((plan) => _favoriteIds.contains(_id(plan))),
-    );
-    final allPlans = _filter(_plans);
+    final favorites = _plans
+        .where((plan) => _favoriteIds.contains(_id(plan)))
+        .toList();
+    final allPlans = _filter(_searchResults);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Списки производства'),
@@ -606,6 +788,14 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                         ),
                       ),
                     ),
+                    if (_syncMessage != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(_syncMessage!, style: Theme.of(context).textTheme.bodySmall),
+                        ),
+                      ),
                     Expanded(
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -695,7 +885,22 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
-                            if (allPlans.isEmpty)
+                            if (_search.length < 2)
+                              const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Text('Введи минимум 2 символа для поиска в МойСклад.'),
+                              )
+                            else if (_searching)
+                              const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Center(child: CircularProgressIndicator()),
+                              )
+                            else if (_searchError != null)
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Text(_searchError!),
+                              )
+                            else if (allPlans.isEmpty)
                               const Padding(
                                 padding: EdgeInsets.all(12),
                                 child: Text('По запросу ничего не найдено.'),
