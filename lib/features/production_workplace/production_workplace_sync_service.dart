@@ -548,6 +548,14 @@ class ProductionWorkplaceSyncService {
     );
     final allNotRequired = statuses.isNotEmpty &&
         statuses.every((status) => status == 'not_required');
+    final incompleteCount = statuses
+        .where((status) =>
+            status == 'error' ||
+            status == 'deleted' ||
+            status == 'local' ||
+            status == 'pending' ||
+            status == 'pending_update')
+        .length;
     final recordStatus = hasErrors || hasDeleted
         ? 'error'
         : hasPending
@@ -567,7 +575,7 @@ class ProductionWorkplaceSyncService {
           ? (sentCount == 0
               ? 'Нет новых документов для отправки.'
               : 'Создано или обновлено документов: $sentCount.')
-          : 'Обработано: $sentCount. Пропущено: $skippedCount. Ошибок: ${failedCount + (hasErrors || hasDeleted || hasPending ? 1 : 0)}. Повторная попытка доступна.',
+          : 'Обработано: $sentCount. Пропущено: $skippedCount. Ошибок этой попытки: $failedCount. Незавершённых позиций: $incompleteCount.',
       sentCount: sentCount,
       skippedCount: skippedCount,
       failedCount: failedCount,
