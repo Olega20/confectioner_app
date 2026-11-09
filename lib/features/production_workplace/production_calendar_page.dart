@@ -87,8 +87,41 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
       if (changed && mounted) setState(() => _records = latest);
+      unawaited(_checkSyncedQuantities(latest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
+    }
+  }
+
+  Future<void> _checkSyncedQuantities(
+    List<Map<String, dynamic>> records,
+  ) async {
+    for (final record in records) {
+      if (!_usesProcessingDocument(record)) continue;
+      for (final rawItem in (record['items'] as List? ?? const [])) {
+        if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
+          continue;
+        }
+        final item = Map<String, dynamic>.from(rawItem);
+        final itemId = item['id'] as int?;
+        final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
+        if (itemId == null ||
+            documentId.isEmpty ||
+            _currentProcessingProducts.containsKey(documentId) ||
+            !_quantityCheckingItemIds.add(itemId)) {
+          continue;
+        }
+        try {
+          _currentProcessingProducts[documentId] =
+              await _syncService.getCurrentProcessingProducts(item);
+          _processingQuantityErrors.remove(itemId);
+        } catch (error) {
+          _processingQuantityErrors[itemId] = error.toString();
+        } finally {
+          _quantityCheckingItemIds.remove(itemId);
+          if (mounted) setState(() {});
+        }
+      }
     }
   }
 
