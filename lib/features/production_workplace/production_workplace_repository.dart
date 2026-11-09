@@ -658,7 +658,7 @@ class ProductionWorkplaceRepository {
   Future<Map<String, int>> getStatusCounts() async {
     final db = await _databaseHelper.database;
     final pendingSync = Sqflite.firstIntValue(await db.rawQuery(
-          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'error')",
+          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'error')",
         )) ??
         0;
     final pendingReports = Sqflite.firstIntValue(await db.rawQuery(
