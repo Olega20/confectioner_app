@@ -762,7 +762,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         recordIds.add(await _repository.createRecord(
           workDate: _dateKey(_workDate),
           recordType: recordType,
-          title: _activeTemplate['name']?.toString() ?? 'Работа',
+          title: recordType == 'production' && items.length == 1
+              ? (items.single['item_name']?.toString() ?? 'Работа')
+              : (_activeTemplate['name']?.toString() ?? 'Работа'),
           employeeName: _employeeName,
           employeeRole: _employeeRole,
           items: items,
@@ -827,7 +829,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           skippedCount += syncResult.skippedCount;
           failedCount += syncResult.failedCount;
           errors.addAll(syncResult.errors);
-          if (!syncResult.success) allSucceeded = false;
+          if (!syncResult.success) {
+            allSucceeded = false;
+            if (syncResult.failedCount == 0) failedCount++;
+          }
         }
         final result = ProductionSyncResult(
           success: allSucceeded,
