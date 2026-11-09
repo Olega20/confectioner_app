@@ -34,6 +34,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Map<int, String> _processingQuantityErrors = {};
   final Set<int> _quantityCheckingItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
+  final Set<int> _resumeAttemptedRecordIds = <int>{};
   bool _sendingDayReport = false;
   Timer? _statusRefreshTimer;
 
@@ -87,10 +88,44 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
       if (changed && mounted) setState(() => _records = latest);
+      _resumeInterruptedSyncs(latest);
       unawaited(_checkSyncedQuantities(latest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
     }
+  }
+
+  void _resumeInterruptedSyncs(
+    List<Map<String, dynamic>> records,
+  ) {
+    for (final record in records) {
+      final recordId = record['id'] as int?;
+      if (recordId == null ||
+          _resumeAttemptedRecordIds.contains(recordId) ||
+          ProductionWorkplaceSyncService.isRecordSyncing(recordId)) {
+        continue;
+      }
+      final recordStatus = record['sync_status']?.toString();
+      final items = (record['items'] as List? ?? const []);
+      final needsResume = recordStatus == 'sending' ||
+          recordStatus == 'checking' ||
+          items.any((item) =>
+              item is Map &&
+              ['pending_check', 'sending', 'checking']
+                  .contains(item['sync_status']?.toString()));
+      if (!needsResume) continue;
+      _resumeAttemptedRecordIds.add(recordId);
+      unawaited(_resumeInterruptedRecord(recordId));
+    }
+  }
+
+  Future<void> _resumeInterruptedRecord(int recordId) async {
+    try {
+      await _syncService.syncRecord(recordId);
+    } catch (_) {
+      // Keep the persisted verification/error state visible in the calendar.
+    }
+    await _refreshSyncStatuses();
   }
 
   Future<void> _checkSyncedQuantities(
@@ -155,6 +190,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _records = _listMode
           ? await _repository.getAllRecords()
           : await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      _resumeInterruptedSyncs(_records);
       _currentProcessingProducts.clear();
       _processingQuantityErrors.clear();
       _quantityCheckingItemIds.clear();
