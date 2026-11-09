@@ -334,6 +334,16 @@ class ProductionWorkplaceSyncService {
               statusCode: 404,
             );
           }
+          if (itemStatus == 'pending' && existing['applicable'] == true) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'synced',
+              documentId: linkedDocumentId,
+              documentHref: _documentHref(existing),
+            );
+            sentCount++;
+            continue;
+          }
           if (existing['applicable'] == true) {
             await _api.unpostLoss(linkedId);
           }
@@ -443,7 +453,8 @@ class ProductionWorkplaceSyncService {
       final linkedDocumentId = _text(item['moysklad_document_id']);
       final itemStatus = _text(item['sync_status']);
       final shouldUpdate = linkedDocumentId.isNotEmpty &&
-          (itemStatus == 'pending_update' ||
+          (itemStatus == 'pending' ||
+              itemStatus == 'pending_update' ||
               itemStatus == 'error' ||
               itemStatus == 'deleted' ||
               itemStatus == 'pending_check');
