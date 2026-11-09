@@ -248,13 +248,17 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     try {
       final rows = await _api.getProcessingPlans(search: query);
       if (!mounted || request != _searchRequest ||
-          query != _searchController.text.trim()) return;
+          query != _searchController.text.trim()) {
+        return;
+      }
       setState(() {
         _searchResults = rows.where((row) => row['archived'] != true).toList();
         _searching = false;
       });
     } catch (error) {
-      if (!mounted || request != _searchRequest) return;
+      if (!mounted || request != _searchRequest) {
+        return;
+      }
       setState(() {
         _searching = false;
         _searchError = 'Не удалось выполнить поиск: $error';
