@@ -185,7 +185,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         (record['items'] as List? ?? const []).any(
           (item) => item is Map && item['sync_status']?.toString() == 'deleted',
         );
-    if (hasDeletedOperations) return 'Техоперации в корзине';
+    if (hasDeletedOperations) return 'Ошибка синхронизации';
     switch (record['sync_status']?.toString()) {
       case 'synced':
         return 'Синхронизировано';
@@ -208,7 +208,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       case 'error':
         return 'Ошибка отправки';
       case 'deleted':
-        return 'Техоперация в корзине';
+        return 'Ошибка синхронизации: документ удалён в МойСклад';
       case 'pending':
       case 'pending_update':
       case 'local':
@@ -257,7 +257,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final items = (record['items'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
-        .where((item) => item['sync_status']?.toString() != 'deleted')
         .toList();
     final lines = <String>[
       '${record['employeeRole'] ?? record['employee_role'] ?? 'Сотрудник'} '
@@ -329,7 +328,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     for (final record in records) {
       final items = (record['items'] as List? ?? const [])
           .whereType<Map>()
-          .where((item) => item['sync_status']?.toString() != 'deleted');
+;
       for (final raw in items) {
         final item = Map<String, dynamic>.from(raw);
         final name = item['item_name']?.toString().trim().isNotEmpty == true
@@ -354,7 +353,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
               ...record,
               'items': (record['items'] as List? ?? const [])
                   .whereType<Map>()
-                  .where((item) => item['sync_status']?.toString() != 'deleted')
                   .toList(),
             })
         .where((record) => (record['items'] as List).isNotEmpty)
@@ -1084,10 +1082,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         final item = Map<String, dynamic>.from(rawItem);
         if (item['sync_status']?.toString() == 'deleted') {
           hasDeletedOperations = true;
-          deletedItems.add({'record': sourceRecord, 'item': item});
-        } else {
-          activeItems.add(item);
         }
+        activeItems.add(item);
       }
       if (activeItems.isNotEmpty) {
         activeRecords.add({
