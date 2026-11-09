@@ -372,10 +372,14 @@ class ProductionWorkplaceSyncService {
         sentCount++;
       } catch (error) {
         if (_isMissingMoySkladDocument(error)) {
+          failedCount++;
+          final message = error.toString();
+          errors.add('Списание: $message');
           for (final itemId in writeoffIds) {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'deleted',
+              error: message,
             );
           }
         } else {
@@ -507,9 +511,13 @@ class ProductionWorkplaceSyncService {
         sentCount++;
       } catch (error) {
         if (_isMissingMoySkladDocument(error)) {
+          failedCount++;
+          final message = error.toString();
+          errors.add('${_text(item['item_name'])}: $message');
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
             status: 'deleted',
+            error: message,
           );
         } else {
           failedCount++;
@@ -533,13 +541,14 @@ class ProductionWorkplaceSyncService {
         .map((item) => _text(item['sync_status']))
         .toList();
     final hasErrors = statuses.contains('error');
+    final hasDeleted = statuses.contains('deleted');
     final hasPending = statuses.any(
       (status) =>
           status == 'local' || status == 'pending' || status == 'pending_update',
     );
     final allNotRequired = statuses.isNotEmpty &&
         statuses.every((status) => status == 'not_required');
-    final recordStatus = hasErrors
+    final recordStatus = hasErrors || hasDeleted
         ? 'error'
         : hasPending
             ? 'pending'
@@ -553,12 +562,12 @@ class ProductionWorkplaceSyncService {
     );
 
     return ProductionSyncResult(
-      success: failedCount == 0,
-      message: failedCount == 0
+      success: failedCount == 0 && !hasErrors && !hasDeleted && !hasPending,
+      message: failedCount == 0 && !hasErrors && !hasDeleted && !hasPending
           ? (sentCount == 0
               ? 'Нет новых документов для отправки.'
               : 'Создано или обновлено документов: $sentCount.')
-          : 'Обработано: $sentCount. Ошибок: $failedCount. Повторная попытка доступна.',
+          : 'Обработано: $sentCount. Пропущено: $skippedCount. Ошибок: ${failedCount + (hasErrors || hasDeleted || hasPending ? 1 : 0)}. Повторная попытка доступна.',
       sentCount: sentCount,
       skippedCount: skippedCount,
       failedCount: failedCount,
