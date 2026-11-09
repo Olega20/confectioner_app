@@ -259,6 +259,7 @@ class ProductionWorkplaceSyncService {
           status == 'local' ||
           status == 'pending' ||
           status == 'pending_update' ||
+          status == 'pending_check' ||
           status == 'error' ||
           status == 'deleted';
     });
@@ -436,7 +437,8 @@ class ProductionWorkplaceSyncService {
       final shouldUpdate = linkedDocumentId.isNotEmpty &&
           (itemStatus == 'pending_update' ||
               itemStatus == 'error' ||
-              itemStatus == 'deleted');
+              itemStatus == 'deleted' ||
+              itemStatus == 'pending_check');
       if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
         skippedCount++;
         continue;
@@ -581,7 +583,10 @@ class ProductionWorkplaceSyncService {
     final hasDeleted = statuses.contains('deleted');
     final hasPending = statuses.any(
       (status) =>
-          status == 'local' || status == 'pending' || status == 'pending_update',
+          status == 'local' ||
+          status == 'pending' ||
+          status == 'pending_update' ||
+          status == 'pending_check',
     );
     final allNotRequired = statuses.isNotEmpty &&
         statuses.every((status) => status == 'not_required');
@@ -591,7 +596,8 @@ class ProductionWorkplaceSyncService {
             status == 'deleted' ||
             status == 'local' ||
             status == 'pending' ||
-            status == 'pending_update')
+            status == 'pending_update' ||
+            status == 'pending_check')
         .length;
     final recordStatus = hasErrors || hasDeleted
         ? 'error'
