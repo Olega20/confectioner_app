@@ -119,7 +119,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _quantityCheckingItemIds.clear();
       final quantityChecks = <Future<void>>[];
       for (final record in _records) {
-        if (_listMode || !_usesProcessingDocument(record)) continue;
+        if (!_usesProcessingDocument(record)) continue;
         for (final rawItem in (record['items'] as List? ?? const [])) {
           if (rawItem is! Map) continue;
           final item = Map<String, dynamic>.from(rawItem);
@@ -810,17 +810,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (_usesProcessingDocument(record)) {
       for (final item in items) {
         final itemId = item['id'] as int?;
-        if (itemId == null ||
-            item['sync_status']?.toString() != 'synced' ||
-            (item['moysklad_document_id']?.toString().trim() ?? '').isEmpty) {
-          continue;
-        }
-        try {
+        if (itemId == null) continue;
+        final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
+        if (documentId.isNotEmpty &&
+            _currentProcessingProducts.containsKey(documentId)) {
           currentProcessingProducts[itemId] =
-              await _syncService.getCurrentProcessingProducts(item);
-        } catch (error) {
-          processingQuantityErrors[itemId] = error.toString();
+              _currentProcessingProducts[documentId]!;
         }
+        final error = _processingQuantityErrors[itemId];
+        if (error != null) processingQuantityErrors[itemId] = error;
       }
     }
     if (!mounted) return;
@@ -962,7 +960,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                 Text(
                                   currentProcessingProducts[item['id']]?.isEmpty == true
                                       ? 'В МойСклад: позиции не найдены'
-                                      : 'Количество из МойСклад пока не загружено.',
+                                      : _quantityCheckingItemIds.contains(item['id'])
+                                          ? 'Сверяем'
+                                          : 'Количество из МойСклад пока не загружено.',
                                   style: TextStyle(
                                     color: Theme.of(context).colorScheme.error,
                                     fontWeight: FontWeight.w600,
