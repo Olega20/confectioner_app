@@ -272,8 +272,10 @@ class ProductionWorkplaceSyncService {
           .map((item) => item['id'] as int)
           .toSet();
       groupedWriteoffItemIds.addAll(writeoffIds);
+      var groupedCreateAttempted = false;
+      String? groupedResolvedDocumentId;
       try {
-                final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
+        final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
         final positionPayloads = <Map<String, dynamic>>[];
         Map<String, dynamic>? payload;
         String? storeKey;
@@ -346,13 +348,21 @@ class ProductionWorkplaceSyncService {
           }
         } else {
           document = await _api.findLossByExternalCode(groupedExternalCode);
+          if (document == null && allWriteoffItems.any((item) => _text(item['sync_status']) == 'pending_check')) {
+            throw const FormatException(
+              'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
+            );
+          }
           if (document == null &&
               allWriteoffItems.any((item) => _text(item['sync_status']) == 'deleted')) {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          document ??= await _api.createLoss(groupedPayload);
+          if (document == null) {
+            groupedCreateAttempted = true;
+            document = await _api.createLoss(groupedPayload);
+          }
         }
         var documentId = _documentId(document);
         if (documentId.isEmpty) {
@@ -367,6 +377,7 @@ class ProductionWorkplaceSyncService {
             'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
           );
         }
+        groupedResolvedDocumentId = documentId;
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
@@ -390,28 +401,25 @@ class ProductionWorkplaceSyncService {
         }
         sentCount++;
       } catch (error) {
-        if (_isMissingMoySkladDocument(error)) {
-          failedCount++;
-          final message = error.toString();
-          errors.add('Списание: $message');
-          for (final itemId in writeoffIds) {
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'error',
-              error: message,
-            );
-          }
-        } else {
-          failedCount++;
-          final message = error.toString();
-          errors.add('Списание: $message');
-          for (final itemId in writeoffIds) {
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'error',
-              error: message,
-            );
-          }
+        failedCount++;
+        final message = error.toString();
+        final isAmbiguousCreate = groupedCreateAttempted &&
+            groupedResolvedDocumentId == null &&
+            (error is MoySkladApiException &&
+                (error.statusCode == null || error.statusCode == 503) ||
+                error is FormatException);
+        final needsResultCheck = groupedResolvedDocumentId == null &&
+            (isAmbiguousCreate ||
+                allWriteoffItems.any(
+                  (item) => _text(item['sync_status']) == 'pending_check',
+                ));
+        errors.add('Списание: $message');
+        for (final itemId in writeoffIds) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: needsResultCheck ? 'pending_check' : 'error',
+            error: message,
+          );
         }
       }
     }
