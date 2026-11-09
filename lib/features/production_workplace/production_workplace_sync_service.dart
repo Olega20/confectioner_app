@@ -217,7 +217,29 @@ class ProductionWorkplaceSyncService {
     return verified;
   }
 
+  static final Set<int> _activeRecordIds = <int>{};
+
+  static bool isRecordSyncing(int recordId) =>
+      _activeRecordIds.contains(recordId);
+
   Future<ProductionSyncResult> syncRecord(int recordId) async {
+    if (!_activeRecordIds.add(recordId)) {
+      return const ProductionSyncResult(
+        success: true,
+        message: 'Синхронизация этой записи уже выполняется.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+      );
+    }
+    try {
+      return await _syncRecordInternal(recordId);
+    } finally {
+      _activeRecordIds.remove(recordId);
+    }
+  }
+
+  Future<ProductionSyncResult> _syncRecordInternal(int recordId) async {
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
       return const ProductionSyncResult(
