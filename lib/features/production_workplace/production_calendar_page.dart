@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -34,12 +35,61 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Set<int> _quantityCheckingItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
   bool _sendingDayReport = false;
+  Timer? _statusRefreshTimer;
 
   @override
   void initState() {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
+    _statusRefreshTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _refreshSyncStatuses(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _statusRefreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshSyncStatuses() async {
+    if (!mounted || _loading) return;
+    try {
+      final latest = _listMode
+          ? await _repository.getAllRecords()
+          : await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      var changed = latest.length != _records.length;
+      if (!changed) {
+        for (var i = 0; i < latest.length; i++) {
+          if (latest[i]['updated_at'] != _records[i]['updated_at'] ||
+              latest[i]['sync_status'] != _records[i]['sync_status']) {
+            changed = true;
+            break;
+          }
+          final oldItems = (_records[i]['items'] as List? ?? const []);
+          final newItems = (latest[i]['items'] as List? ?? const []);
+          if (oldItems.length != newItems.length) {
+            changed = true;
+            break;
+          }
+          for (var j = 0; j < newItems.length; j++) {
+            if (oldItems[j] is Map &&
+                newItems[j] is Map &&
+                (oldItems[j] as Map)['sync_status'] !=
+                    (newItems[j] as Map)['sync_status']) {
+              changed = true;
+              break;
+            }
+          }
+          if (changed) break;
+        }
+      }
+      if (changed && mounted) setState(() => _records = latest);
+    } catch (_) {
+      // Keep the current calendar if a local refresh fails.
+    }
   }
 
   String _dateKey(DateTime date) =>
@@ -203,6 +253,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
     if (items.any((item) => item is Map && item['id'] is int && _quantityCheckingItemIds.contains(item['id'] as int))) return 'Сверяем';
+    if (items.any((rawItem) {
+      if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') return false;
+      final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
+      if (documentId.isEmpty) return false;
+      final item = Map<String, dynamic>.from(rawItem);
+      return (_currentProcessingProducts[documentId] ?? const <Map<String, dynamic>>[])
+          .any((product) => _processingQuantityDiffers(item, product));
+    })) return 'Не совпадает';
+
     if (record['sync_status']?.toString() == 'checking') return 'Сверяем';
     if (record['sync_status']?.toString() == 'sending') return 'Отправляем';
     switch (record['sync_status']?.toString()) {
