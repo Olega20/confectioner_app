@@ -378,8 +378,9 @@ class ProductionWorkplaceSyncService {
           for (final itemId in writeoffIds) {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
-              status: 'deleted',
+              status: 'error',
               error: message,
+              clearDocumentLink: true,
             );
           }
         } else {
@@ -516,8 +517,9 @@ class ProductionWorkplaceSyncService {
           errors.add('${_text(item['item_name'])}: $message');
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
-            status: 'deleted',
+            status: 'error',
             error: message,
+            clearDocumentLink: true,
           );
         } else {
           failedCount++;
