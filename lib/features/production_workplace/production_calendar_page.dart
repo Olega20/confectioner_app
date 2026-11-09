@@ -93,7 +93,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           }());
         }
       }
-      await Future.wait(quantityChecks);
+      // Show the locally stored calendar immediately. Remote quantity checks
+      // are supplementary and must not hold the whole calendar behind the network.
+      Future.wait(quantityChecks).then((_) {
+        if (mounted) setState(() {});
+      });
     } catch (error) {
       _error = error.toString();
     } finally {
