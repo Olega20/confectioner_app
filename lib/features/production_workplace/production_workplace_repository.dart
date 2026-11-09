@@ -391,7 +391,7 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final records = await db.query(
       'production_records',
-      where: "sync_status IN ('local', 'pending', 'pending_update', 'error')",
+      where: "sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'error')",
       orderBy: 'work_date, id',
     );
     final result = <Map<String, dynamic>>[];
