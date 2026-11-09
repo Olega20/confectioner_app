@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -815,70 +816,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
 
       if (sendNow == true && mounted) {
-        var sentCount = 0;
-        var skippedCount = 0;
-        var failedCount = 0;
-        final errors = <String>[];
-        var allSucceeded = true;
-        // Keep the batch sequential. Each record has its own externalCode,
-        // so an interrupted batch can safely resume without duplicating
-        // documents that MoySklad has already accepted.
-        for (final recordId in recordIds) {
-          final syncResult = await _syncService.syncRecord(recordId);
-          sentCount += syncResult.sentCount;
-          skippedCount += syncResult.skippedCount;
-          failedCount += syncResult.failedCount;
-          errors.addAll(syncResult.errors);
-          if (!syncResult.success) {
-            allSucceeded = false;
-            if (syncResult.failedCount == 0) failedCount++;
-          }
-        }
-        final result = ProductionSyncResult(
-          success: allSucceeded,
-          message: allSucceeded
-              ? 'Успешно оприходовано: $sentCount.'
-              : 'Успешно оприходовано: $sentCount. Пропущено: $skippedCount. Ошибок: $failedCount. Остальные работы сохранены и доступны для повторной синхронизации.',
-          sentCount: sentCount,
-          skippedCount: skippedCount,
-          failedCount: failedCount,
-          errors: errors,
-        );
-        if (mounted) {
-          await showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(result.success ? 'Результат отправки' : 'Есть ошибки'),
-              content: Text(result.message +
-                  (result.errors.isEmpty ? '' : '\n\n${result.errors.join('\n')}')),
-              actions: [
-                if (result.errors.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(
-                          text: result.errors.join('\n'),
-                        ),
-                      );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Ошибка МойСклад скопирована.'),
-                          ),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Копировать ошибку'),
-                  ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('ОК'),
-                ),
-              ],
-            ),
-          );
-        }
+        Navigator.pop(context, true);
+        unawaited(_syncRecordsInBackground(recordIds));
+        return;
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -886,7 +826,6 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           ),
         );
       }
-      if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -895,6 +834,17 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _syncRecordsInBackground(List<int> recordIds) async {
+    // Keep requests sequential; each local record exposes its own progress.
+    for (final recordId in recordIds) {
+      try {
+        await _syncService.syncRecord(recordId);
+      } catch (_) {
+        // Detailed failure states are persisted by the sync service.
+      }
     }
   }
 
