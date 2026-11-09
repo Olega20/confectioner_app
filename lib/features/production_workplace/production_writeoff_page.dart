@@ -268,23 +268,27 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
       });
     } catch (error) {
       if (!mounted || request != _searchRequest) return;
-      setState(() {
-        _searching = false;
-        _error = 'Не удалось выполнить поиск: $error';
-      });
+      setState(() => _searching = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось выполнить поиск: $error')),
+      );
     }
   }
 
   Future<void> _ensureStoresAndOrganizations() async {
-    final values = await Future.wait([
-      if (_stores.isEmpty) _api.getStores() else Future.value(_stores),
-      if (_organizations.isEmpty) _api.getOrganizations()
-      else Future.value(_organizations),
-    ]);
-    _stores = (values[0] as List<Map<String, dynamic>>)
-        .where((row) => row['archived'] != true).toList();
-    _organizations = (values[1] as List<Map<String, dynamic>>)
-        .where((row) => row['archived'] != true).toList();
+    try {
+      final values = await Future.wait([
+        if (_stores.isEmpty) _api.getStores() else Future.value(_stores),
+        if (_organizations.isEmpty) _api.getOrganizations()
+        else Future.value(_organizations),
+      ]);
+      _stores = (values[0] as List<Map<String, dynamic>>)
+          .where((row) => row['archived'] != true).toList();
+      _organizations = (values[1] as List<Map<String, dynamic>>)
+          .where((row) => row['archived'] != true).toList();
+    } catch (_) {
+      // Keep the local favorites usable if MoySklad is temporarily unavailable.
+    }
   }
 
   List<String> get _groups => _products
