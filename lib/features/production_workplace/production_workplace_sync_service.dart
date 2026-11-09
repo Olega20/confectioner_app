@@ -285,6 +285,12 @@ class ProductionWorkplaceSyncService {
           .map((item) => item['id'] as int)
           .toSet();
       groupedWriteoffItemIds.addAll(writeoffIds);
+      for (final itemId in writeoffIds) {
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'sending',
+        );
+      }
       var groupedCreateAttempted = false;
       String? groupedResolvedDocumentId;
       try {
