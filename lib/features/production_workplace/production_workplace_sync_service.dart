@@ -443,6 +443,8 @@ class ProductionWorkplaceSyncService {
       }
 
       final externalCode = 'lzakup-workplace-$recordId-$itemId';
+      var createAttempted = false;
+      String? resolvedDocumentId;
       try {
         final payload = _buildPayload(
           item: item,
@@ -497,14 +499,22 @@ class ProductionWorkplaceSyncService {
           document = itemType == 'writeoff'
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
+          if (document == null && itemStatus == 'pending_check') {
+            throw const FormatException(
+              'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
+            );
+          }
           if (document == null && itemStatus == 'deleted') {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          document ??= itemType == 'writeoff'
-              ? await _api.createLoss(payload)
-              : await _api.createProcessing(payload);
+          if (document == null) {
+            createAttempted = true;
+            document = itemType == 'writeoff'
+                ? await _api.createLoss(payload)
+                : await _api.createProcessing(payload);
+          }
         }
 
         var documentId = _documentId(document);
@@ -522,6 +532,7 @@ class ProductionWorkplaceSyncService {
             'МойСклад ответил без ID документа. Проверь документ в МойСклад перед повторной отправкой.',
           );
         }
+        resolvedDocumentId = documentId;
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
           status: 'pending',
@@ -541,25 +552,20 @@ class ProductionWorkplaceSyncService {
         );
         sentCount++;
       } catch (error) {
-        if (_isMissingMoySkladDocument(error)) {
-          failedCount++;
-          final message = error.toString();
-          errors.add('${_text(item['item_name'])}: $message');
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'error',
-            error: message,
-          );
-        } else {
-          failedCount++;
-          final message = error.toString();
-          errors.add('${_text(item['item_name'])}: $message');
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'error',
-            error: message,
-          );
-        }
+        failedCount++;
+        final message = error.toString();
+        final isAmbiguousCreate = createAttempted &&
+            resolvedDocumentId == null &&
+            error is MoySkladApiException &&
+            (error.statusCode == null || error.statusCode == 503);
+        final needsResultCheck = resolvedDocumentId == null &&
+            (isAmbiguousCreate || itemStatus == 'pending_check');
+        errors.add('${_text(item['item_name'])}: $message');
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: needsResultCheck ? 'pending_check' : 'error',
+          error: message,
+        );
       }
     }
 
