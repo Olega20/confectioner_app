@@ -520,12 +520,6 @@ class ProductionWorkplaceRepository {
       {
         'sync_status': status,
         'sync_error': error,
-        ...?(clearDocumentLink
-            ? {
-                'moysklad_document_id': null,
-                'moysklad_document_href': null,
-              }
-            : null),
         ...?(documentId == null ? null : {'moysklad_document_id': documentId}),
         ...?(documentHref == null ? null : {'moysklad_document_href': documentHref}),
         'updated_at': _now(),
@@ -549,6 +543,12 @@ class ProductionWorkplaceRepository {
       {
         'sync_status': status,
         'sync_error': error,
+        ...?(clearDocumentLink
+            ? {
+                'moysklad_document_id': null,
+                'moysklad_document_href': null,
+              }
+            : null),
         ...?(documentId == null ? null : {'moysklad_document_id': documentId}),
         ...?(documentHref == null ? null : {'moysklad_document_href': documentHref}),
       },
