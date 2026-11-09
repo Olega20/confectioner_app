@@ -254,21 +254,25 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     }
   }
 
-  Future<void> _ensureStoresAndOrganizations() async {
-    if (_stores.isNotEmpty && _organizations.isNotEmpty) return;
-    final values = await Future.wait([
-      _api.getStores(),
-      _api.getOrganizations(),
-    ]);
-    _stores = values[0].where((row) => row['archived'] != true).toList()
+  Future<void> _ensureStores() async {
+    if (_stores.isNotEmpty) return;
+    _stores = (await _api.getStores())
+        .where((row) => row['archived'] != true)
+        .toList()
       ..sort((a, b) => (a['name']?.toString() ?? '')
           .toLowerCase()
           .compareTo((b['name']?.toString() ?? '').toLowerCase()));
-    _organizations =
-        values[1].where((row) => row['archived'] != true).toList()
-          ..sort((a, b) => (a['name']?.toString() ?? '')
-              .toLowerCase()
-              .compareTo((b['name']?.toString() ?? '').toLowerCase()));
+  }
+
+  Future<void> _ensureStoresAndOrganizations() async {
+    await _ensureStores();
+    if (_organizations.isNotEmpty) return;
+    _organizations = (await _api.getOrganizations())
+        .where((row) => row['archived'] != true)
+        .toList()
+      ..sort((a, b) => (a['name']?.toString() ?? '')
+          .toLowerCase()
+          .compareTo((b['name']?.toString() ?? '').toLowerCase()));
   }
 
   String _formatStockQuantity(double value) {
@@ -491,7 +495,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
 
   Future<void> _startPlan(Map<String, dynamic> plan) async {
     try {
-      await _ensureStoresAndOrganizations();
+      await _ensureStores();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -534,6 +538,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     setState(() {
       if (addedToFavorites) {
         _favoriteIds.add(id);
+        if (!_plans.any((row) => _id(row) == id)) _plans.add(plan);
         _favoritePlanCache[id] = {
           ...?_favoritePlanCache[id],
           'plan': plan,
