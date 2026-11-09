@@ -558,8 +558,9 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
-            error is MoySkladApiException &&
-            (error.statusCode == null || error.statusCode == 503);
+            (error is MoySkladApiException &&
+                (error.statusCode == null || error.statusCode == 503) ||
+                error is FormatException);
         final needsResultCheck = resolvedDocumentId == null &&
             (isAmbiguousCreate || itemStatus == 'pending_check');
         errors.add('${_text(item['item_name'])}: $message');
