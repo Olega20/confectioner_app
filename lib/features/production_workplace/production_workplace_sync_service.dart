@@ -176,6 +176,15 @@ class ProductionWorkplaceSyncService {
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
 
+  bool _isAmbiguousCreateFailure(Object error) {
+    if (error is FormatException) return true;
+    if (error is! MoySkladApiException) return false;
+    final statusCode = error.statusCode;
+    return statusCode == null ||
+        statusCode >= 500 ||
+        (statusCode >= 200 && statusCode < 300);
+  }
+
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
@@ -402,9 +411,7 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final isAmbiguousCreate = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
-            (error is MoySkladApiException &&
-                (error.statusCode == null || error.statusCode == 503) ||
-                error is FormatException);
+            _isAmbiguousCreateFailure(error);
         final needsResultCheck = groupedResolvedDocumentId == null &&
             (isAmbiguousCreate ||
                 allWriteoffItems.any(
@@ -574,9 +581,7 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
-            (error is MoySkladApiException &&
-                (error.statusCode == null || error.statusCode == 503) ||
-                error is FormatException);
+            _isAmbiguousCreateFailure(error);
         final needsResultCheck = resolvedDocumentId == null &&
             (isAmbiguousCreate || itemStatus == 'pending_check');
         errors.add('${_text(item['item_name'])}: $message');
