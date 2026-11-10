@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'production_calendar_page.dart';
 import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
-import '../purchases/quantity_keyboard.dart';
+import '../../widgets/quantity_keyboard.dart';
 import 'production_catalog_browser_page.dart';
 import 'production_templates_page.dart';
 import 'production_workplace_repository.dart';
