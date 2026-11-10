@@ -984,12 +984,28 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Future<void> _syncRecord(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
     if (recordId == null || _syncingRecordIds.contains(recordId)) return;
+    final recordItems = (record['items'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final hasUnresolvedCreate = recordItems.any(
+      (item) => item['sync_status']?.toString() == 'pending_check',
+    );
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Синхронизировать запись?'),
-        content: const Text(
-          'Списание будет отправлено одним документом, остальные операции — отдельными документами. После отправки документы будут автоматически проведены в МойСклад.',
+        title: Text(
+          hasUnresolvedCreate
+              ? 'Проверить и повторить отправку?'
+              : 'Синхронизировать запись?',
+        ),
+        content: Text(
+          hasUnresolvedCreate
+              ? 'У некоторых позиций результат прошлой отправки не подтверждён. '
+                  'Сначала проверь в МойСклад, не появились ли эти документы. '
+                  'Продолжая, ты разрешаешь повторную попытку: приложение сначала '
+                  'поищет документ по externalCode и только при отсутствии создаст новый. '
+                  'Если документ уже создан, но ещё не находится поиском API, возможен дубль.'
+              : 'Списание будет отправлено одним документом, остальные операции — отдельными документами. После отправки документы будут автоматически проведены в МойСклад.',
         ),
         actions: [
           TextButton(
@@ -998,12 +1014,33 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Начать отправку'),
+            child: Text(
+              hasUnresolvedCreate ? 'Проверить и повторить' : 'Начать отправку',
+            ),
           ),
         ],
       ),
     );
     if (approved != true || !mounted) return;
+
+    if (hasUnresolvedCreate) {
+      // Explicit user confirmation is required before resetting an ambiguous
+      // create. The sync service still searches MoySklad by externalCode first.
+      for (final item in recordItems) {
+        if (item['sync_status']?.toString() != 'pending_check') continue;
+        final itemId = item['id'] as int?;
+        if (itemId == null) continue;
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'local',
+        );
+      }
+      await _repository.updateRecordSyncStatus(
+        recordId: recordId,
+        status: 'pending',
+        error: null,
+      );
+    }
 
     setState(() => _syncingRecordIds.add(recordId));
     ScaffoldMessenger.of(context).showSnackBar(
