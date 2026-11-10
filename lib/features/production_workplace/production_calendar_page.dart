@@ -295,6 +295,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
               break;
             }
           }
+          targetRecord ??= await _repository.getRecordById(targetId);
           if (targetRecord != null) {
             _initialRecordOpened = true;
             _expandedRecordIds.add(targetId);
