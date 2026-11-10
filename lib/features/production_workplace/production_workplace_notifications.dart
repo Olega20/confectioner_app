@@ -386,6 +386,7 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> enqueueSyncAll() async {
+    await initializeBackgroundTasks();
     await Workmanager().registerOneOffTask(
       'production-sync-from-notification',
       _syncTaskName,
@@ -469,6 +470,7 @@ void productionWorkmanagerDispatcher() {
       );
       var completedItems = 0;
       var sent = 0;
+      var retryNeeded = false;
       final syncService = ProductionWorkplaceSyncService();
       for (final record in pendingRecords) {
         final recordId = record['id'] as int?;
@@ -480,6 +482,11 @@ void productionWorkmanagerDispatcher() {
           try {
             final result = await syncService.syncRecord(recordId);
             sent += result.sentCount;
+            // Another foreground/worker attempt owns this record. Retry this
+            // WorkManager task rather than silently declaring the queue done.
+            if (result.skippedCount > 0 && result.sentCount == 0) {
+              retryNeeded = true;
+            }
           } catch (_) {
             // The sync service persists the detailed error and ambiguity state.
           }
@@ -504,7 +511,7 @@ void productionWorkmanagerDispatcher() {
       } catch (_) {
         // Keep the successful sync result even if Android cannot show it.
       }
-      return true;
+      return !retryNeeded;
     } catch (_) {
       try {
         await notifications.refreshPendingNotification();
