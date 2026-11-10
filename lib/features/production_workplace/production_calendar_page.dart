@@ -2025,6 +2025,17 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     }
   }
 
+  Future<void> _syncSavedRecord(int recordId) async {
+    try {
+      await _syncService.syncRecord(recordId);
+    } catch (_) {
+      // The record remains queued and can be retried from the calendar.
+    }
+    try {
+      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+    } catch (_) {}
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     if (_items.isEmpty) {
@@ -2151,23 +2162,16 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
           ),
         );
         if (send == true && mounted) {
-          final result = await _syncService.syncRecord(recordId);
-          if (mounted) {
-            await showDialog<void>(              context: context,
-              builder: (context) => AlertDialog(
-                title: Text(result.success ? 'Обновление завершено' : 'Есть ошибки'),
-                content: Text(result.message +
-                    (result.errors.isEmpty
-                        ? ''
-                        : '\n\n${result.errors.join('\n')}')),
-                actions: [                  FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('ОК'),
-                  ),
-                ],
-              ),
-            );
+          // Save first, return to the calendar immediately, and perform the
+          // network operation independently from the editor route lifecycle.
+          try {
+            await ProductionWorkplaceNotifications.instance
+                .initializeBackgroundTasks();
+            await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+          } catch (_) {
+            // Foreground sync below remains available without WorkManager.
           }
+          unawaited(_syncSavedRecord(recordId));
         }
       }
       if (mounted) Navigator.pop(context, true);
