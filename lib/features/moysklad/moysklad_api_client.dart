@@ -408,7 +408,11 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> _getCachedMap(String path) async {
     try {
       final response = await _request(path);
-      await _saveCatalogCache(path, response);
+      try {
+        await _saveCatalogCache(path, response);
+      } catch (_) {
+        // A cache write failure must not discard a fresh API response.
+      }
       return response;
     } catch (_) {
       final cached = await _readCatalogCache(path);
@@ -438,7 +442,13 @@ class MoySkladApiClient {
         if (page.length < pageSize) break;
         offset += page.length;
       }
-      if (cacheOffline) await _saveCatalogCache(path, rows);
+      if (cacheOffline) {
+        try {
+          await _saveCatalogCache(path, rows);
+        } catch (_) {
+          // Keep fresh catalog data usable even if local cache storage fails.
+        }
+      }
       return rows;
     } catch (_) {
       if (!cacheOffline) rethrow;
