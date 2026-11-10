@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Shared application calendar picker, styled like the calendar on the home screen.
 /// Monday is always the first weekday.
-Future<DateTime?> showLzakupDatePicker({
+Future<DateTime?> showAppDatePicker({
   required BuildContext context,
   required DateTime initialDate,
   required DateTime firstDate,
