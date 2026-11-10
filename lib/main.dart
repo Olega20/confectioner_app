@@ -24,22 +24,29 @@ Future<void> main() async {
 
 Future<void> _initializePostLaunchServices() async {
   final notifications = ProductionWorkplaceNotifications.instance;
-  try {
-    await notifications.initializeNotifications();
-  } catch (error, stackTrace) {
-    debugPrint('Notification initialization failed: $error\\n$stackTrace');
-    return;
-  }
+  // Ask for Android 13+ notification permission before initializing the
+  // notification plugin: initialization can fail if an icon resource is
+  // missing, but that must never suppress the system permission prompt.
   try {
     await notifications.requestPermission();
   } catch (error, stackTrace) {
     debugPrint('Notification permission request failed: $error\\n$stackTrace');
   }
   try {
+    await notifications.initializeNotifications();
+  } catch (error, stackTrace) {
+    debugPrint('Notification initialization failed: $error\\n$stackTrace');
+  }
+  // Background scheduling is independent from notification rendering.
+  try {
     await notifications.initializeBackgroundTasks();
-    await notifications.schedulePendingReminders(replaceExisting: false);
   } catch (error, stackTrace) {
     debugPrint('Background task initialization failed: $error\\n$stackTrace');
+  }
+  try {
+    await notifications.schedulePendingReminders(replaceExisting: false);
+  } catch (error, stackTrace) {
+    debugPrint('Pending reminder scheduling failed: $error\\n$stackTrace');
   }
 }
 
