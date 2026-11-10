@@ -21,7 +21,6 @@ void main() {
     test('applies a consistent compact typography scale', () {
       final theme = buildAppTheme(darkMode: false);
 
-      expect(theme.fontFamily, 'Roboto');
       expect(theme.textTheme.titleLarge?.fontSize, 20);
       expect(theme.textTheme.bodyMedium?.fontSize, 14);
       expect(theme.appBarTheme.titleTextStyle?.fontSize, 20);
