@@ -184,6 +184,30 @@ class ProductionWorkplaceNotifications {
   Future<void> showPendingNotification(int pendingCount) async {
     await _initializeNotifications();
     if (pendingCount <= 0) return;
+    final records = await ProductionWorkplaceRepository().getPendingRecords();
+    const pendingStatuses = {
+      'local',
+      'pending',
+      'pending_update',
+      'pending_check',
+      'sending',
+      'checking',
+      'error',
+      'deleted',
+    };
+    Map<String, dynamic>? firstPendingRecord;
+    for (final record in records) {
+      final items = (record['items'] as List? ?? const []);
+      if (items.any((item) =>
+          item is Map &&
+          pendingStatuses.contains(item['sync_status']?.toString()))) {
+        firstPendingRecord = record;
+        break;
+      }
+    }
+    final payload = firstPendingRecord == null
+        ? 'open_calendar'
+        : 'open_calendar|${firstPendingRecord['original_work_date'] ?? firstPendingRecord['work_date']}|${firstPendingRecord['id']}';
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
@@ -213,7 +237,7 @@ class ProductionWorkplaceNotifications {
           ],
         ),
       ),
-      payload: 'open_calendar',
+      payload: payload,
     );
   }
 
