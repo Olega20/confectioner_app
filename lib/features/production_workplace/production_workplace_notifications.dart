@@ -277,10 +277,12 @@ class ProductionWorkplaceNotifications {
     required int recordId,
     int notificationId = _mismatchNotificationId,
   }) async {
-    final mismatchEnabled = await ProductionWorkplaceRepository().loadSetting(
-      'production_notification_mismatch_enabled',
-    );
-    if (mismatchEnabled == 'false') return;
+    final repository = ProductionWorkplaceRepository();
+    final notificationsEnabled =
+        await repository.loadSetting('production_notifications_enabled');
+    final mismatchEnabled =
+        await repository.loadSetting('production_notification_mismatch_enabled');
+    if (notificationsEnabled == 'false' || mismatchEnabled == 'false') return;
     await _initializeNotifications();
     await _notifications.show(
       id: notificationId,
