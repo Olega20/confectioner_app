@@ -107,6 +107,8 @@ class ProductionWorkplaceNotifications {
       }
 
       var sent = 0;
+      var retryableFailure = false;
+      var permanentFailure = false;
       final syncService = ProductionWorkplaceSyncService(repository: repository);
       for (final record in pendingRecords) {
         final recordId = record['id'] as int?;
@@ -114,8 +116,12 @@ class ProductionWorkplaceNotifications {
         try {
           final result = await syncService.syncRecord(recordId);
           sent += result.sentCount;
+          retryableFailure = retryableFailure || result.retryable;
+          permanentFailure = permanentFailure ||
+              (result.failedCount > 0 && !result.retryable);
         } catch (_) {
           // The persisted record state remains queued for the next attempt.
+          retryableFailure = true;
         }
       }
       final remaining = await _pendingItemCount();
@@ -125,9 +131,15 @@ class ProductionWorkplaceNotifications {
       } catch (_) {
         // Notification failure must not roll back completed API operations.
       }
-      _autoSyncRetryAfter = remaining > 0
-          ? DateTime.now().add(const Duration(minutes: 3))
-          : null;
+      _autoSyncRetryAfter = remaining <= 0
+          ? null
+          : DateTime.now().add(
+              retryableFailure
+                  ? const Duration(minutes: 3)
+                  : permanentFailure
+                      ? const Duration(minutes: 15)
+                      : const Duration(minutes: 5),
+            );
     } on MoySkladApiException catch (error) {
       final status = error.statusCode == 401 || error.statusCode == 403
           ? 'auth_error'
