@@ -710,6 +710,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       );
       if (mounted) {
         await _load();
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Копия списка создана.')),
         );
