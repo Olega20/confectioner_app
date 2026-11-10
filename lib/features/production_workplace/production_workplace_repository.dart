@@ -98,6 +98,36 @@ class ProductionWorkplaceRepository {
     await saveSetting(key, jsonEncode(configs));
   }
 
+  Future<List<Map<String, dynamic>>> _attachTemplateItems(
+    List<Map<String, dynamic>> templates,
+  ) async {
+    if (templates.isEmpty) return templates;
+    final db = await _databaseHelper.database;
+    final grouped = <int, List<Map<String, dynamic>>>{};
+    final ids = templates.map((template) => template['id'] as int).toList();
+    for (var offset = 0; offset < ids.length; offset += 400) {
+      final chunk = ids.skip(offset).take(400).toList();
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await db.query(
+        'production_template_items',
+        where: 'template_id IN ($placeholders)',
+        whereArgs: chunk,
+        orderBy: 'template_id, sort_order, id',
+      );
+      for (final row in rows) {
+        final templateId = row['template_id'] as int;
+        (grouped[templateId] ??= <Map<String, dynamic>>[]).add(row);
+      }
+    }
+    return templates
+        .map((template) => {
+              ...template,
+              'items': grouped[template['id'] as int] ??
+                  <Map<String, dynamic>>[],
+            })
+        .toList();
+  }
+
   Future<List<Map<String, dynamic>>> _attachItems(
     List<Map<String, dynamic>> records,
   ) async {
@@ -138,17 +168,7 @@ class ProductionWorkplaceRepository {
       whereArgs: templateType == null ? null : [templateType],
       orderBy: 'name COLLATE NOCASE',
     );
-    final result = <Map<String, dynamic>>[];
-    for (final template in templates) {
-      final items = await db.query(
-        'production_template_items',
-        where: 'template_id = ?',
-        whereArgs: [template['id']],
-        orderBy: 'sort_order, id',
-      );
-      result.add({...template, 'items': items});
-    }
-    return result;
+    return _attachTemplateItems(templates);
   }
 
   Future<int> saveTemplate({
