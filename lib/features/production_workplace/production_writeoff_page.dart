@@ -260,8 +260,11 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     if (mounted) setState(() => _searching = true);
     try {
       final rows = await _api.searchAssortment(query);
-      if (!mounted || request != _searchRequest ||
-          query != _searchController.text.trim()) return;
+      if (!mounted ||
+          request != _searchRequest ||
+          query != _searchController.text.trim()) {
+        return;
+      }
       setState(() {
         _searchResults = rows.where((row) => row['archived'] != true).toList();
         _searching = false;
@@ -277,15 +280,19 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
 
   Future<void> _ensureStoresAndOrganizations() async {
     try {
-      final values = await Future.wait([
+      final values = await Future.wait<List<Map<String, dynamic>>>([
         if (_stores.isEmpty) _api.getStores() else Future.value(_stores),
-        if (_organizations.isEmpty) _api.getOrganizations()
-        else Future.value(_organizations),
+        if (_organizations.isEmpty)
+          _api.getOrganizations()
+        else
+          Future.value(_organizations),
       ]);
-      _stores = (values[0] as List<Map<String, dynamic>>)
-          .where((row) => row['archived'] != true).toList();
-      _organizations = (values[1] as List<Map<String, dynamic>>)
-          .where((row) => row['archived'] != true).toList();
+      _stores = values[0]
+          .where((row) => row['archived'] != true)
+          .toList();
+      _organizations = values[1]
+          .where((row) => row['archived'] != true)
+          .toList();
     } catch (_) {
       // Keep the local favorites usable if MoySklad is temporarily unavailable.
     }
