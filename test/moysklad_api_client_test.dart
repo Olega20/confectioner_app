@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:confectioner_app/data/database_helper.dart';
 import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 
 void main() {
@@ -140,4 +144,63 @@ void main() {
       );
     });
   });
+  group('MoySklad offline catalog cache', () {
+    late DatabaseHelper helper;
+    late Database db;
+
+    setUpAll(() {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    });
+
+    setUp(() async {
+      helper = DatabaseHelper.forTesting(databasePath: ':memory:');
+      db = await helper.database;
+    });
+
+    tearDown(() async {
+      await helper.close();
+    });
+
+    test('returns cached tech cards without a token or network request', () async {
+      const path = '/entity/processingplan?order=name';
+      final cacheKey =
+          'moysklad_catalog_cache_${base64Url.encode(utf8.encode(path))}';
+      await db.insert('app_settings', {
+        'setting_key': cacheKey,
+        'setting_value': jsonEncode({
+          'cached_at': DateTime.now().toUtc().toIso8601String(),
+          'data': [
+            {'id': 'plan-1', 'name': 'Наполеон'},
+            {'id': 'plan-2', 'name': 'Медовик'},
+          ],
+        }),
+      });
+
+      var networkCalls = 0;
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => null,
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          networkCalls++;
+          throw StateError('Network must not be reached without a token');
+        },
+      );
+
+      final allPlans = await api.getProcessingPlans();
+      final searchedPlans = await api.getProcessingPlans(search: 'напо');
+
+      expect(allPlans.map((row) => row['name']), ['Наполеон', 'Медовик']);
+      expect(searchedPlans.map((row) => row['name']), ['Наполеон']);
+      expect(networkCalls, 0);
+    });
+  });
+
 }

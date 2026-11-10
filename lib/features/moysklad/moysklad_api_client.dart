@@ -58,13 +58,16 @@ class MoySkladApiClient {
     FlutterSecureStorage? secureStorage,
     this._tokenReader,
     this._transport,
-  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+    DatabaseHelper? databaseHelper,
+  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+        _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   static const _tokenKey = 'moysklad_access_token';
   static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
   final FlutterSecureStorage _secureStorage;
   final MoySkladTokenReader? _tokenReader;
   final MoySkladRequestTransport? _transport;
+  final DatabaseHelper _databaseHelper;
 
   Future<String?> _readAccessToken() =>
       _tokenReader?.call() ?? _secureStorage.read(key: _tokenKey);
@@ -126,7 +129,7 @@ class MoySkladApiClient {
   static const _defaultOrganizationNameKey = 'moysklad_default_organization_name';
 
   Future<Map<String, String>> getDefaultOrganizationSetting() async {
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
     final rows = await db.query(
       'app_settings',
       columns: ['setting_key', 'setting_value'],
@@ -147,7 +150,7 @@ class MoySkladApiClient {
     required String id,
     required String name,
   }) async {
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
     await db.insert(
       'app_settings',
       {'setting_key': _defaultOrganizationIdKey, 'setting_value': id.trim()},
@@ -238,7 +241,7 @@ class MoySkladApiClient {
     String? error,
   }) async {
     try {
-      final db = await DatabaseHelper.instance.database;
+      final db = await _databaseHelper.database;
       await db.insert('moysklad_api_logs', {
         'created_at': DateTime.now().toIso8601String(),
         'method': method,
@@ -439,7 +442,7 @@ class MoySkladApiClient {
       'moysklad_catalog_cache_${base64Url.encode(utf8.encode(path))}';
 
   Future<void> _saveCatalogCache(String path, Object value) async {
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
     await db.insert(
       'app_settings',
       {
@@ -461,7 +464,7 @@ class MoySkladApiClient {
   }
 
   Future<Object?> _readCatalogCache(String path) async {
-    final db = await DatabaseHelper.instance.database;
+    final db = await _databaseHelper.database;
     final rows = await db.query(
       'app_settings',
       columns: ['setting_value'],
