@@ -185,6 +185,16 @@ class ProductionWorkplaceSyncService {
         (statusCode >= 200 && statusCode < 300);
   }
 
+  bool _isRetryableSyncError(Object error) {
+    if (error is! MoySkladApiException) return false;
+    if (error.message.contains('Сначала укажи токен')) return false;
+    final statusCode = error.statusCode;
+    return statusCode == null ||
+        statusCode == 429 ||
+        statusCode >= 500 ||
+        (statusCode >= 200 && statusCode < 300);
+  }
+
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
@@ -289,6 +299,7 @@ class ProductionWorkplaceSyncService {
     var sentCount = 0;
     var skippedCount = 0;
     var failedCount = 0;
+    var retryableFailure = false;
     final errors = <String>[];
     final groupedWriteoffItemIds = <int>{};
 
@@ -479,6 +490,7 @@ class ProductionWorkplaceSyncService {
       } catch (error) {
         failedCount++;
         final message = error.toString();
+        retryableFailure = retryableFailure || _isRetryableSyncError(error);
         final isAmbiguousCreate = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
@@ -487,6 +499,7 @@ class ProductionWorkplaceSyncService {
                 allWriteoffItems.any(
                   (item) => ['pending_check', 'sending', 'checking'].contains(_text(item['sync_status'])),
                 ));
+        if (needsResultCheck) retryableFailure = true;
         errors.add('Списание: $message');
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
@@ -673,12 +686,14 @@ class ProductionWorkplaceSyncService {
       } catch (error) {
         failedCount++;
         final message = error.toString();
+        retryableFailure = retryableFailure || _isRetryableSyncError(error);
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
         final needsResultCheck = resolvedDocumentId == null &&
             (isAmbiguousCreate ||
                 ['pending_check', 'sending', 'checking'].contains(itemStatus));
+        if (needsResultCheck) retryableFailure = true;
         errors.add('${_text(item['item_name'])}: $message');
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
@@ -748,6 +763,7 @@ class ProductionWorkplaceSyncService {
       skippedCount: skippedCount,
       failedCount: failedCount,
       errors: errors,
+      retryable: retryableFailure,
     );
   }
 
@@ -981,6 +997,7 @@ class ProductionSyncResult {
     required this.skippedCount,
     required this.failedCount,
     this.errors = const [],
+    this.retryable = false,
   });
 
   final bool success;
@@ -989,4 +1006,5 @@ class ProductionSyncResult {
   final int skippedCount;
   final int failedCount;
   final List<String> errors;
+  final bool retryable;
 }
