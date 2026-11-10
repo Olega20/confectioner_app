@@ -969,7 +969,7 @@ class _ProductionTemplateEditorPageState
           }
         }
       } else {
-        _loadError = 'В настройках LZakup не найден токен МойСклад. '
+        _loadError = 'В настройках приложения не найден токен МойСклад. '
             'Список можно просмотреть после настройки подключения.';
       }
     } catch (error) {
