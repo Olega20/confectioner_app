@@ -291,6 +291,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
         ),
       ),
     );
+    await _loadStatusCounts();
   }
 
   Future<void> _chooseDate() async {

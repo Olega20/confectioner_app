@@ -597,7 +597,9 @@ void productionWorkmanagerDispatcher() {
             DateTime.now().toUtc().toIso8601String(),
           );
           await notifications.refreshPendingNotification();
-          return false;
+          // No token is a configuration state, not a transient network
+          // failure. The periodic task will check again after configuration.
+          return true;
         }
         await api.checkConnection();
         await repository.saveSetting(
