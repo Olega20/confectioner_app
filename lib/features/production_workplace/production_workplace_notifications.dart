@@ -91,11 +91,13 @@ class ProductionWorkplaceNotifications {
       return;
     }
     if (requestPermission) await this.requestPermission();
-    if (await _pendingItemCount() == 0) {
+    final pendingCount = await _pendingItemCount();
+    if (pendingCount == 0) {
       await _cancelReminders();
       await _notifications.cancel(id: _pendingNotificationId);
       return;
     }
+    await showPendingNotification(pendingCount);
 
     final firstMinutes = int.tryParse(
           await repository.loadSetting(
@@ -170,7 +172,7 @@ class ProductionWorkplaceNotifications {
     return count;
   }
 
-  Future<void> refreshPendingNotification() async {
+  Future<void> refreshPendingNotification({bool alert = false}) async {
     await _initializeNotifications();
     final pendingCount = await _pendingItemCount();
     if (pendingCount == 0) {
@@ -178,10 +180,13 @@ class ProductionWorkplaceNotifications {
       await _cancelReminders();
       return;
     }
-    await showPendingNotification(pendingCount);
+    await showPendingNotification(pendingCount, alert: alert);
   }
 
-  Future<void> showPendingNotification(int pendingCount) async {
+  Future<void> showPendingNotification(
+    int pendingCount, {
+    bool alert = false,
+  }) async {
     await _initializeNotifications();
     if (pendingCount <= 0) return;
     final records = await ProductionWorkplaceRepository().getPendingRecords();
@@ -212,13 +217,16 @@ class ProductionWorkplaceNotifications {
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
       body: 'Не синхронизировано работ: $pendingCount. Нажмите «Синхронизировать» или откройте календарь.',
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'production_workplace_sync',
-          'Синхронизация производства',
-          channelDescription: 'Напоминания о работах, не переданных в МойСклад',
-          importance: Importance.high,
-          priority: Priority.high,
+          alert
+              ? 'production_workplace_sync'
+              : 'production_workplace_sync_silent',
+          alert ? 'Напоминания о синхронизации' : 'Ожидающие работы',
+          channelDescription: 'Работы, не переданные в МойСклад',
+          importance: alert ? Importance.high : Importance.low,
+          priority: alert ? Priority.high : Priority.low,
+          onlyAlertOnce: !alert,
           ongoing: false,
           autoCancel: false,
           actions: [
@@ -272,7 +280,7 @@ class ProductionWorkplaceNotifications {
   }) async {
     await _initializeNotifications();
     if (pending > 0) {
-      await showPendingNotification(pending);
+      await showPendingNotification(pending, alert: true);
       return;
     }
     await _cancelReminders();
@@ -375,7 +383,7 @@ void productionWorkmanagerDispatcher() {
     await notifications._initializeNotifications();
 
     if (taskName == _reminderTaskName) {
-      await notifications.refreshPendingNotification();
+      await notifications.refreshPendingNotification(alert: true);
       return true;
     }
 
