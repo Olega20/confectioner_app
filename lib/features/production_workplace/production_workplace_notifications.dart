@@ -70,10 +70,13 @@ class ProductionWorkplaceNotifications {
       'production_notifications_enabled',
     );
     if (enabled == 'false') return;
-    await _initializeNotifications();
+    // Android can show the runtime permission prompt without initializing
+    // notification channels or resolving the small-icon resource first.
+    // Requesting permission here must not be blocked by an icon/init failure.
     final android = _notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await android?.requestNotificationsPermission();
+    await _initializeNotifications();
   }
 
   void _onNotificationResponse(NotificationResponse response) {
@@ -92,7 +95,6 @@ class ProductionWorkplaceNotifications {
     bool requestPermission = false,
     bool replaceExisting = true,
   }) async {
-    await initialize();
     final repository = ProductionWorkplaceRepository();
     final enabled =
         (await repository.loadSetting('production_notifications_enabled') ??
@@ -100,10 +102,15 @@ class ProductionWorkplaceNotifications {
             'false';
     if (!enabled) {
       await _cancelReminders();
-      await _notifications.cancelAll();
+      if (_notificationsInitialized) {
+        await _notifications.cancelAll();
+      }
       return;
     }
+
+    await initializeNotifications();
     if (requestPermission) await this.requestPermission();
+    await initializeBackgroundTasks();
     final pendingCount = await _pendingItemCount();
     if (pendingCount == 0) {
       await _cancelReminders();
