@@ -209,13 +209,6 @@ class ProductionConfigurationTransfer {
         'app_settings',
         columns: ['setting_value'],
         where: 'setting_key = ?',
-        whereArgs: ['production_workplace_profile'],
-        limit: 1,
-      );
-      final profileRows = await txn.query(
-        'app_settings',
-        columns: ['setting_value'],
-        where: 'setting_key = ?',
         whereArgs: [_profileKey],
         limit: 1,
       );
@@ -231,6 +224,8 @@ class ProductionConfigurationTransfer {
           // settings; fail before replacing any of the existing configuration.
         }
       }
+
+      String? localEmployeeConfigKey;
       if (employeeConfigs.isNotEmpty) {
         final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
         final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
@@ -241,16 +236,8 @@ class ProductionConfigurationTransfer {
           );
         }
         final employeeKey = [firstName, lastName, role].join('|');
-        final localConfigKey =
+        localEmployeeConfigKey =
             '${_employeeConfigPrefix}${base64Url.encode(utf8.encode(employeeKey))}';
-        await txn.insert(
-          'app_settings',
-          {
-            'setting_key': localConfigKey,
-            'setting_value': jsonEncode(employeeConfigs),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
       }
 
       final existing = await txn.query(
@@ -268,22 +255,17 @@ class ProductionConfigurationTransfer {
           );
         }
       }
-      if (employeeConfigs.isNotEmpty) {
-        final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
-        final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
-        final role = profile['role']?.toString().trim().toLowerCase() ?? '';
-        final employeeKey = [firstName, lastName, role].join('|');
-        final localConfigKey =
-            '${_employeeConfigPrefix}${base64Url.encode(utf8.encode(employeeKey))}';
+      if (localEmployeeConfigKey != null) {
         await txn.insert(
           'app_settings',
           {
-            'setting_key': localConfigKey,
+            'setting_key': localEmployeeConfigKey,
             'setting_value': jsonEncode(employeeConfigs),
           },
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }
+
       final batch = txn.batch();
       for (final entry in settings.entries) {
         batch.insert(
