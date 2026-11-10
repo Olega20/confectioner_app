@@ -87,7 +87,7 @@ class ProductionWorkplaceNotifications {
             'false';
     if (!enabled) {
       await _cancelReminders();
-      await _notifications.cancel(id: _pendingNotificationId);
+      await _notifications.cancelAll();
       return;
     }
     if (await _pendingItemCount() == 0) {
