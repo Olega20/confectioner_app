@@ -742,6 +742,117 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         (item) => item['sync_status'] == 'local',
       );
 
+      if (recordType == 'writeoff') {
+        final duplicates = <String, Map<String, dynamic>>{};
+        for (final item in items) {
+          if (item['item_type'] != 'writeoff') continue;
+          final productId = item['moysklad_plan_id']?.toString().trim() ?? '';
+          if (productId.isEmpty || duplicates.containsKey(productId)) continue;
+          final previous = await _repository.getLatestWriteoffRecordForProduct(
+            workDate: _dateKey(_workDate),
+            productId: productId,
+          );
+          if (previous != null) duplicates[productId] = previous;
+        }
+
+        if (duplicates.isNotEmpty && mounted) {
+          final duplicateLines = <String>[];
+          for (final item in items) {
+            final productId = item['moysklad_plan_id']?.toString().trim() ?? '';
+            final previous = duplicates[productId];
+            if (previous == null) continue;
+            final previousItems = (previous['items'] as List? ?? const [])
+                .whereType<Map>();
+            final previousItem = previousItems.firstWhere(
+              (row) => row['moysklad_plan_id']?.toString() == productId,
+              orElse: () => const <String, dynamic>{},
+            );
+            Map<String, dynamic> oldConfig = {};
+            try {
+              final decoded = jsonDecode(
+                previousItem['config_json']?.toString() ?? '{}',
+              );
+              if (decoded is Map) {
+                oldConfig = Map<String, dynamic>.from(decoded);
+              }
+            } catch (_) {}
+            final oldMultiplier =
+                (oldConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final oldQuantity =
+                (previousItem['quantity'] as num?)?.toDouble() ?? 0;
+            final oldUnit = oldMultiplier == 1
+                ? previousItem['quantity_unit']?.toString() ?? 'шт'
+                : oldConfig['outputUnit']?.toString() ?? 'шт';
+            final newQuantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+            final newConfig = item['config'] is Map
+                ? Map<String, dynamic>.from(item['config'] as Map)
+                : <String, dynamic>{};
+            final newMultiplier =
+                (newConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final newUnit = newMultiplier == 1
+                ? item['quantity_unit']?.toString() ?? 'шт'
+                : newConfig['outputUnit']?.toString() ?? 'шт';
+            duplicateLines.add(
+              '• ${item['item_name']}: ранее '
+              '${_formatNumber(oldQuantity * oldMultiplier)} $oldUnit, '
+              'сейчас ${_formatNumber(newQuantity * newMultiplier)} $newUnit',
+            );
+          }
+
+          final latestDuplicate = duplicates.values.toList()
+            ..sort((a, b) {
+              final byCreatedAt = (b['created_at']?.toString() ?? '')
+                  .compareTo(a['created_at']?.toString() ?? '');
+              if (byCreatedAt != 0) return byCreatedAt;
+              return ((b['id'] as num?) ?? 0)
+                  .compareTo((a['id'] as num?) ?? 0);
+            });
+          final previousRecord = latestDuplicate.first;
+          final dateLabel = _dateKey(_workDate) == _dateKey(DateTime.now())
+              ? 'Сегодня'
+              : 'За ${_dateKey(_workDate)}';
+          final isAdditionalWriteoff = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Товар уже списывали'),
+              content: Text(
+                '$dateLabel уже есть списание по этим товарам:\n\n'
+                '${duplicateLines.join('\n')}\n\n'
+                'Это дополнительное списание?\n\n'
+                '«Дополнительное списание» — сохранить новую запись.\n'
+                '«Исправить предыдущее» — открыть последнюю запись с этим товаром.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Исправить предыдущее'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Дополнительное списание'),
+                ),
+              ],
+            ),
+          );
+
+          if (!mounted) return;
+          if (isAdditionalWriteoff != true) {
+            final navigator = Navigator.of(context, rootNavigator: true);
+            navigator.popUntil((route) => route.isFirst);
+            await navigator.push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => ProductionCalendarPage(
+                  initialDate: DateTime.tryParse(_dateKey(_workDate)) ?? _workDate,
+                  initialRecordId: previousRecord['id'] as int?,
+                ),
+              ),
+            );
+            return;
+          }
+        }
+      }
+
       if (recordType == 'production') {
         final duplicates = <String, Map<String, dynamic>>{};
         for (final item in items) {
