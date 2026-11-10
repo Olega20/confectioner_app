@@ -937,6 +937,29 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       }
       return;
     }
+    if (!mounted) return;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Синхронизировать всё?'),
+        content: Text(
+          'Будет обработано записей: ${recordIds.length}. '
+          'Новые документы и изменения будут отправлены в МойСклад и проведены. '
+          'Позиции с неподтверждённым результатом сначала проверяются по externalCode.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Начать синхронизацию'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
 
     setState(() => _syncingRecordIds.addAll(recordIds));
     var sent = 0;
