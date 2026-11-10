@@ -774,7 +774,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         builder: (context) => AlertDialog(
           title: const Text('Отчёт за день передан в приложение'),
           content: const Text(
-            'LZakup не может проверить, нажал ли получатель «Отправить». Если ты действительно отправил сообщение, отметь его отправленным.',
+            'Приложение не может проверить, нажал ли получатель «Отправить». Если ты действительно отправил сообщение, отметь его отправленным.',
           ),
           actions: [
             TextButton(
@@ -896,7 +896,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       builder: (context) => AlertDialog(
         title: const Text('Отчёт передан в приложение'),
         content: const Text(
-          'LZakup не может проверить, нажал ли получатель «Отправить». Если ты действительно отправил сообщение, отметь это здесь.',
+          'Приложение не может проверить, нажал ли получатель «Отправить». Если ты действительно отправил сообщение, отметь это здесь.',
         ),
         actions: [
           TextButton(
