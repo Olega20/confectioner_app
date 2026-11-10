@@ -4,7 +4,8 @@ import 'dart:convert';
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
 
-/// Sends only explicitly confirmed, locally saved records to MoySklad.
+/// Sends locally saved production and write-off records to MoySklad when
+/// the API is reachable. Automatic retries never blindly recreate a document.
 ///
 /// Every record item gets a stable externalCode. Before creating a document,
 /// the service checks MoySklad for that code so a retry after a timeout does
