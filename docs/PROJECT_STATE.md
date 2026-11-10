@@ -30,10 +30,10 @@
 
 ## Последняя контрольная проверка
 
-- Commit: 84318fd9a7ba8170ecb2eef66b6fd7bb0bb4b0b7.
-- GitHub Actions: [run 42887259554](https://github.com/Olega20/confectioner_app/actions/runs/42887259554).
+- Commit: af7d8e981067dce9900a4649e1ca2af19ec2d269.
+- GitHub Actions: [run 42889413693](https://github.com/Olega20/confectioner_app/actions/runs/42889413693).
 - flutter pub get: успешно.
-- flutter test --reporter expanded --timeout 30s: 37 тестов, все прошли.
+- flutter test --reporter expanded --timeout 30s: 39 тестов, все прошли.
 - flutter analyze: No issues found.
 - APK в CI не собирался.
 - Реальное устройство и настоящий аккаунт МойСклад не проверялись.
