@@ -748,7 +748,11 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                   PopupMenuButton<String>(
                                     tooltip: 'Действия со списком',
                                     onSelected: (value) {
-                                      if (value == 'edit') {
+                                      if (value == 'start') {
+                                        _startTemplate(template);
+                                      } else if (value == 'single') {
+                                        _startSingleItem(template);
+                                      } else if (value == 'edit') {
                                         _openEditor(template: template);
                                       } else if (value == 'copy') {
                                         _copyTemplate(template);
@@ -756,8 +760,16 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                         _deleteTemplate(template);
                                       }
                                     },
-                                    itemBuilder: (_) => const [
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(
+                                        value: 'start',
+                                        child: Text('Заполнить обязательные поля'),
+                                      ),
                                       PopupMenuItem(
+                                        value: 'single',
+                                        child: Text(_isWriteoff ? 'Одно списание' : 'Одна работа'),
+                                      ),
+                                      const PopupMenuItem(
                                         value: 'edit',
                                         child: Text('Редактировать список'),
                                       ),
