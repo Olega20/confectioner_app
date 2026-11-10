@@ -484,7 +484,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       return remoteProducts.any(
         (product) => _processingQuantityDiffers(item, product),
       );
-    })) return 'Не совпадает';
+    })) {
+      return 'Не совпадает';
+    }
 
     if (record['sync_status']?.toString() == 'checking') return 'Сверяем';
     if (record['sync_status']?.toString() == 'sending') return 'Отправляем';
