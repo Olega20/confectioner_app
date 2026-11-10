@@ -66,6 +66,10 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> requestPermission() async {
+    final enabled = await ProductionWorkplaceRepository().loadSetting(
+      'production_notifications_enabled',
+    );
+    if (enabled == 'false') return;
     await _initializeNotifications();
     final android = _notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
