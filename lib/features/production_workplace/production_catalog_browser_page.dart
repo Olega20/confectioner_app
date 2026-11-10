@@ -50,7 +50,7 @@ class _ProductionCatalogBrowserPageState
     try {
       if (!await _api.isConfigured) {
         throw const MoySkladApiException(
-          'В LZakup не настроен токен МойСклад.',
+          'В настройках приложения не настроен токен МойСклад.',
         );
       }
       _rows = _isAssortment
