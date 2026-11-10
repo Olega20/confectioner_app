@@ -15,6 +15,7 @@ class ProductionConfigurationTransfer {
   static const formatVersion = 1;
   static const _profileKey = 'production_workplace_profile';
   static const _notificationPrefix = 'production_notification_';
+  static const _employeeConfigPrefix = 'production_employee_techcard_configs_';
   static const _localReportKeys = {
     'production_workplace_report_phone',
     'production_workplace_report_channel',
@@ -27,7 +28,6 @@ class ProductionConfigurationTransfer {
       return false;
     }
     return key.startsWith('production_workplace_') ||
-        key.startsWith('production_employee_techcard_configs_') ||
         key == 'app_dark_mode' ||
         key == 'app_accent_color';
   }
@@ -73,10 +73,21 @@ class ProductionConfigurationTransfer {
 
     final settingRows = await db.query('app_settings', orderBy: 'setting_key');
     final settings = <String, String>{};
+    final employeeTechCardConfigs = <String, dynamic>{};
     for (final row in settingRows) {
       final key = row['setting_key']?.toString() ?? '';
-      if (_isTransferableSetting(key)) {
-        settings[key] = row['setting_value']?.toString() ?? '';
+      final value = row['setting_value']?.toString() ?? '';
+      if (key.startsWith(_employeeConfigPrefix)) {
+        try {
+          final decoded = jsonDecode(value);
+          if (decoded is Map) {
+            employeeTechCardConfigs.addAll(Map<String, dynamic>.from(decoded));
+          }
+        } catch (_) {
+          // Ignore malformed obsolete employee config rows in the export.
+        }
+      } else if (_isTransferableSetting(key)) {
+        settings[key] = value;
       }
     }
 
@@ -86,6 +97,7 @@ class ProductionConfigurationTransfer {
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'templates': exportedTemplates,
       'settings': settings,
+      'employeeTechCardConfigs': employeeTechCardConfigs,
       'summary': {
         'templates': exportedTemplates.length,
         'templateItems': exportedTemplates.fold<int>(
@@ -93,6 +105,7 @@ class ProductionConfigurationTransfer {
           (total, template) => total + (template['items'] as List).length,
         ),
         'settings': settings.length,
+        'employeeTechCardConfigs': employeeTechCardConfigs.length,
       },
     };
   }
@@ -109,7 +122,10 @@ class ProductionConfigurationTransfer {
         'Формат файла не поддерживается этой версией приложения.',
       );
     }
-    if (data['templates'] is! List || data['settings'] is! Map) {
+    if (data['templates'] is! List ||
+        data['settings'] is! Map ||
+        (data['employeeTechCardConfigs'] != null &&
+            data['employeeTechCardConfigs'] is! Map)) {
       throw const FormatException('В файле отсутствуют настройки или списки.');
     }
     final templates = (data['templates'] as List).whereType<Map>();
@@ -140,6 +156,9 @@ class ProductionConfigurationTransfer {
         .map((row) => Map<String, dynamic>.from(row as Map))
         .toList();
     final settings = Map<String, dynamic>.from(data['settings'] as Map);
+    final employeeConfigs = Map<String, dynamic>.from(
+      data['employeeTechCardConfigs'] as Map? ?? const <String, dynamic>{},
+    );
 
     await db.transaction((txn) async {
       // Replace reusable configuration only. Calendar/history/report tables
@@ -184,6 +203,35 @@ class ProductionConfigurationTransfer {
           });
         }
         await batch.commit(noResult: true);
+      }
+
+      final profileRows = await txn.query(
+        'app_settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: ['production_workplace_profile'],
+        limit: 1,
+      );
+      if (profileRows.isNotEmpty && employeeConfigs.isNotEmpty) {
+        Map<String, dynamic> profile = {};
+        try {
+          final decoded = jsonDecode(profileRows.first['setting_value']?.toString() ?? '{}');
+          if (decoded is Map) profile = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+        final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
+        final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
+        final role = profile['role']?.toString().trim().toLowerCase() ?? '';
+        final employeeKey = [firstName, lastName, role].join('|');
+        final localConfigKey =
+            'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
+        await txn.insert(
+          'app_settings',
+          {
+            'setting_key': localConfigKey,
+            'setting_value': jsonEncode(employeeConfigs),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
 
       final existing = await txn.query(
