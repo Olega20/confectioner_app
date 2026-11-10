@@ -280,8 +280,8 @@ class ProductionWorkplaceNotifications {
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
       body: sent > 0
-          ? 'Синхронизация завершена. Отправлено работ: $sent.'
-          : 'Все работы уже синхронизированы.',
+          ? 'Отправка завершена. Работ передано: $sent. Откройте календарь для сверки количеств.'
+          : 'Новых работ для отправки нет. Откройте календарь для проверки статусов.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync',
