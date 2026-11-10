@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -39,6 +39,16 @@ class DatabaseHelper {
           await db.execute(
             "UPDATE production_records SET original_work_date = work_date WHERE original_work_date IS NULL OR original_work_date = ''",
           );
+        }
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE production_sync_locks (
+              record_id INTEGER PRIMARY KEY,
+              acquired_at TEXT NOT NULL,
+              FOREIGN KEY (record_id) REFERENCES production_records(id)
+                ON DELETE CASCADE
+            )
+          ''');
         }
       },
     );
@@ -158,6 +168,15 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_production_record_items_record
       ON production_record_items(record_id, sort_order)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE production_sync_locks (
+        record_id INTEGER PRIMARY KEY,
+        acquired_at TEXT NOT NULL,
+        FOREIGN KEY (record_id) REFERENCES production_records(id)
+          ON DELETE CASCADE
+      )
     ''');
 
     await db.execute('''
