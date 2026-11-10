@@ -204,9 +204,28 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
       });
     } catch (error) {
       if (!mounted || request != _searchRequest) return;
-      setState(() => _searching = false);
+      final needle = query.toLowerCase();
+      final cachedPlans = _favoritePlanCache.values
+          .whereType<Map>()
+          .map((plan) => Map<String, dynamic>.from(plan))
+          .where((plan) => [
+                plan['name'],
+                plan['code'],
+                plan['article'],
+                plan['description'],
+              ].any((value) =>
+                  value?.toString().toLowerCase().contains(needle) == true))
+          .toList();
+      setState(() {
+        _searchResults = cachedPlans;
+        _searching = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось выполнить поиск: $error')),
+        SnackBar(
+          content: Text(cachedPlans.isEmpty
+              ? 'МойСклад недоступен. В сохранённых техкартах совпадений нет.'
+              : 'МойСклад недоступен. Показаны сохранённые техкарты.'),
+        ),
       );
     }
   }
