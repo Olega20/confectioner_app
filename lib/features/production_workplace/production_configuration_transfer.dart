@@ -237,7 +237,7 @@ class ProductionConfigurationTransfer {
         }
         final employeeKey = [firstName, lastName, role].join('|');
         localEmployeeConfigKey =
-            '${_employeeConfigPrefix}${base64Url.encode(utf8.encode(employeeKey))}';
+            '$_employeeConfigPrefix${base64Url.encode(utf8.encode(employeeKey))}';
       }
 
       final existing = await txn.query(
