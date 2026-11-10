@@ -77,6 +77,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       'pending_check',
       'sending',
       'checking',
+      'error',
     };
     if (activeStatuses.contains(record['sync_status']?.toString())) {
       return true;
