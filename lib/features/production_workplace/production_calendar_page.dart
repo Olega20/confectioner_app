@@ -44,6 +44,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Set<int> _notifiedMismatchItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
   final Set<int> _resumeAttemptedRecordIds = <int>{};
+  final Map<int, DateTime> _resumeRetryAfter = <int, DateTime>{};
   bool _sendingDayReport = false;
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
@@ -110,8 +111,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   ) {
     for (final record in records) {
       final recordId = record['id'] as int?;
+      final retryAfter = recordId == null ? null : _resumeRetryAfter[recordId];
       if (recordId == null ||
           _resumeAttemptedRecordIds.contains(recordId) ||
+          (retryAfter != null && DateTime.now().isBefore(retryAfter)) ||
           ProductionWorkplaceSyncService.isRecordSyncing(recordId)) {
         continue;
       }
@@ -131,8 +134,18 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _resumeInterruptedRecord(int recordId) async {
     try {
-      await _syncService.syncRecord(recordId);
+      final result = await _syncService.syncRecord(recordId);
+      if (result.skippedCount > 0 && result.sentCount == 0) {
+        _resumeAttemptedRecordIds.remove(recordId);
+        _resumeRetryAfter[recordId] =
+            DateTime.now().add(const Duration(minutes: 1));
+      } else {
+        _resumeRetryAfter.remove(recordId);
+      }
     } catch (_) {
+      _resumeAttemptedRecordIds.remove(recordId);
+      _resumeRetryAfter[recordId] =
+          DateTime.now().add(const Duration(minutes: 1));
       // Keep the persisted verification/error state visible in the calendar.
     }
     await _refreshSyncStatuses();
