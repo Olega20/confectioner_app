@@ -260,9 +260,25 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       if (!mounted || request != _searchRequest) {
         return;
       }
+      final needle = query.toLowerCase();
+      final cachedPlans = _favoritePlanCache.values
+          .map((entry) => entry['plan'])
+          .whereType<Map>()
+          .map((plan) => Map<String, dynamic>.from(plan))
+          .where((plan) => [
+                plan['name'],
+                plan['code'],
+                plan['article'],
+                plan['description'],
+              ].any((value) =>
+                  value?.toString().toLowerCase().contains(needle) == true))
+          .toList();
       setState(() {
+        _searchResults = cachedPlans;
         _searching = false;
-        _searchError = 'Не удалось выполнить поиск: $error';
+        _searchError = cachedPlans.isEmpty
+            ? 'МойСклад недоступен. В сохранённых техкартах совпадений нет.'
+            : 'МойСклад недоступен. Показаны совпадения из сохранённых техкарт.';
       });
     }
   }
