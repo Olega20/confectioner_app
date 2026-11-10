@@ -48,6 +48,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _sendingDayReport = false;
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
+  DateTime? _quantityApiUnavailableUntil;
 
   @override
   void initState() {
@@ -55,7 +56,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
     _statusRefreshTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      const Duration(seconds: 5),
       (_) => _refreshSyncStatuses(),
     );
   }
@@ -156,6 +157,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Future<void> _checkSyncedQuantities(
     List<Map<String, dynamic>> records,
   ) async {
+    final unavailableUntil = _quantityApiUnavailableUntil;
+    if (unavailableUntil != null && DateTime.now().isBefore(unavailableUntil)) {
+      return;
+    }
+    var checkedThisPass = 0;
     for (final record in records) {
       if (!_usesProcessingDocument(record)) continue;
       for (final rawItem in (record['items'] as List? ?? const [])) {
@@ -174,14 +180,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         final item = Map<String, dynamic>.from(rawItem);
         final itemId = item['id'] as int?;
         final lastChecked = _quantityLastCheckedAt[documentId];
+        if (checkedThisPass >= 5) return;
         if (itemId == null ||
             documentId.isEmpty ||
             (lastChecked != null &&
                 DateTime.now().difference(lastChecked) <
-                    const Duration(minutes: 1)) ||
+                    const Duration(minutes: 5)) ||
             !_quantityCheckingItemIds.add(itemId)) {
           continue;
         }
+        checkedThisPass++;
         try {
           final remoteProducts =
               await _syncService.getCurrentProcessingProducts(item);
@@ -234,7 +242,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             );
           }
         } catch (error) {
-          _processingQuantityErrors[itemId] = error.toString();
+          final message = error.toString();
+          _processingQuantityErrors[itemId] = message;
+          if (message.contains('Нет соединения') ||
+              message.contains('не ответил вовремя') ||
+              message.contains('SocketException') ||
+              message.contains('Connection timed out')) {
+            _quantityApiUnavailableUntil =
+                DateTime.now().add(const Duration(minutes: 2));
+            return;
+          }
         } finally {
           _quantityLastCheckedAt[documentId] = DateTime.now();
           _quantityCheckingItemIds.remove(itemId);
@@ -258,56 +275,18 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       '${date.month.toString().padLeft(2, '0')}.${date.year}';
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
+      // The repository reads records and all child rows in batched SQLite
+      // queries. No MoySklad request is awaited before the calendar is shown.
       _records = _listMode
           ? await _repository.getAllRecords()
           : await _repository.getRecordsForDate(_dateKey(_selectedDate));
       _resumeInterruptedSyncs(_records);
-      _currentProcessingProducts.clear();
-      _processingQuantityErrors.clear();
-      _quantityLastCheckedAt.clear();
-      _quantityCheckingItemIds.clear();
-      final quantityChecks = <Future<void>>[];
-      for (final record in _records) {
-        if (!_usesProcessingDocument(record)) continue;
-        for (final rawItem in (record['items'] as List? ?? const [])) {
-          if (rawItem is! Map) continue;
-          final item = Map<String, dynamic>.from(rawItem);
-          final itemId = item['id'] as int?;
-          if (item['sync_status']?.toString() != 'synced') continue;
-          final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
-          if (documentId.isEmpty) {
-            if (itemId != null) {
-              _processingQuantityErrors[itemId] =
-                  'В записи отсутствует ID связанного документа МойСклад.';
-            }
-            continue;
-          }
-          if (itemId != null) _quantityCheckingItemIds.add(itemId);
-          quantityChecks.add(() async {
-            try {
-              _currentProcessingProducts[documentId] =
-                  await _syncService.getCurrentProcessingProducts(item);
-            } catch (error) {
-              if (itemId != null) {
-                _processingQuantityErrors[itemId] = error.toString();
-              }
-            } finally {
-              _quantityLastCheckedAt[documentId] = DateTime.now();
-              if (itemId != null) _quantityCheckingItemIds.remove(itemId);
-            }
-          }());
-        }
-      }
-      // Show the locally stored calendar immediately. Remote quantity checks
-      // are supplementary and must not hold the whole calendar behind the network.
-      Future.wait(quantityChecks).then((_) {
-        if (mounted) setState(() {});
-      });
     } catch (error) {
       _error = error.toString();
     } finally {
@@ -328,9 +307,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             _expandedRecordIds.add(targetId);
             _records.removeWhere((record) => record['id'] == targetId);
             _records.insert(0, targetRecord);
-            setState(() => _highlightedRecordId = targetId);
+            if (mounted) setState(() => _highlightedRecordId = targetId);
           }
         }
+        // Quantity reconciliation starts only after cached records are on
+        // screen. It is deliberately independent from the initial load.
+        unawaited(_checkSyncedQuantities(_records));
       }
     }
   }
