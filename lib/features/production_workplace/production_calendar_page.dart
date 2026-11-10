@@ -940,6 +940,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
+      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -954,6 +955,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
+      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Синхронизация прервана: $error')),
