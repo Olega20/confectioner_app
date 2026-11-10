@@ -1,16 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'app_theme.dart';
+import 'app_navigation.dart';
 import 'data/database_helper.dart';
 import 'features/production_workplace/production_workplace_page.dart';
+import 'features/production_workplace/production_workplace_notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DatabaseHelper.instance.database;
+  await ProductionWorkplaceNotifications.instance.initialize();
   final themeController = AppThemeController();
   await themeController.load();
   runApp(ConfectionerApp(themeController: themeController));
+  unawaited(
+    ProductionWorkplaceNotifications.instance.schedulePendingReminders(),
+  );
 }
 
 class ConfectionerApp extends StatelessWidget {
@@ -22,7 +30,8 @@ class ConfectionerApp extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: themeController,
         builder: (context, _) => MaterialApp(
-          title: 'Confectioner',
+          title: 'Отчёты Леруа',
+          navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
           themeMode: ThemeMode.light,
           locale: const Locale('ru', 'RU'),
