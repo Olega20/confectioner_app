@@ -183,6 +183,37 @@ void main() {
     expect(counts['pending_reports'], 0);
   });
 
+  test('loads only requested calendar records with their items', () async {
+    final firstId = await repository.createRecord(
+      workDate: '2026-11-09',
+      recordType: 'production',
+      title: 'Первая запись',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Наполеон', 'quantity': 1, 'quantity_unit': 'шт'},
+      ],
+    );
+    final secondId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Вторая запись',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Сахар', 'quantity': 2, 'quantity_unit': 'кг'},
+      ],
+    );
+
+    final selected = await repository.getRecordsByIds([secondId]);
+
+    expect(selected, hasLength(1));
+    expect(selected.single['id'], secondId);
+    expect((selected.single['items'] as List).single['item_name'], 'Сахар');
+    expect(await repository.getRecordsByIds([]), isEmpty);
+    expect(await repository.getRecordById(firstId), isNotNull);
+  });
+
   test('sync lock is owner-safe and can be released after lease expiry', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',

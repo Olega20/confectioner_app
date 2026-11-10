@@ -98,19 +98,32 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       return;
     }
     try {
+      final activeRecordIds = _records
+          .where(_hasActiveSync)
+          .map((record) => record['id'])
+          .whereType<int>()
+          .toList();
       final latest = _listMode
-          ? await _repository.getAllRecords()
+          ? await _repository.getRecordsByIds(activeRecordIds)
           : await _repository.getRecordsForDate(_dateKey(_selectedDate));
-      var changed = latest.length != _records.length;
+      final visibleLatest = _listMode
+          ? _records.map((record) {
+              final refreshed = latest.where(
+                (candidate) => candidate['id'] == record['id'],
+              );
+              return refreshed.isEmpty ? record : refreshed.first;
+            }).toList()
+          : latest;
+      var changed = visibleLatest.length != _records.length;
       if (!changed) {
         for (var i = 0; i < latest.length; i++) {
-          if (latest[i]['updated_at'] != _records[i]['updated_at'] ||
-              latest[i]['sync_status'] != _records[i]['sync_status']) {
+          if (visibleLatest[i]['updated_at'] != _records[i]['updated_at'] ||
+              visibleLatest[i]['sync_status'] != _records[i]['sync_status']) {
             changed = true;
             break;
           }
           final oldItems = (_records[i]['items'] as List? ?? const []);
-          final newItems = (latest[i]['items'] as List? ?? const []);
+          final newItems = (visibleLatest[i]['items'] as List? ?? const []);
           if (oldItems.length != newItems.length) {
             changed = true;
             break;
@@ -127,7 +140,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           if (changed) break;
         }
       }
-      if (changed && mounted) setState(() => _records = latest);
+      if (changed && mounted) setState(() => _records = visibleLatest);
       _resumeInterruptedSyncs(latest);
       unawaited(_checkSyncedQuantities(latest));
     } catch (_) {

@@ -380,6 +380,29 @@ class ProductionWorkplaceRepository {
     return _attachItems(records);
   }
 
+  Future<List<Map<String, dynamic>>> getRecordsByIds(
+    Iterable<int> recordIds,
+  ) async {
+    final ids = recordIds.toSet().toList();
+    if (ids.isEmpty) return const [];
+    final db = await _databaseHelper.database;
+    final records = <Map<String, Object?>>[];
+    // Stay below SQLite's bind-parameter limit on large calendars.
+    for (var offset = 0; offset < ids.length; offset += 400) {
+      final chunk = ids.skip(offset).take(400).toList();
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      records.addAll(
+        await db.query(
+          'production_records',
+          where: 'id IN ($placeholders)',
+          whereArgs: chunk,
+          orderBy: 'work_date DESC, created_at DESC, id DESC',
+        ),
+      );
+    }
+    return _attachItems(records);
+  }
+
   Future<Map<String, dynamic>?> getRecordById(int recordId) async {
     final db = await _databaseHelper.database;
     final records = await db.query(
