@@ -49,6 +49,9 @@ class DatabaseHelper {
                 ON DELETE CASCADE
             )
           ''');
+          await db.execute(
+            'CREATE INDEX idx_production_records_original_work_date ON production_records(original_work_date, record_type)',
+          );
         }
       },
     );
@@ -134,6 +137,10 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_production_records_work_date
       ON production_records(work_date DESC, id DESC)
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_production_records_original_work_date
+      ON production_records(original_work_date, record_type)
     ''');
     await db.execute('''
       CREATE INDEX idx_production_records_sync
