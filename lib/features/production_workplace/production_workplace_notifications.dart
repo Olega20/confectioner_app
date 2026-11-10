@@ -90,12 +90,12 @@ class ProductionWorkplaceNotifications {
       await _notifications.cancelAll();
       return;
     }
+    if (requestPermission) await this.requestPermission();
     if (await _pendingItemCount() == 0) {
       await _cancelReminders();
       await _notifications.cancel(id: _pendingNotificationId);
       return;
     }
-    if (requestPermission) await this.requestPermission();
 
     final firstMinutes = int.tryParse(
           await repository.loadSetting(
