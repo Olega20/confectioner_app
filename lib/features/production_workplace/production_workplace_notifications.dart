@@ -220,14 +220,14 @@ class ProductionWorkplaceNotifications {
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
-      body: 'Не синхронизировано работ: $pendingCount. Нажмите «Синхронизировать» или откройте календарь.',
+      body: 'Не синхронизировано позиций (работ и списаний): $pendingCount. Нажмите «Синхронизировать» или откройте календарь.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           alert
               ? 'production_workplace_sync'
               : 'production_workplace_sync_silent',
           alert ? 'Напоминания о синхронизации' : 'Ожидающие работы',
-          channelDescription: 'Работы, не переданные в МойСклад',
+          channelDescription: 'Работы и списания, не переданные в МойСклад',
           importance: alert ? Importance.high : Importance.low,
           priority: alert ? Priority.high : Priority.low,
           onlyAlertOnce: !alert,
@@ -261,12 +261,12 @@ class ProductionWorkplaceNotifications {
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
-      body: 'Синхронизация: $completed из $total работ обработано.',
+      body: 'Синхронизация: $completed из $total позиций обработано.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync_progress',
           'Ход синхронизации',
-          channelDescription: 'Прогресс отправки работ в МойСклад',
+          channelDescription: 'Прогресс отправки работ и списаний в МойСклад',
           importance: Importance.low,
           priority: Priority.low,
           onlyAlertOnce: true,
@@ -292,13 +292,13 @@ class ProductionWorkplaceNotifications {
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
       body: sent > 0
-          ? 'Отправка завершена. Работ передано: $sent. Откройте календарь для сверки количеств.'
+          ? 'Отправка завершена. Позиций передано: $sent. Откройте календарь для сверки количеств.'
           : 'Новых работ для отправки нет. Откройте календарь для проверки статусов.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync',
           'Синхронизация производства',
-          channelDescription: 'Состояние передачи работ в МойСклад',
+          channelDescription: 'Состояние передачи работ и списаний в МойСклад',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
           autoCancel: true,
@@ -359,7 +359,7 @@ class ProductionWorkplaceNotifications {
       existingWorkPolicy: ExistingWorkPolicy.keep,
       foregroundServiceConfig: ForegroundServiceConfig(
         notificationTitle: 'Отчёты Леруа',
-        notificationText: 'Отправка работ в МойСклад',
+        notificationText: 'Отправка работ и списаний в МойСклад',
         notificationChannelId: 'production_workplace_background_service',
         notificationChannelName: 'Фоновая синхронизация',
       ),
