@@ -68,6 +68,10 @@ class ProductionWorkplaceNotifications {
   }
 
   void _onNotificationResponse(NotificationResponse response) {
+    if (response.actionId == 'sync_all') {
+      unawaited(enqueueSyncAll());
+      return;
+    }
     if (response.actionId == 'open_calendar' ||
         response.payload?.startsWith('open_calendar') == true ||
         response.actionId == null) {
