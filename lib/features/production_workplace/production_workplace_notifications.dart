@@ -237,9 +237,9 @@ class ProductionWorkplaceNotifications {
       body: 'Синхронизация: $completed из $total работ обработано.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'production_workplace_sync',
-          'Синхронизация производства',
-          channelDescription: 'Состояние передачи работ в МойСклад',
+          'production_workplace_sync_progress',
+          'Ход синхронизации',
+          channelDescription: 'Прогресс отправки работ в МойСклад',
           importance: Importance.low,
           priority: Priority.low,
           onlyAlertOnce: true,
@@ -331,8 +331,8 @@ class ProductionWorkplaceNotifications {
       foregroundServiceConfig: ForegroundServiceConfig(
         notificationTitle: 'Отчёты Леруа',
         notificationText: 'Отправка работ в МойСклад',
-        notificationChannelId: 'production_workplace_sync',
-        notificationChannelName: 'Синхронизация производства',
+        notificationChannelId: 'production_workplace_background_service',
+        notificationChannelName: 'Фоновая синхронизация',
       ),
     );
   }
