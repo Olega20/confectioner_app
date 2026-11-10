@@ -48,11 +48,8 @@ class _ProductionCatalogBrowserPageState
       _error = null;
     });
     try {
-      if (!await _api.isConfigured) {
-        throw const MoySkladApiException(
-          'В настройках приложения не настроен токен МойСклад.',
-        );
-      }
+      // Let the API client fall back to the last local catalog snapshot
+      // when the token is missing or MoySklad is unavailable.
       _rows = _isAssortment
           ? await _api.getAssortmentCatalog()
           : await _api.getProcessingPlans();

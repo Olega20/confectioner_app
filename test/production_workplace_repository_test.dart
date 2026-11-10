@@ -183,4 +183,46 @@ void main() {
     expect(counts['pending_reports'], 0);
   });
 
+  test('sync lock is owner-safe and can be released after lease expiry', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Проверка блокировки',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Тестовая позиция', 'quantity': 1, 'quantity_unit': 'шт'},
+      ],
+    );
+
+    expect(
+      await repository.tryAcquireSyncLock(recordId, ownerToken: 'worker-a'),
+      isTrue,
+    );
+    expect(
+      await repository.tryAcquireSyncLock(recordId, ownerToken: 'worker-b'),
+      isFalse,
+    );
+
+    // A process that does not own the lease must not release it.
+    await repository.releaseSyncLock(recordId, 'worker-b');
+    expect(
+      await repository.tryAcquireSyncLock(recordId, ownerToken: 'worker-b'),
+      isFalse,
+    );
+
+    // A stale lease is recoverable, preventing a killed worker from
+    // blocking this record indefinitely.
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'worker-b',
+        staleAfter: Duration.zero,
+      ),
+      isTrue,
+    );
+    await repository.releaseSyncLock(recordId, 'worker-a');
+    await repository.releaseSyncLock(recordId, 'worker-b');
+  });
+
 }
