@@ -256,12 +256,23 @@ class _ProductionWorkplaceSettingsPageState
         'production_notification_repeat_delay_minutes',
         _repeatReminderMinutes.toString(),
       );
-      await ProductionWorkplaceNotifications.instance.schedulePendingReminders(
-        requestPermission: _notificationsEnabled,
-      );
+      var remindersScheduled = true;
+      try {
+        await ProductionWorkplaceNotifications.instance.schedulePendingReminders(
+          requestPermission: _notificationsEnabled,
+        );
+      } catch (_) {
+        remindersScheduled = false;
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Настройки уведомлений сохранены.')),
+        SnackBar(
+          content: Text(
+            remindersScheduled
+                ? 'Настройки уведомлений сохранены.'
+                : 'Настройки сохранены, но напоминания пока не удалось запланировать.',
+          ),
+        ),
       );
     } catch (error) {
       if (mounted) {
