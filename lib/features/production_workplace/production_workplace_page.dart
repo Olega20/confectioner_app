@@ -9,7 +9,7 @@ import 'production_take_product_page.dart';
 import 'production_templates_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_settings_page.dart';
-import '../../widgets/lzakup_date_picker.dart';
+import '../../widgets/app_date_picker.dart';
 
 class ProductionWorkplacePage extends StatefulWidget {
   const ProductionWorkplacePage({super.key, required this.themeController});
@@ -273,7 +273,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
 
   Future<void> _chooseDate() async {
     final now = DateTime.now();
-    final selected = await showLzakupDatePicker(
+    final selected = await showAppDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(now.year - 3),
