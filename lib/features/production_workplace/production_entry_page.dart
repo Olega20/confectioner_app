@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'production_quantity_rules.dart';
 import 'production_calendar_page.dart';
+import 'production_workplace_notifications.dart';
 import '../purchases/quantity_keyboard.dart';
 import 'production_catalog_browser_page.dart';
 import 'production_templates_page.dart';
@@ -869,6 +870,12 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         ));
       }
 
+      if (hasMoySkladItems) {
+        await ProductionWorkplaceNotifications.instance.schedulePendingReminders(
+          requestPermission: true,
+        );
+      }
+
       if (!mounted) return;
       if (!hasMoySkladItems) {
         await showDialog<void>(
@@ -913,7 +920,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
       if (sendNow == true && mounted) {
         Navigator.pop(context, true);
-        unawaited(_syncRecordsInBackground(recordIds));
+        unawaited(_enqueueBackgroundSync(recordIds));
         return;
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -933,14 +940,20 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     }
   }
 
-  Future<void> _syncRecordsInBackground(List<int> recordIds) async {
-    // Keep requests sequential; each local record exposes its own progress.
-    for (final recordId in recordIds) {
-      try {
-        await _syncService.syncRecord(recordId);
-      } catch (_) {
-        // Detailed failure states are persisted by the sync service.
+  Future<void> _enqueueBackgroundSync(List<int> recordIds) async {
+    try {
+      await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+    } catch (_) {
+      // If Android's scheduler is unavailable, keep the existing in-process
+      // sequential fallback while the app remains alive.
+      for (final recordId in recordIds) {
+        try {
+          await _syncService.syncRecord(recordId);
+        } catch (_) {}
       }
+      try {
+        await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+      } catch (_) {}
     }
   }
 
