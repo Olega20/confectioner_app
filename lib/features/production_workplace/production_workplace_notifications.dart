@@ -482,9 +482,10 @@ void productionWorkmanagerDispatcher() {
           try {
             final result = await syncService.syncRecord(recordId);
             sent += result.sentCount;
-            // Another foreground/worker attempt owns this record. Retry this
-            // WorkManager task rather than silently declaring the queue done.
-            if (result.skippedCount > 0 && result.sentCount == 0) {
+            // Retry transient API failures and ambiguous-result verification.
+            // Permanent validation/auth errors remain visible for user action.
+            if (result.retryable ||
+                (result.skippedCount > 0 && result.sentCount == 0)) {
               retryNeeded = true;
             }
           } catch (_) {
