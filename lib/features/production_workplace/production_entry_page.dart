@@ -1094,11 +1094,26 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       }
     }());
 
-    for (final recordId in recordIds) {
-      try {
-        await _syncService.syncRecord(recordId);
-      } catch (_) {
-        // The service persists item-level errors for the calendar to display.
+    // Do not make the user wait through connection timeouts when the API is
+    // known to be offline (or its last health check is stale). The queued
+    // WorkManager task will run when the network is connected and will probe
+    // MoySklad before sending anything.
+    final apiStatus =
+        await _repository.loadSetting('production_moysklad_api_status');
+    final lastCheckedRaw =
+        await _repository.loadSetting('production_moysklad_api_checked_at');
+    final lastChecked = DateTime.tryParse(lastCheckedRaw ?? '');
+    final apiWasRecentlyReachable = apiStatus == 'online' &&
+        lastChecked != null &&
+        DateTime.now().toUtc().difference(lastChecked.toUtc()) <=
+            const Duration(minutes: 1);
+    if (apiWasRecentlyReachable) {
+      for (final recordId in recordIds) {
+        try {
+          await _syncService.syncRecord(recordId);
+        } catch (_) {
+          // The service persists item-level errors for the calendar to display.
+        }
       }
     }
     try {
