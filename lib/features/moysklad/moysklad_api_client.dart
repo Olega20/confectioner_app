@@ -491,7 +491,7 @@ class MoySkladApiClient {
       _getRows('/entity/uom?order=name', cacheOffline: true);
 
   Future<Map<String, dynamic>> getUnitOfMeasure(String unitId) =>
-      _request('/entity/uom/$unitId');
+      _getCachedMap('/entity/uom/$unitId');
 
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId,
@@ -527,10 +527,10 @@ class MoySkladApiClient {
 
   /// Read-only slot data used by the initial placement workflow.
   Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
-      _getRows('/entity/store/$storeId/zones');
+      _getRows('/entity/store/$storeId/zones', cacheOffline: true);
 
   Future<List<Map<String, dynamic>>> getStoreSlots(String storeId) =>
-      _getRows('/entity/store/$storeId/slots');
+      _getRows('/entity/store/$storeId/slots', cacheOffline: true);
 
   Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
       _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
