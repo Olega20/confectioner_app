@@ -39,7 +39,7 @@ class ProductionWorkplaceNotifications {
     if (_notificationsInitialized) return;
     await _notifications.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_notification'),
       ),
       onDidReceiveNotificationResponse: _onNotificationResponse,
       onDidReceiveBackgroundNotificationResponse:
