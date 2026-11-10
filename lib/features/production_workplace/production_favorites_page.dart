@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
+import 'production_templates_page.dart';
 import 'production_card_defaults.dart';
 import 'production_personal_works_page.dart';
 import 'production_workplace_repository.dart';
@@ -675,6 +676,53 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     if (mounted) await _load();
   }
 
+
+  Future<void> _editSavedList(Map<String, dynamic> template) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ProductionTemplateEditorPage(
+          templateType: 'production',
+          template: template,
+        ),
+      ),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
+  Future<void> _copySavedList(Map<String, dynamic> template) async {
+    try {
+      final items = (template['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((raw) {
+        final item = Map<String, dynamic>.from(raw);
+        Map<String, dynamic> config = {};
+        try {
+          final decoded = jsonDecode(item['config_json']?.toString() ?? '{}');
+          if (decoded is Map) config = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+        return <String, dynamic>{...item, 'config': config};
+      }).toList();
+      await _repository.saveTemplate(
+        name: '${template['name']?.toString() ?? 'Список'} (копия)',
+        templateType: 'production',
+        description: template['description']?.toString() ?? '',
+        items: items,
+      );
+      if (mounted) {
+        await _load();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Копия списка создана.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось скопировать список: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _deleteList(Map<String, dynamic> template) async {
     final id = template['id'];
     if (id is! int) return;
@@ -844,25 +892,45 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                                     final items = template['items'] as List? ?? const [];
                                     return ListTile(
                                       leading: const Icon(Icons.playlist_add_check),
-                                      title: Text(template['name']?.toString() ?? ''),
-                                      subtitle: Text('${items.length} техкарт'),
-                                      trailing: PopupMenuButton<String>(
-                                        tooltip: 'Действия со списком',
-                                        onSelected: (value) {
-                                          if (value == 'delete') _deleteList(template);
-                                          if (value == 'start') _startList(template);
-                                        },
-                                        itemBuilder: (_) => const [
-                                          PopupMenuItem(
-                                            value: 'start',
-                                            child: Text('Заполнить обязательные поля'),
+                                      title: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              template['name']?.toString() ?? '',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
-                                          PopupMenuItem(
-                                            value: 'delete',
-                                            child: Text('Удалить список'),
+                                          PopupMenuButton<String>(
+                                            tooltip: 'Действия со списком',
+                                            onSelected: (value) {
+                                              if (value == 'start') _startList(template);
+                                              if (value == 'edit') _editSavedList(template);
+                                              if (value == 'copy') _copySavedList(template);
+                                              if (value == 'delete') _deleteList(template);
+                                            },
+                                            itemBuilder: (_) => const [
+                                              PopupMenuItem(
+                                                value: 'start',
+                                                child: Text('Заполнить обязательные поля'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'edit',
+                                                child: Text('Редактировать список'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'copy',
+                                                child: Text('Создать копию'),
+                                              ),
+                                              PopupMenuItem(
+                                                value: 'delete',
+                                                child: Text('Удалить список'),
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       ),
+                                      subtitle: Text('${items.length} техкарт'),
                                       onTap: () => _startList(template),
                                     );
                                   }),
