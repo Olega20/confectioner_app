@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
 import 'production_quantity_rules.dart';
+import 'production_workplace_notifications.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
   const ProductionCalendarPage({
@@ -38,6 +39,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
   final Map<int, String> _processingQuantityErrors = {};
   final Set<int> _quantityCheckingItemIds = <int>{};
+  final Set<int> _notifiedMismatchItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
   final Set<int> _resumeAttemptedRecordIds = <int>{};
   bool _sendingDayReport = false;
@@ -161,9 +163,52 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           continue;
         }
         try {
-          _currentProcessingProducts[documentId] =
+          final remoteProducts =
               await _syncService.getCurrentProcessingProducts(item);
+          _currentProcessingProducts[documentId] = remoteProducts;
           _processingQuantityErrors.remove(itemId);
+          final differs = _processingProductsMismatch(item, remoteProducts);
+          if (differs && _notifiedMismatchItemIds.add(itemId)) {
+            final config = _decodeConfig(item['config_json']);
+            final multiplier =
+                (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final expected = item['item_type']?.toString() == 'processing'
+                ? (config['outputs'] as List? ?? const [])
+                    .whereType<Map>()
+                    .map((output) => '${output['productName'] ?? 'Продукция'} — '
+                        '${_formatQuantity(output['quantity'], output['unit'])}')
+                    .join(', ')
+                : _formatQuantity(
+                    (item['quantity'] as num? ?? 0) * multiplier,
+                    multiplier == 1
+                        ? item['quantity_unit']
+                        : config['outputUnit'] ?? item['quantity_unit'],
+                  );
+            final actual = remoteProducts.isEmpty
+                ? 'позиции не найдены'
+                : remoteProducts.map((product) {
+                    final assortment = product['assortment'];
+                    final name = assortment is Map
+                        ? assortment['name']?.toString() ?? 'Продукция'
+                        : 'Продукция';
+                    final unit = ((assortment as Map?)?['uom'] as Map?)?['name'];
+                    return '$name — ${_formatQuantity(product['quantity'], unit)}';
+                  }).join(', ');
+            unawaited(
+              ProductionWorkplaceNotifications.instance.showMismatchNotification(
+                itemName: item['item_name']?.toString() ?? 'Работа',
+                expected: expected,
+                actual: actual,
+                notificationId: 7102 + itemId,
+              ),
+            );
+          } else if (!differs && _notifiedMismatchItemIds.remove(itemId)) {
+            unawaited(
+              ProductionWorkplaceNotifications.instance.clearMismatchNotification(
+                itemId,
+              ),
+            );
+          }
         } catch (error) {
           _processingQuantityErrors[itemId] = error.toString();
         } finally {
@@ -325,6 +370,21 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         ? value.round().toString()
         : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.0+$'), '');
     return '$formatted ${unit?.toString() ?? ''}'.trim();
+  }
+
+  bool _processingProductsMismatch(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>> remoteProducts,
+  ) {
+    if (remoteProducts.isEmpty) return true;
+    final config = _decodeConfig(item['config_json']);
+    if (item['item_type']?.toString() == 'processing') {
+      final expectedOutputs = (config['outputs'] as List? ?? const []);
+      if (expectedOutputs.length != remoteProducts.length) return true;
+    }
+    return remoteProducts.any(
+      (product) => _processingQuantityDiffers(item, product),
+    );
   }
 
   bool _processingQuantityDiffers(
