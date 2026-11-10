@@ -379,6 +379,13 @@ class MoySkladApiClient {
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    // Keep search-result caches bounded while retaining the most recently
+    // used catalogs and queries.
+    await db.rawDelete(
+      "DELETE FROM app_settings WHERE setting_key LIKE 'moysklad_catalog_cache_%' "
+      "AND setting_key NOT IN (SELECT setting_key FROM app_settings "
+      "WHERE setting_key LIKE 'moysklad_catalog_cache_%' ORDER BY rowid DESC LIMIT 100)",
+    );
   }
 
   Future<Object?> _readCatalogCache(String path) async {
@@ -448,13 +455,33 @@ class MoySkladApiClient {
 
   /// Reads processing plans. When search is provided, MoySklad performs
   /// contextual server-side search instead of downloading the full catalog.
-  Future<List<Map<String, dynamic>>> getProcessingPlans({String? search}) {
+  Future<List<Map<String, dynamic>>> getProcessingPlans({String? search}) async {
     final normalizedSearch = search?.trim() ?? '';
     if (normalizedSearch.isEmpty) {
       return _getRows('/entity/processingplan?order=name', cacheOffline: true);
     }
     final query = Uri.encodeQueryComponent(normalizedSearch);
-    return _getRows('/entity/processingplan?search=$query&order=name', cacheOffline: true);
+    try {
+      return await _getRows(
+        '/entity/processingplan?search=$query&order=name',
+        cacheOffline: true,
+      );
+    } catch (_) {
+      // If this exact query was never cached, search the last full local
+      // catalog instead of making saved tech cards disappear offline.
+      final allPlans = await _getRows(
+        '/entity/processingplan?order=name',
+        cacheOffline: true,
+      );
+      final needle = normalizedSearch.toLowerCase();
+      return allPlans.where((plan) => [
+            plan['name'],
+            plan['code'],
+            plan['article'],
+            plan['description'],
+          ].any((value) =>
+              value?.toString().toLowerCase().contains(needle) == true)).toList();
+    }
   }
 
   Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
@@ -531,8 +558,24 @@ class MoySkladApiClient {
       _getRows('/report/stock/bystore');
 
   Future<List<Map<String, dynamic>>> searchAssortment(String search) async {
-    final query = Uri.encodeQueryComponent(search.trim());
-    return _getRows('/entity/assortment?search=$query&expand=uom', cacheOffline: true);
+    final normalizedSearch = search.trim();
+    final query = Uri.encodeQueryComponent(normalizedSearch);
+    try {
+      return await _getRows(
+        '/entity/assortment?search=$query&expand=uom',
+        cacheOffline: true,
+      );
+    } catch (_) {
+      final allProducts = await getAssortmentCatalog();
+      final needle = normalizedSearch.toLowerCase();
+      return allProducts.where((product) => [
+            product['name'],
+            product['code'],
+            product['article'],
+            product['description'],
+          ].any((value) =>
+              value?.toString().toLowerCase().contains(needle) == true)).toList();
+    }
   }
 
   Future<Map<String, dynamic>> getAssortment(String assortmentId) =>
