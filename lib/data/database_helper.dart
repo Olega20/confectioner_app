@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -64,6 +64,33 @@ class DatabaseHelper {
           );
           await db.execute(
             'CREATE INDEX IF NOT EXISTS idx_production_reports_status ON production_reports(status, record_id)',
+          );
+        }
+
+        if (oldVersion < 6) {
+          await db.execute(
+            'ALTER TABLE production_sync_locks RENAME TO production_sync_locks_v5',
+          );
+          await db.execute('''
+            CREATE TABLE production_sync_locks (
+              record_id INTEGER NOT NULL,
+              sync_scope TEXT NOT NULL DEFAULT 'all',
+              acquired_at TEXT NOT NULL,
+              owner_token TEXT NOT NULL DEFAULT '',
+              PRIMARY KEY (record_id, sync_scope),
+              FOREIGN KEY (record_id) REFERENCES production_records(id)
+                ON DELETE CASCADE
+            )
+          ''');
+          await db.execute('''
+            INSERT INTO production_sync_locks
+              (record_id, sync_scope, acquired_at, owner_token)
+            SELECT record_id, 'all', acquired_at, owner_token
+            FROM production_sync_locks_v5
+          ''');
+          await db.execute('DROP TABLE production_sync_locks_v5');
+          await db.execute(
+            'CREATE INDEX idx_production_sync_locks_scope ON production_sync_locks(sync_scope, acquired_at)',
           );
         }
       },
@@ -196,13 +223,18 @@ class DatabaseHelper {
 
     await db.execute('''
       CREATE TABLE production_sync_locks (
-        record_id INTEGER PRIMARY KEY,
+        record_id INTEGER NOT NULL,
+        sync_scope TEXT NOT NULL DEFAULT 'all',
         acquired_at TEXT NOT NULL,
         owner_token TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (record_id, sync_scope),
         FOREIGN KEY (record_id) REFERENCES production_records(id)
           ON DELETE CASCADE
       )
     ''');
+    await db.execute(
+      'CREATE INDEX idx_production_sync_locks_scope ON production_sync_locks(sync_scope, acquired_at)',
+    );
 
     await db.execute('''
       CREATE TABLE production_reports (

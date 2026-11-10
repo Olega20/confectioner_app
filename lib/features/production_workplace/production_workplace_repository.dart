@@ -491,16 +491,25 @@ class ProductionWorkplaceRepository {
     });
   }
 
-  Future<List<Map<String, dynamic>>> getPendingRecords() async {
+  Future<List<Map<String, dynamic>>> getPendingRecords({
+    String syncScope = 'all',
+  }) async {
     final db = await _databaseHelper.database;
-    // A record can temporarily have a stale parent status while one of its
-    // child items still needs synchronization. The item queue is authoritative.
+    const statuses =
+        "'local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted'";
+    final typeClause = switch (syncScope) {
+      'production' => "AND i.item_type != 'writeoff'",
+      'writeoff' => "AND i.item_type = 'writeoff'",
+      _ => '',
+    };
+    final where = syncScope == 'all'
+        ? "sync_status IN ($statuses) OR EXISTS (SELECT 1 FROM production_record_items i "
+            "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses))"
+        : "EXISTS (SELECT 1 FROM production_record_items i "
+            "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses) $typeClause)";
     final records = await db.query(
       'production_records',
-      where: "sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted') "
-          "OR EXISTS (SELECT 1 FROM production_record_items i "
-          "WHERE i.record_id = production_records.id "
-          "AND i.sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted'))",
+      where: where,
       orderBy: 'work_date, id',
     );
     return _attachItems(records);
@@ -609,33 +618,34 @@ class ProductionWorkplaceRepository {
   Future<bool> tryAcquireSyncLock(
     int recordId, {
     required String ownerToken,
+    String syncScope = 'all',
     Duration staleAfter = const Duration(minutes: 2),
   }) async {
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
       final rows = await txn.query(
         'production_sync_locks',
-        columns: ['acquired_at', 'owner_token'],
-        where: 'record_id = ?',
-        whereArgs: [recordId],
-        limit: 1,
+        columns: ['sync_scope', 'acquired_at'],
+        where: "record_id = ? AND (sync_scope = 'all' OR sync_scope = ?)",
+        whereArgs: [recordId, syncScope],
       );
-      if (rows.isNotEmpty) {
-        final acquiredAt = DateTime.tryParse(
-          rows.first['acquired_at']?.toString() ?? '',
-        );
-        if (acquiredAt != null &&
-            DateTime.now().toUtc().difference(acquiredAt.toUtc()) < staleAfter) {
+      final now = DateTime.now().toUtc();
+      for (final row in rows) {
+        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        if (acquiredAt != null && now.difference(acquiredAt.toUtc()) < staleAfter) {
           return false;
         }
+      }
+      if (rows.isNotEmpty) {
         await txn.delete(
           'production_sync_locks',
-          where: 'record_id = ?',
-          whereArgs: [recordId],
+          where: "record_id = ? AND (sync_scope = 'all' OR sync_scope = ?)",
+          whereArgs: [recordId, syncScope],
         );
       }
       await txn.insert('production_sync_locks', {
         'record_id': recordId,
+        'sync_scope': syncScope,
         'acquired_at': _now(),
         'owner_token': ownerToken,
       });
@@ -643,22 +653,30 @@ class ProductionWorkplaceRepository {
     });
   }
 
-  Future<void> renewSyncLock(int recordId, String ownerToken) async {
+  Future<void> renewSyncLock(
+    int recordId,
+    String ownerToken, {
+    String syncScope = 'all',
+  }) async {
     final db = await _databaseHelper.database;
     await db.update(
       'production_sync_locks',
       {'acquired_at': _now()},
-      where: 'record_id = ? AND owner_token = ?',
-      whereArgs: [recordId, ownerToken],
+      where: 'record_id = ? AND sync_scope = ? AND owner_token = ?',
+      whereArgs: [recordId, syncScope, ownerToken],
     );
   }
 
-  Future<void> releaseSyncLock(int recordId, String ownerToken) async {
+  Future<void> releaseSyncLock(
+    int recordId,
+    String ownerToken, {
+    String syncScope = 'all',
+  }) async {
     final db = await _databaseHelper.database;
     await db.delete(
       'production_sync_locks',
-      where: 'record_id = ? AND owner_token = ?',
-      whereArgs: [recordId, ownerToken],
+      where: 'record_id = ? AND sync_scope = ? AND owner_token = ?',
+      whereArgs: [recordId, syncScope, ownerToken],
     );
   }
 
