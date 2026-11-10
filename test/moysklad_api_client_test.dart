@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -210,6 +211,7 @@ void main() {
         ),
       );
       await refreshFinished.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     });
 
     test('redacts write payloads and omits successful response bodies from logs', () async {
