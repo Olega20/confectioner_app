@@ -116,7 +116,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           : latest;
       var changed = visibleLatest.length != _records.length;
       if (!changed) {
-        for (var i = 0; i < latest.length; i++) {
+        for (var i = 0; i < visibleLatest.length; i++) {
           if (visibleLatest[i]['updated_at'] != _records[i]['updated_at'] ||
               visibleLatest[i]['sync_status'] != _records[i]['sync_status']) {
             changed = true;
@@ -142,7 +142,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       }
       if (changed && mounted) setState(() => _records = visibleLatest);
       _resumeInterruptedSyncs(latest);
-      unawaited(_checkSyncedQuantities(latest));
+      unawaited(_checkSyncedQuantities(visibleLatest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
     }
