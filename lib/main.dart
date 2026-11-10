@@ -7,11 +7,13 @@ import 'app_theme.dart';
 import 'app_navigation.dart';
 import 'data/database_helper.dart';
 import 'features/production_workplace/production_workplace_page.dart';
+import 'features/production_workplace/production_calendar_page.dart';
 import 'features/production_workplace/production_workplace_notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DatabaseHelper.instance.database;
+  notificationNavigationHandler = _openCalendarFromNotification;
   await ProductionWorkplaceNotifications.instance.initialize();
   final themeController = AppThemeController();
   await themeController.load();
@@ -50,4 +52,18 @@ class ConfectionerApp extends StatelessWidget {
           home: ProductionWorkplacePage(themeController: themeController),
         ),
       );
+}
+
+void _openCalendarFromNotification(String? payload) {
+  final parts = (payload ?? '').split('|');
+  final workDate = parts.length > 1 ? DateTime.tryParse(parts[1]) : null;
+  final recordId = parts.length > 2 ? int.tryParse(parts[2]) : null;
+  appNavigatorKey.currentState?.push(
+    MaterialPageRoute<void>(
+      builder: (_) => ProductionCalendarPage(
+        initialDate: workDate,
+        initialRecordId: recordId,
+      ),
+    ),
+  );
 }
