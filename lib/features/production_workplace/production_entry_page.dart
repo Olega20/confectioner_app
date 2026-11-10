@@ -1056,9 +1056,17 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         );
         return;
       } else if (mounted) {
+        // Keep a network-constrained one-off task queued even when the user
+        // chooses not to send immediately. Android can start it as soon as a
+        // network is available; the worker still verifies MoySklad itself.
+        unawaited(
+          ProductionWorkplaceNotifications.instance
+              .enqueueSyncAll()
+              .catchError((Object _) {}),
+        );
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Запись сохранена. Синхронизацию можно выполнить позже.'),
+            content: Text('Запись сохранена. Отправим автоматически, когда МойСклад станет доступен.'),
           ),
         );
       }
