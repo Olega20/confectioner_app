@@ -10,9 +10,11 @@ import '../../app_navigation.dart';
 import '../../data/database_helper.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
+import '../moysklad/moysklad_api_client.dart';
 
 const String _syncTaskName = 'production_sync';
 const String _reminderTaskName = 'production_reminder';
+const String _periodicSyncTaskUniqueName = 'production-auto-sync-periodic';
 const int _pendingNotificationId = 7101;
 const int _mismatchNotificationId = 7102;
 
@@ -26,6 +28,9 @@ class ProductionWorkplaceNotifications {
       FlutterLocalNotificationsPlugin();
   bool _notificationsInitialized = false;
   bool _workmanagerInitialized = false;
+  Timer? _autoSyncTimer;
+  bool _autoSyncRunning = false;
+  DateTime? _autoSyncRetryAfter;
 
   Future<void> initialize() async {
     await initializeNotifications();
@@ -35,9 +40,108 @@ class ProductionWorkplaceNotifications {
   Future<void> initializeNotifications() => _initializeNotifications();
 
   Future<void> initializeBackgroundTasks() async {
-    if (_workmanagerInitialized) return;
-    await Workmanager().initialize(productionWorkmanagerDispatcher);
-    _workmanagerInitialized = true;
+    if (!_workmanagerInitialized) {
+      await Workmanager().initialize(productionWorkmanagerDispatcher);
+      _workmanagerInitialized = true;
+    }
+    // Android may defer background work while the app is closed. A periodic
+    // network-constrained worker is the durable fallback; it still probes the
+    // MoySklad API before touching either local queue.
+    try {
+      await Workmanager().registerPeriodicTask(
+        _periodicSyncTaskUniqueName,
+        _syncTaskName,
+        frequency: const Duration(minutes: 15),
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      );
+    } catch (_) {
+      // The in-process API monitor remains available if periodic scheduling
+      // is temporarily unavailable on a device.
+    }
+  }
+
+  void startAutoSyncMonitoring() {
+    if (_autoSyncTimer != null) return;
+    _autoSyncTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => unawaited(_probeMoySkladAndSync()),
+    );
+    unawaited(_probeMoySkladAndSync());
+  }
+
+  Future<void> _probeMoySkladAndSync() async {
+    if (_autoSyncRunning) return;
+    final retryAfter = _autoSyncRetryAfter;
+    if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return;
+    _autoSyncRunning = true;
+    final repository = ProductionWorkplaceRepository();
+    try {
+      final api = MoySkladApiClient();
+      if (!await api.isConfigured) return;
+      await api.checkConnection();
+      await repository.saveSetting('production_moysklad_api_status', 'online');
+      await repository.saveSetting(
+        'production_moysklad_api_checked_at',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+
+      final records = await repository.getPendingRecords();
+      const pendingStatuses = {
+        'local',
+        'pending',
+        'pending_update',
+        'pending_check',
+        'sending',
+        'checking',
+        'error',
+        'deleted',
+      };
+      final pendingRecords = records.where((record) =>
+          (record['items'] as List? ?? const []).any((item) =>
+              item is Map &&
+              pendingStatuses.contains(item['sync_status']?.toString()))).toList();
+      if (pendingRecords.isEmpty) {
+        _autoSyncRetryAfter = null;
+        return;
+      }
+
+      var sent = 0;
+      final syncService = ProductionWorkplaceSyncService(repository: repository);
+      for (final record in pendingRecords) {
+        final recordId = record['id'] as int?;
+        if (recordId == null) continue;
+        try {
+          final result = await syncService.syncRecord(recordId);
+          sent += result.sentCount;
+        } catch (_) {
+          // The persisted record state remains queued for the next attempt.
+        }
+      }
+      final remaining = await _pendingItemCount();
+      try {
+        await _initializeNotifications();
+        await showSyncFinished(sent: sent, pending: remaining);
+      } catch (_) {
+        // Notification failure must not roll back completed API operations.
+      }
+      _autoSyncRetryAfter = remaining > 0
+          ? DateTime.now().add(const Duration(minutes: 3))
+          : null;
+    } on MoySkladApiException catch (error) {
+      final status = error.statusCode == 401 || error.statusCode == 403
+          ? 'auth_error'
+          : 'unavailable';
+      await repository.saveSetting('production_moysklad_api_status', status);
+      await repository.saveSetting('production_moysklad_api_last_error', error.message);
+      _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
+    } catch (error) {
+      await repository.saveSetting('production_moysklad_api_status', 'unavailable');
+      await repository.saveSetting('production_moysklad_api_last_error', error.toString());
+      _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
+    } finally {
+      _autoSyncRunning = false;
+    }
   }
 
   Future<void> _initializeNotifications() async {
@@ -433,6 +537,29 @@ void productionWorkmanagerDispatcher() {
     if (taskName != _syncTaskName) return true;
 
     try {
+      // A Wi-Fi/mobile connection is not enough: only the MoySklad API
+      // health check decides whether this app is online.
+      try {
+        await MoySkladApiClient().checkConnection();
+        await ProductionWorkplaceRepository().saveSetting(
+          'production_moysklad_api_status',
+          'online',
+        );
+      } on MoySkladApiException catch (error) {
+        final status = error.statusCode == 401 || error.statusCode == 403
+            ? 'auth_error'
+            : 'unavailable';
+        await ProductionWorkplaceRepository().saveSetting(
+          'production_moysklad_api_status',
+          status,
+        );
+        await ProductionWorkplaceRepository().saveSetting(
+          'production_moysklad_api_last_error',
+          error.message,
+        );
+        await notifications.refreshPendingNotification();
+        return false;
+      }
       final repository = ProductionWorkplaceRepository();
       final records = await repository.getPendingRecords();
       final pendingRecords = records.where((record) {
