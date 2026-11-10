@@ -71,6 +71,42 @@ void main() {
       expect(requestCount, 1);
     });
 
+    test('retries a rate-limited request using MoySklad retry milliseconds', () async {
+      var requestCount = 0;
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          requestCount++;
+          if (requestCount == 1) {
+            return const MoySkladTransportResponse(
+              statusCode: 429,
+              headers: {
+                'content-type': 'application/json',
+                'X-Lognex-Retry-After': '1',
+              },
+              body: '{"errors":[{"error":"rate limit"}]}',
+            );
+          }
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{"rows":[]}',
+          );
+        },
+      );
+
+      await api.checkConnection();
+
+      expect(requestCount, 2);
+    });
+
     test('rejects malformed JSON instead of treating it as a successful probe', () async {
       final api = MoySkladApiClient(
         tokenReader: () async => 'test-token',

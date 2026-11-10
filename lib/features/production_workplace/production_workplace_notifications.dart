@@ -32,6 +32,13 @@ class ProductionWorkplaceNotifications {
   bool _autoSyncRunning = false;
   DateTime? _autoSyncRetryAfter;
 
+  Future<bool> _notificationsEnabled() async =>
+      (await ProductionWorkplaceRepository().loadSetting(
+            'production_notifications_enabled',
+          ) ??
+          'true') !=
+      'false';
+
   Future<void> initialize() async {
     await initializeNotifications();
     await initializeBackgroundTasks();
@@ -78,9 +85,17 @@ class ProductionWorkplaceNotifications {
     final repository = ProductionWorkplaceRepository();
     try {
       final api = MoySkladApiClient();
-      if (!await api.isConfigured) return;
+      if (!await api.isConfigured) {
+        await repository.saveSetting(
+          'production_moysklad_api_status',
+          'not_configured',
+        );
+        await repository.saveSetting('production_moysklad_api_last_error', '');
+        return;
+      }
       await api.checkConnection();
       await repository.saveSetting('production_moysklad_api_status', 'online');
+      await repository.saveSetting('production_moysklad_api_last_error', '');
       await repository.saveSetting(
         'production_moysklad_api_checked_at',
         DateTime.now().toUtc().toIso8601String(),
@@ -143,7 +158,9 @@ class ProductionWorkplaceNotifications {
     } on MoySkladApiException catch (error) {
       final status = error.statusCode == 401 || error.statusCode == 403
           ? 'auth_error'
-          : 'unavailable';
+          : error.statusCode != null && error.statusCode! >= 500
+              ? 'service_unavailable'
+              : 'unavailable';
       await repository.saveSetting('production_moysklad_api_status', status);
       await repository.saveSetting('production_moysklad_api_last_error', error.message);
       _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
@@ -327,6 +344,12 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> refreshPendingNotification({bool alert = false}) async {
+    if (!await _notificationsEnabled()) {
+      if (_notificationsInitialized) {
+        await _notifications.cancel(id: _pendingNotificationId);
+      }
+      return;
+    }
     await _initializeNotifications();
     final pendingCount = await _pendingItemCount();
     if (pendingCount == 0) {
@@ -341,6 +364,7 @@ class ProductionWorkplaceNotifications {
     int pendingCount, {
     bool alert = false,
   }) async {
+    if (!await _notificationsEnabled()) return;
     await _initializeNotifications();
     if (pendingCount <= 0) return;
     final records = await ProductionWorkplaceRepository().getPendingRecords();
@@ -404,6 +428,7 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> showSyncProgress(int completed, int total) async {
+    if (!await _notificationsEnabled()) return;
     await _initializeNotifications();
     final progress = total <= 0
         ? 0
@@ -432,6 +457,7 @@ class ProductionWorkplaceNotifications {
     required int sent,
     required int pending,
   }) async {
+    if (!await _notificationsEnabled()) return;
     await _initializeNotifications();
     if (pending > 0) {
       await showPendingNotification(pending, alert: true);
@@ -551,10 +577,16 @@ void productionWorkmanagerDispatcher() {
           'production_moysklad_api_status',
           'online',
         );
+        await ProductionWorkplaceRepository().saveSetting(
+          'production_moysklad_api_last_error',
+          '',
+        );
       } on MoySkladApiException catch (error) {
         final status = error.statusCode == 401 || error.statusCode == 403
             ? 'auth_error'
-            : 'unavailable';
+            : error.statusCode != null && error.statusCode! >= 500
+                ? 'service_unavailable'
+                : 'unavailable';
         await ProductionWorkplaceRepository().saveSetting(
           'production_moysklad_api_status',
           status,

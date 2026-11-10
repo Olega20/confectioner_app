@@ -65,7 +65,7 @@ class ConfectionerApp extends StatelessWidget {
           title: 'Отчёты Леруа',
           navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
-          themeMode: ThemeMode.light,
+          themeMode: themeController.darkMode == true ? ThemeMode.dark : ThemeMode.light,
           locale: const Locale('ru', 'RU'),
           supportedLocales: const [Locale('ru', 'RU')],
           localizationsDelegates: const [
