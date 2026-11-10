@@ -214,6 +214,49 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
 
+    test('routes inventory position writes through the injectable API transport', () async {
+      final requests = <({String method, String path, String? body})>[];
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          requests.add((method: method, path: uri.path, body: body));
+          return MoySkladTransportResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            body: method == 'DELETE' ? '' : '{}',
+          );
+        },
+      );
+
+      await api.updateInventoryPosition(
+        inventoryId: 'inventory-1',
+        positionId: 'position-1',
+        quantity: 12.5,
+      );
+      await api.deleteInventoryPosition(
+        inventoryId: 'inventory-1',
+        positionId: 'position-1',
+      );
+
+      expect(requests, hasLength(2));
+      expect(requests[0].method, 'PUT');
+      expect(
+        requests[0].path,
+        '/api/remap/1.2/entity/inventory/inventory-1/positions/position-1',
+      );
+      expect(jsonDecode(requests[0].body!)['quantity'], 12.5);
+      expect(requests[1].method, 'DELETE');
+      expect(requests[1].path, requests[0].path);
+    });
+
     test('redacts write payloads and omits successful response bodies from logs', () async {
       final api = MoySkladApiClient(
         databaseHelper: helper,
