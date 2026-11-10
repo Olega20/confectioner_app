@@ -56,11 +56,9 @@ class MoySkladTransportResponse {
 class MoySkladApiClient {
   MoySkladApiClient({
     FlutterSecureStorage? secureStorage,
-    MoySkladTokenReader? tokenReader,
-    MoySkladRequestTransport? transport,
-  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
-        _tokenReader = tokenReader,
-        _transport = transport;
+    this._tokenReader,
+    this._transport,
+  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   static const _tokenKey = 'moysklad_access_token';
   static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
