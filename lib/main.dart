@@ -14,15 +14,33 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await DatabaseHelper.instance.database;
   notificationNavigationHandler = _openCalendarFromNotification;
-  await ProductionWorkplaceNotifications.instance.initialize();
   final themeController = AppThemeController();
   await themeController.load();
   runApp(ConfectionerApp(themeController: themeController));
-  unawaited(
-    ProductionWorkplaceNotifications.instance.schedulePendingReminders(
-      replaceExisting: false,
-    ),
-  );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initializePostLaunchServices());
+  });
+}
+
+Future<void> _initializePostLaunchServices() async {
+  final notifications = ProductionWorkplaceNotifications.instance;
+  try {
+    await notifications.initializeNotifications();
+  } catch (error, stackTrace) {
+    debugPrint('Notification initialization failed: $error\\n$stackTrace');
+    return;
+  }
+  try {
+    await notifications.requestPermission();
+  } catch (error, stackTrace) {
+    debugPrint('Notification permission request failed: $error\\n$stackTrace');
+  }
+  try {
+    await notifications.initializeBackgroundTasks();
+    await notifications.schedulePendingReminders(replaceExisting: false);
+  } catch (error, stackTrace) {
+    debugPrint('Background task initialization failed: $error\\n$stackTrace');
+  }
 }
 
 class ConfectionerApp extends StatelessWidget {
