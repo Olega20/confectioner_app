@@ -417,7 +417,7 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final records = await db.query(
       'production_records',
-      where: "sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'error')",
+      where: "sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error')",
       orderBy: 'work_date, id',
     );
     final result = <Map<String, dynamic>>[];
@@ -531,6 +531,50 @@ class ProductionWorkplaceRepository {
         }
       }
     });
+  }
+
+  Future<bool> tryAcquireSyncLock(
+    int recordId, {
+    Duration staleAfter = const Duration(minutes: 15),
+  }) async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'production_sync_locks',
+        columns: ['acquired_at'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final acquiredAt = DateTime.tryParse(
+          rows.first['acquired_at']?.toString() ?? '',
+        );
+        if (acquiredAt != null &&
+            DateTime.now().toUtc().difference(acquiredAt.toUtc()) < staleAfter) {
+          return false;
+        }
+        await txn.delete(
+          'production_sync_locks',
+          where: 'record_id = ?',
+          whereArgs: [recordId],
+        );
+      }
+      await txn.insert('production_sync_locks', {
+        'record_id': recordId,
+        'acquired_at': _now(),
+      });
+      return true;
+    });
+  }
+
+  Future<void> releaseSyncLock(int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.delete(
+      'production_sync_locks',
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    );
   }
 
   Future<void> updateRecordSyncStatus({
