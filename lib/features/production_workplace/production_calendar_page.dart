@@ -962,6 +962,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     );
     if (approved != true || !mounted) return;
 
+    // Keep a persistent Android recovery task in case the app process is
+    // stopped while the foreground queue is working.
+    try {
+      await ProductionWorkplaceNotifications.instance.initializeBackgroundTasks();
+      await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+    } catch (_) {
+      // The foreground queue below still works without WorkManager.
+    }
+
     setState(() => _syncingRecordIds.addAll(recordIds));
     var sent = 0;
     var failed = 0;
