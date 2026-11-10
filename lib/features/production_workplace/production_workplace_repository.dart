@@ -293,7 +293,7 @@ class ProductionWorkplaceRepository {
       INNER JOIN production_record_items i ON i.record_id = r.id
       WHERE r.original_work_date = ?
         AND r.record_type = 'production'
-        AND i.item_type = 'production'
+        AND i.item_type IN ('production', 'manual')
         AND i.moysklad_plan_id = ?
       ORDER BY r.created_at DESC, r.id DESC
       LIMIT 1
