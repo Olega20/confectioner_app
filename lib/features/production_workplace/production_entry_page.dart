@@ -993,12 +993,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       if (hasMoySkladItems) {
         // Reminder scheduling is best-effort. It must never interrupt a
         // successfully persisted production record or prevent its sync flow.
-        try {
-          await ProductionWorkplaceNotifications.instance
-              .schedulePendingReminders(requestPermission: true);
-        } catch (_) {
-          // The calendar and manual/background sync remain available.
-        }
+        // Reminder/WorkManager setup is best-effort and must not delay the
+        // local save or the user's next operation. Notification permission is
+        // requested during app startup, not in the middle of data entry.
+        unawaited(
+          ProductionWorkplaceNotifications.instance
+              .schedulePendingReminders()
+              .catchError((Object _) {}),
+        );
       }
 
       if (!mounted) return;
@@ -1075,12 +1077,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     // Persist a WorkManager task first so Android can resume the queue if the
     // process is killed. Also start the same DB-locked queue immediately while
     // the app is alive; WorkManager is the recovery path, not a reason to wait.
-    try {
-      await ProductionWorkplaceNotifications.instance.initializeBackgroundTasks();
-      await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
-    } catch (_) {
-      // Continue with foreground synchronization if WorkManager is unavailable.
-    }
+    unawaited(() async {
+      try {
+        await ProductionWorkplaceNotifications.instance.initializeBackgroundTasks();
+        await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+      } catch (_) {
+        // Continue with foreground synchronization if WorkManager is unavailable.
+      }
+    }());
 
     for (final recordId in recordIds) {
       try {
