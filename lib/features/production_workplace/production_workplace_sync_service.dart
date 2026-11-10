@@ -258,7 +258,10 @@ class ProductionWorkplaceSyncService {
     );
     final employeeName = _text(record['employee_name']);
     final employeeRole = _text(record['employee_role']);
-    final workDate = _text(record['work_date']);
+    final originalWorkDate = _text(record['original_work_date']);
+    final workDate = originalWorkDate.isNotEmpty
+        ? originalWorkDate
+        : _text(record['work_date']);
     final items = (record['items'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
