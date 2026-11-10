@@ -326,12 +326,6 @@ class ProductionWorkplaceSyncService {
           .map((item) => item['id'] as int)
           .toSet();
       groupedWriteoffItemIds.addAll(writeoffIds);
-      for (final itemId in writeoffIds) {
-        await _repository.updateRecordItemSyncStatus(
-          itemId: itemId,
-          status: 'sending',
-        );
-      }
       var groupedCreateAttempted = false;
       String? groupedResolvedDocumentId;
       try {
@@ -387,6 +381,12 @@ class ProductionWorkplaceSyncService {
             ? ''
             : linkedWriteoffIds.single;
         if (linkedId.isNotEmpty) {
+          for (final itemId in writeoffIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'sending',
+            );
+          }
           final existing = await _api.getLoss(linkedId);
           if (_isDeletedDocument(existing)) {
             throw const MoySkladApiException(
@@ -420,6 +420,14 @@ class ProductionWorkplaceSyncService {
             );
           }
           if (document == null) {
+            // Persist 'sending' only immediately before the create request.
+            // Failures while building/validating the payload remain safely retryable.
+            for (final itemId in writeoffIds) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'sending',
+              );
+            }
             groupedCreateAttempted = true;
             document = await _api.createLoss(groupedPayload);
           }
@@ -524,10 +532,6 @@ class ProductionWorkplaceSyncService {
       final externalCode = 'lzakup-workplace-$recordId-$itemId';
       var createAttempted = false;
       String? resolvedDocumentId;
-      await _repository.updateRecordItemSyncStatus(
-        itemId: itemId,
-        status: 'sending',
-      );
       try {
         final payload = _buildPayload(
           item: item,
@@ -544,6 +548,10 @@ class ProductionWorkplaceSyncService {
 
         Map<String, dynamic>? document;
         if (linkedDocumentId.isNotEmpty) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'sending',
+          );
           final existing = itemType == 'writeoff'
               ? await _api.getLoss(linkedDocumentId)
               : await _api.getProcessing(linkedDocumentId);
@@ -609,6 +617,12 @@ class ProductionWorkplaceSyncService {
             );
           }
           if (document == null) {
+            // Only mark the operation ambiguous once the create request is
+            // about to be issued. Earlier validation/read failures can retry.
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'sending',
+            );
             createAttempted = true;
             document = itemType == 'writeoff'
                 ? await _api.createLoss(payload)
