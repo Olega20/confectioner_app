@@ -199,6 +199,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                 itemName: item['item_name']?.toString() ?? 'Работа',
                 expected: expected,
                 actual: actual,
+                workDate: record['work_date']?.toString() ??
+                    record['original_work_date']?.toString() ??
+                    _dateKey(_selectedDate),
+                recordId: record['id'] as int? ?? 0,
                 notificationId: 7102 + itemId,
               ),
             );
