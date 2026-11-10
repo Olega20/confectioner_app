@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -51,6 +51,11 @@ class DatabaseHelper {
           ''');
           await db.execute(
             'CREATE INDEX idx_production_records_original_work_date ON production_records(original_work_date, record_type)',
+          );
+        }
+        if (oldVersion < 4) {
+          await db.execute(
+            "ALTER TABLE production_sync_locks ADD COLUMN owner_token TEXT NOT NULL DEFAULT ''",
           );
         }
       },
@@ -181,6 +186,7 @@ class DatabaseHelper {
       CREATE TABLE production_sync_locks (
         record_id INTEGER PRIMARY KEY,
         acquired_at TEXT NOT NULL,
+        owner_token TEXT NOT NULL DEFAULT '',
         FOREIGN KEY (record_id) REFERENCES production_records(id)
           ON DELETE CASCADE
       )
