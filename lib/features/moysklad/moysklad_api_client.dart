@@ -479,10 +479,13 @@ class MoySkladApiClient {
     } catch (_) {
       // If this exact query was never cached, search the last full local
       // catalog instead of making saved tech cards disappear offline.
-      final allPlans = await _getRows(
-        '/entity/processingplan?order=name',
-        cacheOffline: true,
-      );
+      final cachedCatalog =
+          await _readCatalogCache('/entity/processingplan?order=name');
+      if (cachedCatalog is! List) rethrow;
+      final allPlans = cachedCatalog
+          .whereType<Map>()
+          .map((plan) => Map<String, dynamic>.from(plan))
+          .toList();
       final needle = normalizedSearch.toLowerCase();
       return allPlans.where((plan) => [
             plan['name'],
@@ -576,7 +579,13 @@ class MoySkladApiClient {
         cacheOffline: true,
       );
     } catch (_) {
-      final allProducts = await getAssortmentCatalog();
+      final cachedCatalog =
+          await _readCatalogCache('/entity/assortment?expand=uom');
+      if (cachedCatalog is! List) rethrow;
+      final allProducts = cachedCatalog
+          .whereType<Map>()
+          .map((product) => Map<String, dynamic>.from(product))
+          .toList();
       final needle = normalizedSearch.toLowerCase();
       return allProducts.where((product) => [
             product['name'],
