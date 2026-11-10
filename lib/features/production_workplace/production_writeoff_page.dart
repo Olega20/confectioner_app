@@ -271,9 +271,28 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
       });
     } catch (error) {
       if (!mounted || request != _searchRequest) return;
-      setState(() => _searching = false);
+      final needle = query.toLowerCase();
+      final cachedProducts = _favoriteProductCache.values
+          .whereType<Map>()
+          .map((product) => Map<String, dynamic>.from(product))
+          .where((product) => [
+                product['name'],
+                product['code'],
+                product['article'],
+                product['description'],
+              ].any((value) =>
+                  value?.toString().toLowerCase().contains(needle) == true))
+          .toList();
+      setState(() {
+        _searchResults = cachedProducts;
+        _searching = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось выполнить поиск: $error')),
+        SnackBar(
+          content: Text(cachedProducts.isEmpty
+              ? 'МойСклад недоступен. В сохранённых товарах совпадений нет.'
+              : 'МойСклад недоступен. Показаны сохранённые товары.'),
+        ),
       );
     }
   }
