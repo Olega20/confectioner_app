@@ -81,6 +81,159 @@ void main() {
         body: body,
       );
 
+  test('write-off queue failure does not prevent production queue from syncing the same record', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Смешанная работа',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+        ...writeoffItems(),
+      ],
+    );
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (uri.path.endsWith('/entity/loss') && method == 'GET') {
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        if (uri.path.endsWith('/entity/loss') && method == 'POST') {
+          return jsonResponse(503, '{"message":"loss endpoint down"}');
+        }
+        if (uri.path.endsWith('/entity/processing') && method == 'GET') {
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        if (uri.path.endsWith('/entity/processing') && method == 'POST') {
+          return jsonResponse(200, jsonEncode({
+            'id': 'processing-independent',
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-independent',
+              'type': 'processing',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+
+    final failedWriteoff = await service.syncWriteoffRecord(recordId);
+    final successfulProduction = await service.syncProductionRecord(recordId);
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+
+    expect(failedWriteoff.success, isFalse);
+    expect(failedWriteoff.retryable, isTrue);
+    expect(successfulProduction.success, isTrue);
+    expect(
+      items.firstWhere((item) => item['item_type'] == 'production')['sync_status'],
+      'synced',
+    );
+    expect(
+      items.where((item) => item['item_type'] == 'writeoff')
+          .map((item) => item['sync_status']),
+      everyElement('pending_check'),
+    );
+  });
+
+  test('production queue failure does not prevent write-off queue from syncing the same record', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Смешанная работа',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': '',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+        ...writeoffItems(),
+      ],
+    );
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (uri.path.endsWith('/entity/loss') && method == 'GET') {
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        if (uri.path.endsWith('/entity/loss') && method == 'POST') {
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-independent',
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-independent',
+              'type': 'loss',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+
+    final failedProduction = await service.syncProductionRecord(recordId);
+    final successfulWriteoff = await service.syncWriteoffRecord(recordId);
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+
+    expect(failedProduction.success, isFalse);
+    expect(successfulWriteoff.success, isTrue);
+    expect(
+      items.firstWhere((item) => item['item_type'] == 'production')['sync_status'],
+      'error',
+    );
+    expect(
+      items.where((item) => item['item_type'] == 'writeoff')
+          .map((item) => item['sync_status']),
+      everyElement('synced'),
+    );
+  });
+
   test('creates a production document from the saved local record', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
