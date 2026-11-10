@@ -220,6 +220,7 @@ class ProductionWorkplaceRepository {
     return db.transaction((txn) async {
       final recordId = await txn.insert('production_records', {
         'work_date': workDate,
+        'original_work_date': workDate,
         'record_type': recordType,
         'title': title,
         'employee_name': employeeName,
@@ -278,6 +279,31 @@ class ProductionWorkplaceRepository {
       result.add({...record, 'items': items});
     }
     return result;
+  }
+
+  Future<Map<String, dynamic>?> getLatestProductionRecordForTechCard({
+    required String workDate,
+    required String techCardId,
+  }) async {
+    final db = await _databaseHelper.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT r.id
+      FROM production_records r
+      INNER JOIN production_record_items i ON i.record_id = r.id
+      WHERE r.original_work_date = ?
+        AND r.record_type = 'production'
+        AND i.item_type = 'production'
+        AND i.moysklad_plan_id = ?
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT 1
+      ''',
+      [workDate, techCardId],
+    );
+    if (rows.isEmpty) return null;
+    final recordId = rows.first['id'] as int?;
+    if (recordId == null) return null;
+    return getRecordById(recordId);
   }
 
   Future<List<Map<String, dynamic>>> getAllRecords() async {
