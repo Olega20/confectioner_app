@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
@@ -33,6 +35,9 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   DateTime _selectedDate = DateTime.now();
   int _pendingSync = 0;
   int _pendingReports = 0;
+  String _apiStatus = 'unknown';
+  DateTime? _apiCheckedAt;
+  Timer? _statusRefreshTimer;
   bool _developerMode = false;
   int _developerTapCount = 0;
 
@@ -46,6 +51,16 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     super.initState();
     _loadProfile();
     _loadStatusCounts();
+    _statusRefreshTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _loadStatusCounts(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _statusRefreshTimer?.cancel();
+    super.dispose();
   }
 
   static const String _developerPassword = 'Restart';
@@ -223,11 +238,18 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
 
   Future<void> _loadStatusCounts() async {
     try {
-      final counts = await _repository.getStatusCounts();
+      final values = await Future.wait<Object?>([
+        _repository.getStatusCounts(),
+        _repository.loadSetting('production_moysklad_api_status'),
+        _repository.loadSetting('production_moysklad_api_checked_at'),
+      ]);
+      final counts = values[0] as Map<String, int>;
       if (!mounted) return;
       setState(() {
         _pendingSync = counts['pending_sync'] ?? 0;
         _pendingReports = counts['pending_reports'] ?? 0;
+        _apiStatus = values[1]?.toString() ?? 'unknown';
+        _apiCheckedAt = DateTime.tryParse(values[2]?.toString() ?? '');
       });
     } catch (_) {
       // Status indicators should not prevent access to the workplace.
@@ -296,6 +318,39 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     final colors = Theme.of(context).colorScheme;
     final name = _employeeName;
     final profileComplete = name.isNotEmpty;
+    final apiStatusTitle = switch (_apiStatus) {
+      'online' => 'МойСклад доступен',
+      'auth_error' => 'Ошибка авторизации МойСклад',
+      'not_configured' => 'Токен МойСклад не настроен',
+      'service_unavailable' => 'МойСклад временно не отвечает',
+      'unavailable' => 'Нет соединения с API МойСклад',
+      _ => 'Состояние МойСклад не проверено',
+    };
+    final apiStatusSubtitle = switch (_apiStatus) {
+      'online' => 'Связь с API подтверждена. Синхронизация доступна.',
+      'auth_error' => 'Проверь токен и права доступа в настройках МойСклад.',
+      'not_configured' => 'Добавь токен в настройках, чтобы синхронизировать операции.',
+      'service_unavailable' || 'unavailable' =>
+        'Сохранённые данные остаются доступны. Новые операции с настроенными складами можно сохранить локально.',
+      _ => 'Приложение проверит API при следующем запуске фонового мониторинга.',
+    };
+    final apiStatusIcon = switch (_apiStatus) {
+      'online' => Icons.cloud_done_outlined,
+      'auth_error' => Icons.lock_outline,
+      'not_configured' => Icons.key_off_outlined,
+      'service_unavailable' || 'unavailable' => Icons.cloud_off_outlined,
+      _ => Icons.cloud_queue_outlined,
+    };
+    final apiStatusColor = switch (_apiStatus) {
+      'online' => colors.primary,
+      'auth_error' => colors.error,
+      'not_configured' => colors.tertiary,
+      'service_unavailable' || 'unavailable' => colors.tertiary,
+      _ => colors.onSurfaceVariant,
+    };
+    final checkedLabel = _apiCheckedAt == null
+        ? null
+        : 'Проверено: ${_apiCheckedAt!.toLocal().hour.toString().padLeft(2, '0')}:${_apiCheckedAt!.toLocal().minute.toString().padLeft(2, '0')}';
 
     return Scaffold(
       appBar: AppBar(
@@ -468,6 +523,18 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                       ),
                 ),
                 const SizedBox(height: 10),
+                Card(
+                  child: ListTile(
+                    leading: Icon(apiStatusIcon, color: apiStatusColor),
+                    title: Text(apiStatusTitle),
+                    subtitle: Text(
+                      checkedLabel == null
+                          ? apiStatusSubtitle
+                          : '$apiStatusSubtitle\\n$checkedLabel',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 _StatusCard(
                   icon: _pendingSync == 0
                       ? Icons.cloud_done_outlined
@@ -495,37 +562,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                   isWarning: _pendingReports > 0,
                   onTap: _openCalendar,
                 ),
-                const SizedBox(height: 18),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.construction_outlined,
-                                color: colors.primary),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Пилотный раздел',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Списки производства и списания хранятся отдельно от истории. Перед созданием документов показывается проверка, а документы отправляются только после явного подтверждения.',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+
               ],
             ),
     );
