@@ -34,8 +34,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _calendarExpanded = false;
   bool _listMode = false;
   final Set<int> _expandedRecordIds = <int>{};
-  final ScrollController _calendarScrollController = ScrollController();
-  final Map<int, GlobalKey> _recordCardKeys = <int, GlobalKey>{};
   int? _highlightedRecordId;
   String? _error;
   List<Map<String, dynamic>> _records = [];
@@ -64,7 +62,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   @override
   void dispose() {
     _statusRefreshTimer?.cancel();
-    _calendarScrollController.dispose();
     super.dispose();
   }
 
@@ -314,20 +311,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           if (targetRecord != null) {
             _initialRecordOpened = true;
             _expandedRecordIds.add(targetId);
-            if (!_records.any((record) => record['id'] == targetId)) {
-              _records.insert(0, targetRecord);
-            }
+            _records.removeWhere((record) => record['id'] == targetId);
+            _records.insert(0, targetRecord);
             setState(() => _highlightedRecordId = targetId);
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final targetContext = _recordCardKeys[targetId]?.currentContext;
-              if (mounted && targetContext != null) {
-                Scrollable.ensureVisible(
-                  targetContext,
-                  duration: const Duration(milliseconds: 450),
-                  alignment: 0.2,
-                );
-              }
-            });
           }
         }
       }
@@ -1494,7 +1480,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                           )
                         : RefreshIndicator(                            onRefresh: _load,
                             child: ListView.separated(
-                              controller: _calendarScrollController,
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
                               itemCount: activeRecords.length +                                  (deletedItems.isEmpty ? 0 : deletedItems.length + 1),
                               separatorBuilder: (_, _) =>
@@ -1540,18 +1525,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                 }
                                 final record = activeRecords[index];
                                 final recordId = record['id'] as int?;
-                                final recordKey = recordId == null
-                                    ? null
-                                    : _recordCardKeys.putIfAbsent(
-                                        recordId,
-                                        () => GlobalKey(),
-                                      );
                                 final items = (record['items'] as List? ?? const [])
                                     .whereType<Map>()
                                     .map((item) => Map<String, dynamic>.from(item))
                                     .toList();
                                 return Card(
-                                  key: recordKey,
                                   color: recordId == _highlightedRecordId
                                       ? Theme.of(context).colorScheme.primaryContainer
                                       : null,
