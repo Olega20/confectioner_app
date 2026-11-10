@@ -212,18 +212,37 @@ class ProductionConfigurationTransfer {
         whereArgs: ['production_workplace_profile'],
         limit: 1,
       );
-      if (employeeConfigs.isNotEmpty) {
-        Map<String, dynamic> profile = {};
+      final profileRows = await txn.query(
+        'app_settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: [_profileKey],
+        limit: 1,
+      );
+      Map<String, dynamic> profile = {};
+      if (profileRows.isNotEmpty) {
         try {
-          final decoded = jsonDecode(profileRows.first['setting_value']?.toString() ?? '{}');
+          final decoded = jsonDecode(
+            profileRows.first['setting_value']?.toString() ?? '{}',
+          );
           if (decoded is Map) profile = Map<String, dynamic>.from(decoded);
-        } catch (_) {}
+        } catch (_) {
+          // A malformed local profile is not a valid target for employee
+          // settings; fail before replacing any of the existing configuration.
+        }
+      }
+      if (employeeConfigs.isNotEmpty) {
         final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
         final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
         final role = profile['role']?.toString().trim().toLowerCase() ?? '';
+        if (firstName.isEmpty && lastName.isEmpty) {
+          throw const FormatException(
+            'Сначала создай профиль сотрудника на этом устройстве, затем импортируй персональные настройки техкарт.',
+          );
+        }
         final employeeKey = [firstName, lastName, role].join('|');
         final localConfigKey =
-            'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
+            '${_employeeConfigPrefix}${base64Url.encode(utf8.encode(employeeKey))}';
         await txn.insert(
           'app_settings',
           {
@@ -240,13 +259,30 @@ class ProductionConfigurationTransfer {
       );
       for (final row in existing) {
         final key = row['setting_key']?.toString() ?? '';
-        if (_isTransferableSetting(key)) {
+        if (_isTransferableSetting(key) ||
+            key.startsWith(_employeeConfigPrefix)) {
           await txn.delete(
             'app_settings',
             where: 'setting_key = ?',
             whereArgs: [key],
           );
         }
+      }
+      if (employeeConfigs.isNotEmpty) {
+        final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
+        final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
+        final role = profile['role']?.toString().trim().toLowerCase() ?? '';
+        final employeeKey = [firstName, lastName, role].join('|');
+        final localConfigKey =
+            '${_employeeConfigPrefix}${base64Url.encode(utf8.encode(employeeKey))}';
+        await txn.insert(
+          'app_settings',
+          {
+            'setting_key': localConfigKey,
+            'setting_value': jsonEncode(employeeConfigs),
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
       }
       final batch = txn.batch();
       for (final entry in settings.entries) {
