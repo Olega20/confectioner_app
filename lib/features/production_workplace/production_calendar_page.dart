@@ -45,8 +45,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Set<int> _quantityCheckingItemIds = <int>{};
   final Set<int> _notifiedMismatchItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
-  final Set<int> _resumeAttemptedRecordIds = <int>{};
-  final Map<int, DateTime> _resumeRetryAfter = <int, DateTime>{};
+  final Set<String> _resumeAttemptedQueueKeys = <String>{};
+  final Map<String, DateTime> _resumeRetryAfter = <String, DateTime>{};
   bool _sendingDayReport = false;
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
@@ -153,43 +153,53 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   ) {
     for (final record in records) {
       final recordId = record['id'] as int?;
-      final retryAfter = recordId == null ? null : _resumeRetryAfter[recordId];
-      if (recordId == null ||
-          _resumeAttemptedRecordIds.contains(recordId) ||
-          _syncingRecordIds.contains(recordId) ||
-          (retryAfter != null && DateTime.now().isBefore(retryAfter)) ||
-          ProductionWorkplaceSyncService.isRecordSyncing(recordId)) {
-        continue;
-      }
-      final recordStatus = record['sync_status']?.toString();
+      if (recordId == null) continue;
       final items = (record['items'] as List? ?? const []);
-      final needsResume = recordStatus == 'sending' ||
-          recordStatus == 'checking' ||
-          items.any((item) =>
-              item is Map &&
-              ['pending_check', 'sending', 'checking']
-                  .contains(item['sync_status']?.toString()));
-      if (!needsResume) continue;
-      _resumeAttemptedRecordIds.add(recordId);
-      unawaited(_resumeInterruptedRecord(recordId));
+      for (final scope in const ['production', 'writeoff']) {
+        final queueItems = items.where((item) {
+          if (item is! Map) return false;
+          return scope == 'writeoff'
+              ? item['item_type']?.toString() == 'writeoff'
+              : item['item_type']?.toString() != 'writeoff';
+        });
+        final needsResume = queueItems.any((item) =>
+            item is Map &&
+            ['pending_check', 'sending', 'checking']
+                .contains(item['sync_status']?.toString()));
+        if (!needsResume) continue;
+        final queueKey = '$recordId:$scope';
+        final retryAfter = _resumeRetryAfter[queueKey];
+        if (_resumeAttemptedQueueKeys.contains(queueKey) ||
+            (retryAfter != null && DateTime.now().isBefore(retryAfter)) ||
+            ProductionWorkplaceSyncService.isRecordSyncing(
+              recordId,
+              syncScope: scope,
+            )) {
+          continue;
+        }
+        _resumeAttemptedQueueKeys.add(queueKey);
+        unawaited(_resumeInterruptedQueue(recordId, scope));
+      }
     }
   }
 
-  Future<void> _resumeInterruptedRecord(int recordId) async {
+  Future<void> _resumeInterruptedQueue(int recordId, String scope) async {
     var retryNeeded = false;
+    final queueKey = '$recordId:$scope';
     try {
-      final result = await _syncService.syncRecord(recordId);
+      final result = scope == 'writeoff'
+          ? await _syncService.syncWriteoffRecord(recordId)
+          : await _syncService.syncProductionRecord(recordId);
       retryNeeded = !result.success;
     } catch (_) {
       retryNeeded = true;
-      // Keep the persisted verification/error state visible in the calendar.
     } finally {
-      _resumeAttemptedRecordIds.remove(recordId);
+      _resumeAttemptedQueueKeys.remove(queueKey);
       if (retryNeeded) {
-        _resumeRetryAfter[recordId] =
+        _resumeRetryAfter[queueKey] =
             DateTime.now().add(const Duration(minutes: 1));
       } else {
-        _resumeRetryAfter.remove(recordId);
+        _resumeRetryAfter.remove(queueKey);
       }
     }
     await _refreshSyncStatuses();

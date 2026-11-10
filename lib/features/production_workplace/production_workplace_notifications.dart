@@ -105,41 +105,30 @@ class ProductionWorkplaceNotifications {
         DateTime.now().toUtc().toIso8601String(),
       );
 
-      final records = await repository.getPendingRecords();
-      const pendingStatuses = {
-        'local',
-        'pending',
-        'pending_update',
-        'pending_check',
-        'sending',
-        'checking',
-        'error',
-        'deleted',
-      };
-      final pendingRecords = records.where((record) =>
-          (record['items'] as List? ?? const []).any((item) =>
-              item is Map &&
-              pendingStatuses.contains(item['sync_status']?.toString()))).toList();
-      if (pendingRecords.isEmpty) {
-        _autoSyncRetryAfter = null;
-        return;
-      }
-
       var sent = 0;
       var retryableFailure = false;
       var permanentFailure = false;
       final syncService = ProductionWorkplaceSyncService(repository: repository);
-      for (final record in pendingRecords) {
-        final recordId = record['id'] as int?;
-        if (recordId == null) continue;
+      for (final scope in const ['production', 'writeoff']) {
         try {
-          final result = await syncService.syncRecord(recordId);
-          sent += result.sentCount;
-          retryableFailure = retryableFailure || result.retryable;
-          permanentFailure = permanentFailure ||
-              (result.failedCount > 0 && !result.retryable);
+          final records = await repository.getPendingRecords(syncScope: scope);
+          for (final record in records) {
+            final recordId = record['id'] as int?;
+            if (recordId == null) continue;
+            try {
+              final result = scope == 'writeoff'
+                  ? await syncService.syncWriteoffRecord(recordId)
+                  : await syncService.syncProductionRecord(recordId);
+              sent += result.sentCount;
+              retryableFailure = retryableFailure || result.retryable;
+              permanentFailure = permanentFailure ||
+                  (result.failedCount > 0 && !result.retryable);
+            } catch (_) {
+              retryableFailure = true;
+            }
+          }
         } catch (_) {
-          // The persisted record state remains queued for the next attempt.
+          // A queue-specific database/processing failure must not stop its peer.
           retryableFailure = true;
         }
       }
@@ -629,72 +618,73 @@ void productionWorkmanagerDispatcher() {
         await notifications.refreshPendingNotification();
         return false;
       }
-      final records = await repository.getPendingRecords();
-      final pendingRecords = records.where((record) {
-        final items = (record['items'] as List? ?? const []);
-        return items.any((item) =>
-            item is Map &&
-            const {
-              'local',
-              'pending',
-              'pending_update',
-              'pending_check',
-              'sending',
-              'checking',
-              'error',
-              'deleted',
-            }.contains(item['sync_status']?.toString()));
-      }).toList();
-
-      const pendingStatuses = {
-        'local',
-        'pending',
-        'pending_update',
-        'pending_check',
-        'sending',
-        'checking',
-        'error',
-        'deleted',
-      };
-      final totalItems = pendingRecords.fold<int>(
-        0,
-        (total, record) => total +
-            (record['items'] as List? ?? const []).where((item) =>
-                item is Map &&
-                pendingStatuses.contains(item['sync_status']?.toString())).length,
-      );
-      var completedItems = 0;
       var sent = 0;
       var retryNeeded = false;
       final syncService = ProductionWorkplaceSyncService();
-      for (final record in pendingRecords) {
-        final recordId = record['id'] as int?;
-        final recordPendingItems =
-            (record['items'] as List? ?? const []).where((item) =>
-                item is Map &&
-                pendingStatuses.contains(item['sync_status']?.toString())).length;
-        if (recordId != null) {
-          try {
-            final result = await syncService.syncRecord(recordId);
-            sent += result.sentCount;
-            // Retry transient API failures and ambiguous-result verification.
-            // Permanent validation/auth errors remain visible for user action.
-            if (result.retryable ||
-                (result.skippedCount > 0 && result.sentCount == 0)) {
-              retryNeeded = true;
+      for (final scope in const ['production', 'writeoff']) {
+        try {
+          final pendingRecords =
+              await repository.getPendingRecords(syncScope: scope);
+          const pendingStatuses = {
+            'local',
+            'pending',
+            'pending_update',
+            'pending_check',
+            'sending',
+            'checking',
+            'error',
+            'deleted',
+          };
+          final totalItems = pendingRecords.fold<int>(
+            0,
+            (total, record) => total +
+                (record['items'] as List? ?? const []).where((item) {
+                  if (item is! Map ||
+                      !pendingStatuses.contains(item['sync_status']?.toString())) {
+                    return false;
+                  }
+                  return scope == 'writeoff'
+                      ? item['item_type']?.toString() == 'writeoff'
+                      : item['item_type']?.toString() != 'writeoff';
+                }).length,
+          );
+          var completedItems = 0;
+          for (final record in pendingRecords) {
+            final recordId = record['id'] as int?;
+            final recordPendingItems =
+                (record['items'] as List? ?? const []).where((item) {
+              if (item is! Map ||
+                  !pendingStatuses.contains(item['sync_status']?.toString())) {
+                return false;
+              }
+              return scope == 'writeoff'
+                  ? item['item_type']?.toString() == 'writeoff'
+                  : item['item_type']?.toString() != 'writeoff';
+            }).length;
+            if (recordId != null) {
+              try {
+                final result = scope == 'writeoff'
+                    ? await syncService.syncWriteoffRecord(recordId)
+                    : await syncService.syncProductionRecord(recordId);
+                sent += result.sentCount;
+                if (result.retryable ||
+                    (result.skippedCount > 0 && result.sentCount == 0)) {
+                  retryNeeded = true;
+                }
+              } catch (_) {
+                retryNeeded = true;
+              }
             }
-          } catch (_) {
-            // An unexpected failure may have left a record unfinished.
-            retryNeeded = true;
+            completedItems += recordPendingItems;
+            await Workmanager().reportProgress({
+              'completed': completedItems,
+              'total': totalItems,
+              'scope': scope,
+            });
           }
+        } catch (_) {
+          retryNeeded = true;
         }
-        completedItems += recordPendingItems;
-        await Workmanager().reportProgress({
-          'completed': completedItems,
-          'total': totalItems,
-        });
-        // Keep WorkManager progress available to the OS without showing
-        // per-batch notifications. The user receives one final result only.
       }
 
       final remaining = await notifications._pendingItemCount();
