@@ -17,7 +17,9 @@ Future<void> main() async {
   await themeController.load();
   runApp(ConfectionerApp(themeController: themeController));
   unawaited(
-    ProductionWorkplaceNotifications.instance.schedulePendingReminders(),
+    ProductionWorkplaceNotifications.instance.schedulePendingReminders(
+      replaceExisting: false,
+    ),
   );
 }
 
