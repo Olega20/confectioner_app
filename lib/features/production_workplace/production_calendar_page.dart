@@ -10,9 +10,14 @@ import 'production_workplace_sync_service.dart';
 import 'production_quantity_rules.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
-  const ProductionCalendarPage({super.key, this.initialDate});
+  const ProductionCalendarPage({
+    super.key,
+    this.initialDate,
+    this.initialRecordId,
+  });
 
   final DateTime? initialDate;
+  final int? initialRecordId;
 
   @override
   State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
@@ -36,6 +41,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Set<int> _syncingRecordIds = <int>{};
   final Set<int> _resumeAttemptedRecordIds = <int>{};
   bool _sendingDayReport = false;
+  bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
 
   @override
@@ -233,7 +239,27 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     } catch (error) {
       _error = error.toString();
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        final targetId = widget.initialRecordId;
+        if (!_initialRecordOpened && targetId != null) {
+          Map<String, dynamic>? targetRecord;
+          for (final record in _records) {
+            if (record['id'] == targetId) {
+              targetRecord = record;
+              break;
+            }
+          }
+          if (targetRecord != null) {
+            _initialRecordOpened = true;
+            _expandedRecordIds.add(targetId);
+            final recordToOpen = targetRecord;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _showRecord(recordToOpen);
+            });
+          }
+        }
+      }
     }
   }
 
