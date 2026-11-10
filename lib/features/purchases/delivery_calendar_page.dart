@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/database_helper.dart';
 import 'purchase_start_page.dart';
 import 'supplier_picker_dialog.dart';
-import '../../widgets/lzakup_date_picker.dart';
+import '../../widgets/app_date_picker.dart';
 
 class DeliveryCalendarPage extends StatefulWidget {
   const DeliveryCalendarPage({super.key, this.initialDate});
@@ -286,7 +286,7 @@ class _DeliveryCalendarPageState extends State<DeliveryCalendarPage> {
   }
 
   Future<void> _rescheduleSupplier(String supplier) async {
-    final picked = await showLzakupDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
