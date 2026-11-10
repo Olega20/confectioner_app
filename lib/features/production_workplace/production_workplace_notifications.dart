@@ -257,6 +257,7 @@ class ProductionWorkplaceNotifications {
       await showPendingNotification(pending);
       return;
     }
+    await _cancelReminders();
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
