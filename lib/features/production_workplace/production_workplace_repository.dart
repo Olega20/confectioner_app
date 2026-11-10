@@ -500,7 +500,7 @@ class ProductionWorkplaceRepository {
     final typeClause = switch (syncScope) {
       'production' => "AND i.item_type != 'writeoff'",
       'writeoff' => "AND i.item_type = 'writeoff'",
-      _ => '',
+      _ => 'AND 1 = 0',
     };
     final where = syncScope == 'all'
         ? "sync_status IN ($statuses) OR EXISTS (SELECT 1 FROM production_record_items i "
