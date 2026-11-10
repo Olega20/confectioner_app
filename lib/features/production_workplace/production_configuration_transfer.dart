@@ -212,7 +212,7 @@ class ProductionConfigurationTransfer {
         whereArgs: ['production_workplace_profile'],
         limit: 1,
       );
-      if (profileRows.isNotEmpty && employeeConfigs.isNotEmpty) {
+      if (employeeConfigs.isNotEmpty) {
         Map<String, dynamic> profile = {};
         try {
           final decoded = jsonDecode(profileRows.first['setting_value']?.toString() ?? '{}');
