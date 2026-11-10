@@ -352,6 +352,10 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> enqueueSyncAll() async {
+    if (!_workmanagerInitialized) {
+      await Workmanager().initialize(productionWorkmanagerDispatcher);
+      _workmanagerInitialized = true;
+    }
     await Workmanager().registerOneOffTask(
       'production-sync-from-notification',
       _syncTaskName,
