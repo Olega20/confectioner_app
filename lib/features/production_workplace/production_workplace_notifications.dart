@@ -91,6 +91,10 @@ class ProductionWorkplaceNotifications {
           'not_configured',
         );
         await repository.saveSetting('production_moysklad_api_last_error', '');
+        await repository.saveSetting(
+          'production_moysklad_api_checked_at',
+          DateTime.now().toUtc().toIso8601String(),
+        );
         return;
       }
       await api.checkConnection();
@@ -163,10 +167,18 @@ class ProductionWorkplaceNotifications {
               : 'unavailable';
       await repository.saveSetting('production_moysklad_api_status', status);
       await repository.saveSetting('production_moysklad_api_last_error', error.message);
+      await repository.saveSetting(
+        'production_moysklad_api_checked_at',
+        DateTime.now().toUtc().toIso8601String(),
+      );
       _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
     } catch (error) {
       await repository.saveSetting('production_moysklad_api_status', 'unavailable');
       await repository.saveSetting('production_moysklad_api_last_error', error.toString());
+      await repository.saveSetting(
+        'production_moysklad_api_checked_at',
+        DateTime.now().toUtc().toIso8601String(),
+      );
       _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
     } finally {
       _autoSyncRunning = false;
@@ -568,18 +580,34 @@ void productionWorkmanagerDispatcher() {
 
     if (taskName != _syncTaskName) return true;
 
+    final repository = ProductionWorkplaceRepository();
     try {
       // A Wi-Fi/mobile connection is not enough: only the MoySklad API
       // health check decides whether this app is online.
       try {
-        await MoySkladApiClient().checkConnection();
-        await ProductionWorkplaceRepository().saveSetting(
+        final api = MoySkladApiClient();
+        if (!await api.isConfigured) {
+          await repository.saveSetting(
+            'production_moysklad_api_status',
+            'not_configured',
+          );
+          await repository.saveSetting('production_moysklad_api_last_error', '');
+          await repository.saveSetting(
+            'production_moysklad_api_checked_at',
+            DateTime.now().toUtc().toIso8601String(),
+          );
+          await notifications.refreshPendingNotification();
+          return false;
+        }
+        await api.checkConnection();
+        await repository.saveSetting(
           'production_moysklad_api_status',
           'online',
         );
-        await ProductionWorkplaceRepository().saveSetting(
-          'production_moysklad_api_last_error',
-          '',
+        await repository.saveSetting('production_moysklad_api_last_error', '');
+        await repository.saveSetting(
+          'production_moysklad_api_checked_at',
+          DateTime.now().toUtc().toIso8601String(),
         );
       } on MoySkladApiException catch (error) {
         final status = error.statusCode == 401 || error.statusCode == 403
@@ -587,18 +615,18 @@ void productionWorkmanagerDispatcher() {
             : error.statusCode != null && error.statusCode! >= 500
                 ? 'service_unavailable'
                 : 'unavailable';
-        await ProductionWorkplaceRepository().saveSetting(
-          'production_moysklad_api_status',
-          status,
-        );
-        await ProductionWorkplaceRepository().saveSetting(
+        await repository.saveSetting('production_moysklad_api_status', status);
+        await repository.saveSetting(
           'production_moysklad_api_last_error',
           error.message,
+        );
+        await repository.saveSetting(
+          'production_moysklad_api_checked_at',
+          DateTime.now().toUtc().toIso8601String(),
         );
         await notifications.refreshPendingNotification();
         return false;
       }
-      final repository = ProductionWorkplaceRepository();
       final records = await repository.getPendingRecords();
       final pendingRecords = records.where((record) {
         final items = (record['items'] as List? ?? const []);
@@ -675,8 +703,17 @@ void productionWorkmanagerDispatcher() {
         // Keep the successful sync result even if Android cannot show it.
       }
       return !retryNeeded;
-    } catch (_) {
+    } catch (error) {
       try {
+        await repository.saveSetting('production_moysklad_api_status', 'unavailable');
+        await repository.saveSetting(
+          'production_moysklad_api_last_error',
+          error.toString(),
+        );
+        await repository.saveSetting(
+          'production_moysklad_api_checked_at',
+          DateTime.now().toUtc().toIso8601String(),
+        );
         await notifications.refreshPendingNotification();
       } catch (_) {}
       return false;
