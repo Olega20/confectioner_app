@@ -7,7 +7,6 @@ import 'package:workmanager/workmanager.dart';
 
 import '../../app_navigation.dart';
 import '../../data/database_helper.dart';
-import 'production_calendar_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
 
@@ -58,17 +57,7 @@ class ProductionWorkplaceNotifications {
   }
 
   void _openCalendarFromPayload(String? payload) {
-    final parts = (payload ?? '').split('|');
-    final workDate = parts.length > 1 ? DateTime.tryParse(parts[1]) : null;
-    final recordId = parts.length > 2 ? int.tryParse(parts[2]) : null;
-    appNavigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        builder: (_) => ProductionCalendarPage(
-          initialDate: workDate,
-          initialRecordId: recordId,
-        ),
-      ),
-    );
+    notificationNavigationHandler?.call(payload);
   }
 
   Future<void> requestPermission() async {
