@@ -306,6 +306,31 @@ class ProductionWorkplaceRepository {
     return getRecordById(recordId);
   }
 
+  Future<Map<String, dynamic>?> getLatestWriteoffRecordForProduct({
+    required String workDate,
+    required String productId,
+  }) async {
+    final db = await _databaseHelper.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT r.id
+      FROM production_records r
+      INNER JOIN production_record_items i ON i.record_id = r.id
+      WHERE r.original_work_date = ?
+        AND r.record_type = 'writeoff'
+        AND i.item_type = 'writeoff'
+        AND i.moysklad_plan_id = ?
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT 1
+      ''',
+      [workDate, productId],
+    );
+    if (rows.isEmpty) return null;
+    final recordId = rows.first['id'] as int?;
+    if (recordId == null) return null;
+    return getRecordById(recordId);
+  }
+
   Future<List<Map<String, dynamic>>> getAllRecords() async {
     final db = await _databaseHelper.database;
     final records = await db.query(
