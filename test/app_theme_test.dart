@@ -18,6 +18,15 @@ void main() {
       expect(theme.brightness, Brightness.dark);
     });
 
+    test('applies a consistent compact typography scale', () {
+      final theme = buildAppTheme(darkMode: false);
+
+      expect(theme.fontFamily, 'Roboto');
+      expect(theme.textTheme.titleLarge?.fontSize, 20);
+      expect(theme.textTheme.bodyMedium?.fontSize, 14);
+      expect(theme.appBarTheme.titleTextStyle?.fontSize, 20);
+    });
+
     test('uses the selected accent color', () {
       const accent = Color(0xFF168477);
       final theme = buildAppTheme(darkMode: false, accentColor: accent);

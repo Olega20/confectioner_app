@@ -73,8 +73,43 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
       ? const Color(0xFF1B2633)
       : Colors.white;
 
+  final baseTextTheme = ThemeData(brightness: brightness).textTheme.apply(
+        bodyColor: colorScheme.onSurface,
+        displayColor: colorScheme.onSurface,
+      );
+  final textTheme = baseTextTheme.copyWith(
+    headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+      fontSize: 24,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.4,
+    ),
+    titleLarge: baseTextTheme.titleLarge?.copyWith(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.2,
+    ),
+    titleMedium: baseTextTheme.titleMedium?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+    ),
+    bodyLarge: baseTextTheme.bodyLarge?.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w400,
+    ),
+    bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w400,
+    ),
+    labelLarge: baseTextTheme.labelLarge?.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Roboto',
+    textTheme: textTheme,
     brightness: brightness,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: background,
@@ -85,9 +120,9 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
       elevation: 0,
       titleTextStyle: TextStyle(
         color: colorScheme.onSurface,
-        fontSize: 22,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.4,
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
       ),
     ),
     cardTheme: CardThemeData(
@@ -96,7 +131,7 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: colorScheme.outlineVariant.withValues(
             alpha: darkMode ? 0.35 : 0.65,
@@ -109,7 +144,7 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
       fillColor: surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: colorScheme.outlineVariant),
       ),
       enabledBorder: OutlineInputBorder(
@@ -123,14 +158,14 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(44, 46),
+        minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
     listTileTheme: const ListTileThemeData(
-      minVerticalPadding: 11,
+      minVerticalPadding: 8,
       contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 2),
     ),
     dialogTheme: DialogThemeData(
