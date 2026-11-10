@@ -500,11 +500,20 @@ class ProductionWorkplaceSyncService {
                   (item) => ['pending_check', 'sending', 'checking'].contains(_text(item['sync_status'])),
                 ));
         if (needsResultCheck) retryableFailure = true;
+        final remoteWriteoffWasDeleted =
+            allWriteoffItems.any((item) => _text(item['sync_status']) == 'deleted') ||
+                (linkedWriteoffIds.isNotEmpty &&
+                    error is MoySkladApiException &&
+                    error.statusCode == 404);
         errors.add('Списание: $message');
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
-            status: needsResultCheck ? 'pending_check' : 'error',
+            status: remoteWriteoffWasDeleted
+                ? 'deleted'
+                : needsResultCheck
+                    ? 'pending_check'
+                    : 'error',
             error: message,
           );
         }
@@ -694,10 +703,19 @@ class ProductionWorkplaceSyncService {
             (isAmbiguousCreate ||
                 ['pending_check', 'sending', 'checking'].contains(itemStatus));
         if (needsResultCheck) retryableFailure = true;
+        final remoteDocumentWasDeleted =
+            itemStatus == 'deleted' ||
+                (linkedDocumentId.isNotEmpty &&
+                    error is MoySkladApiException &&
+                    error.statusCode == 404);
         errors.add('${_text(item['item_name'])}: $message');
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
-          status: needsResultCheck ? 'pending_check' : 'error',
+          status: remoteDocumentWasDeleted
+              ? 'deleted'
+              : needsResultCheck
+                  ? 'pending_check'
+                  : 'error',
           error: message,
         );
       }
