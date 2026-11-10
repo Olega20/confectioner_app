@@ -44,7 +44,6 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   Timer? _searchDebounce;
   int _searchRequest = 0;
   bool _searching = false;
-  String? _selectedGroup;
   bool _loading = true;
   final bool _saving = false;
   String? _error;
@@ -298,20 +297,8 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     }
   }
 
-  List<String> get _groups => _products
-      .map((product) => product['pathName']?.toString().trim() ?? '')
-      .where((value) => value.isNotEmpty)
-      .toSet()
-      .toList()
-    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-
-  List<Map<String, dynamic>> get _filteredProducts {
-    if (_search.isNotEmpty) return _searchResults;
-    return _products.where((product) {
-      final group = product['pathName']?.toString().trim() ?? '';
-      return _selectedGroup == null || group == _selectedGroup;
-    }).toList();
-  }
+  List<Map<String, dynamic>> get _filteredProducts =>
+      _search.isNotEmpty ? _searchResults : _products;
 
   Future<void> _toggleFavorite(Map<String, dynamic> product) async {
     final id = _id(product);
@@ -655,31 +642,6 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                         ),
                       ),
                     ),
-                    if (_groups.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: DropdownButtonFormField<String?>(
-                          initialValue: _selectedGroup,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Группа товаров',
-                            prefixIcon: Icon(Icons.folder_outlined),
-                          ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Все группы'),
-                            ),
-                            for (final group in _groups)
-                              DropdownMenuItem<String?>(
-                                value: group,
-                                child: Text(group, overflow: TextOverflow.ellipsis),
-                              ),
-                          ],
-                          onChanged: (value) =>
-                              setState(() => _selectedGroup = value),
-                        ),
-                      ),
                     Expanded(
                       child: ListView(
                         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
