@@ -46,6 +46,21 @@ class ProductionWorkplaceNotifications {
           productionNotificationTapBackground,
     );
     _notificationsInitialized = true;
+    final launchDetails = await _notifications.getNotificationAppLaunchDetails();
+    if (launchDetails?.didNotificationLaunchApp == true &&
+        launchDetails?.notificationResponse?.payload == 'open_calendar') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openCalendar();
+      });
+    }
+  }
+
+  void _openCalendar() {
+    appNavigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ProductionCalendarPage(),
+      ),
+    );
   }
 
   Future<void> requestPermission() async {
@@ -59,11 +74,7 @@ class ProductionWorkplaceNotifications {
     if (response.actionId == 'open_calendar' ||
         response.payload == 'open_calendar' ||
         response.actionId == null) {
-      appNavigatorKey.currentState?.push(
-        MaterialPageRoute<void>(
-          builder: (_) => const ProductionCalendarPage(),
-        ),
-      );
+      _openCalendar();
     }
   }
 
@@ -207,7 +218,7 @@ class ProductionWorkplaceNotifications {
     await _initializeNotifications();
     final progress = total <= 0
         ? 0
-        : ((completed / total) * 100).round().clamp(0, 100);
+        : ((completed / total) * 100).round().clamp(0, 100).toInt();
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
