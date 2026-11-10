@@ -133,20 +133,21 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   Future<void> _resumeInterruptedRecord(int recordId) async {
+    var retryNeeded = false;
     try {
       final result = await _syncService.syncRecord(recordId);
-      if (result.skippedCount > 0 && result.sentCount == 0) {
-        _resumeAttemptedRecordIds.remove(recordId);
+      retryNeeded = !result.success;
+    } catch (_) {
+      retryNeeded = true;
+      // Keep the persisted verification/error state visible in the calendar.
+    } finally {
+      _resumeAttemptedRecordIds.remove(recordId);
+      if (retryNeeded) {
         _resumeRetryAfter[recordId] =
             DateTime.now().add(const Duration(minutes: 1));
       } else {
         _resumeRetryAfter.remove(recordId);
       }
-    } catch (_) {
-      _resumeAttemptedRecordIds.remove(recordId);
-      _resumeRetryAfter[recordId] =
-          DateTime.now().add(const Duration(minutes: 1));
-      // Keep the persisted verification/error state visible in the calendar.
     }
     await _refreshSyncStatuses();
   }
@@ -921,6 +922,65 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     await _load();
   }
 
+  Future<void> _syncAllPending() async {
+    if (_syncingRecordIds.isNotEmpty) return;
+    final records = await _repository.getPendingRecords();
+    final recordIds = records
+        .map((record) => record['id'] as int?)
+        .whereType<int>()
+        .toList();
+    if (recordIds.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Нет ожидающих операций для синхронизации.')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _syncingRecordIds.addAll(recordIds));
+    var sent = 0;
+    var failed = 0;
+    var remaining = 0;
+    for (final recordId in recordIds) {
+      try {
+        final result = await _syncService.syncRecord(recordId);
+        sent += result.sentCount;
+        if (!result.success) failed++;
+      } catch (_) {
+        failed++;
+      } finally {
+        if (mounted) {
+          setState(() => _syncingRecordIds.remove(recordId));
+        }
+      }
+    }
+
+    try {
+      await ProductionWorkplaceNotifications.instance
+          .refreshPendingNotification();
+    } catch (_) {
+      // Notification rendering must not change the sync result.
+    }
+    try {
+      remaining = (await _repository.getStatusCounts())['pending_sync'] ?? 0;
+    } catch (_) {}
+
+    if (mounted) {
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Синхронизация завершена. Отправлено документов: $sent. '
+            'Записей с ошибками: $failed. Осталось позиций: $remaining.',
+          ),
+          duration: const Duration(seconds: 6),
+        ),
+      );
+    }
+  }
+
   Future<void> _syncRecord(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
     if (recordId == null || _syncingRecordIds.contains(recordId)) return;
@@ -1419,6 +1479,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         title: Text(_listMode ? 'История работ' : 'Календарь цеха'),
         actions: [
           IconButton(
+            tooltip: 'Синхронизировать все ожидающие операции',
+            onPressed: _loading || _syncingRecordIds.isNotEmpty
+                ? null
+                : _syncAllPending,
+            icon: const Icon(Icons.cloud_sync_outlined),
+          ),
+          IconButton(
             tooltip: _listMode ? 'Показать календарь' : 'Показать список',
             onPressed: _toggleListMode,
             icon: Icon(_listMode ? Icons.calendar_month_outlined : Icons.view_list_outlined),
@@ -1686,6 +1753,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                               'local',
                                               'pending',
                                               'pending_update',
+                                              'pending_check',
+                                              'sending',
+                                              'checking',
                                               'error',
                                             }.contains(item['sync_status']?.toString())))
                                               IconButton(
