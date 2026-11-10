@@ -361,24 +361,45 @@ void productionWorkmanagerDispatcher() {
             }.contains(item['sync_status']?.toString()));
       }).toList();
 
-      var completed = 0;
+      const pendingStatuses = {
+        'local',
+        'pending',
+        'pending_update',
+        'pending_check',
+        'sending',
+        'checking',
+        'error',
+      };
+      final totalItems = pendingRecords.fold<int>(
+        0,
+        (total, record) => total +
+            (record['items'] as List? ?? const []).where((item) =>
+                item is Map &&
+                pendingStatuses.contains(item['sync_status']?.toString())).length,
+      );
+      var completedItems = 0;
       var sent = 0;
       final syncService = ProductionWorkplaceSyncService();
       for (final record in pendingRecords) {
         final recordId = record['id'] as int?;
-        if (recordId == null) continue;
-        try {
-          final result = await syncService.syncRecord(recordId);
-          sent += result.sentCount;
-        } catch (_) {
-          // The sync service persists the detailed error and ambiguity state.
+        final recordPendingItems =
+            (record['items'] as List? ?? const []).where((item) =>
+                item is Map &&
+                pendingStatuses.contains(item['sync_status']?.toString())).length;
+        if (recordId != null) {
+          try {
+            final result = await syncService.syncRecord(recordId);
+            sent += result.sentCount;
+          } catch (_) {
+            // The sync service persists the detailed error and ambiguity state.
+          }
         }
-        completed++;
+        completedItems += recordPendingItems;
         await Workmanager().reportProgress({
-          'completed': completed,
-          'total': pendingRecords.length,
+          'completed': completedItems,
+          'total': totalItems,
         });
-        await notifications.showSyncProgress(completed, pendingRecords.length);
+        await notifications.showSyncProgress(completedItems, totalItems);
       }
 
       final remaining = await notifications._pendingItemCount();
