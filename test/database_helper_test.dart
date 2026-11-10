@@ -44,6 +44,21 @@ void main() {
     expect(names, isNot(contains('warehouses')));
   });
 
+  test('indexes support pending synchronization and report status queries', () async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index'",
+    );
+    final names = rows.map((row) => row['name']).toSet();
+
+    expect(
+      names,
+      containsAll([
+        'idx_production_record_items_sync_status',
+        'idx_production_reports_status',
+      ]),
+    );
+  });
+
   test('production templates support default quantities', () async {
     final columns = await db.rawQuery(
       'PRAGMA table_info(production_template_items)',

@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -56,6 +56,14 @@ class DatabaseHelper {
         if (oldVersion < 4) {
           await db.execute(
             "ALTER TABLE production_sync_locks ADD COLUMN owner_token TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_production_record_items_sync_status ON production_record_items(sync_status, record_id)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_production_reports_status ON production_reports(status, record_id)',
           );
         }
       },
@@ -181,6 +189,10 @@ class DatabaseHelper {
       CREATE INDEX idx_production_record_items_record
       ON production_record_items(record_id, sort_order)
     ''');
+    await db.execute('''
+      CREATE INDEX idx_production_record_items_sync_status
+      ON production_record_items(sync_status, record_id)
+    ''');
 
     await db.execute('''
       CREATE TABLE production_sync_locks (
@@ -211,6 +223,10 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_production_reports_record
       ON production_reports(record_id, created_at DESC)
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_production_reports_status
+      ON production_reports(status, record_id)
     ''');
 
     await db.execute('''
