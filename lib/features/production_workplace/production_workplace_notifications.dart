@@ -489,7 +489,8 @@ void productionWorkmanagerDispatcher() {
               retryNeeded = true;
             }
           } catch (_) {
-            // The sync service persists the detailed error and ambiguity state.
+            // An unexpected failure may have left a record unfinished.
+            retryNeeded = true;
           }
         }
         completedItems += recordPendingItems;
