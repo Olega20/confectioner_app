@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 
@@ -8,6 +12,7 @@ import '../moysklad/moysklad_api_client.dart';
 import '../moysklad/moysklad_settings_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_notifications.dart';
+import 'production_configuration_transfer.dart';
 
 class ProductionWorkplaceSettingsPage extends StatefulWidget {
   const ProductionWorkplaceSettingsPage({
@@ -369,6 +374,117 @@ class _ProductionWorkplaceSettingsPageState
     }
   }
 
+
+  final ProductionConfigurationTransfer _configurationTransfer =
+      ProductionConfigurationTransfer();
+
+  Future<void> _exportConfiguration() async {
+    if (!widget.developerMode || _saving) return;
+    setState(() => _saving = true);
+    try {
+      final data = await _configurationTransfer.createExport();
+      final bytes = Uint8List.fromList(
+        utf8.encode(const JsonEncoder.withIndent('  ').convert(data)),
+      );
+      final date = DateTime.now();
+      final stamp = '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}';
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Сохранить конфигурацию рабочего места',
+        fileName: 'confectioner_config_$stamp.json',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Экспорт готов: ${data['summary']['templates']} списков и '
+            '${data['summary']['settings']} настроек.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось экспортировать настройки: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _importConfiguration() async {
+    if (!widget.developerMode || _saving) return;
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+      final bytes = picked.files.single.bytes;
+      if (bytes == null) {
+        throw const FormatException('Не удалось прочитать выбранный файл.');
+      }
+      final data = _configurationTransfer.validateImport(utf8.decode(bytes));
+      final templates = data['templates'] as List;
+      final settings = data['settings'] as Map;
+      final itemCount = templates.fold<int>(
+        0,
+        (total, template) =>
+            total + ((template as Map)['items'] as List).length,
+      );
+      final exportedAt = DateTime.tryParse(data['exportedAt']?.toString() ?? '');
+      final dateLabel = exportedAt == null
+          ? 'дата неизвестна'
+          : '${exportedAt.toLocal().day.toString().padLeft(2, '0')}.${exportedAt.toLocal().month.toString().padLeft(2, '0')}.${exportedAt.toLocal().year}';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Заменить рабочую конфигурацию?'),
+          content: Text(
+            'Файл от $dateLabel содержит:\n'
+            '• ${templates.length} списков и $itemCount позиций\n'
+            '• ${settings.length} настроек и связей\n\n'
+            'Текущие сохранённые списки и общие настройки будут заменены. '
+            'История календаря, профиль сотрудника, токен МойСклад и '
+            'настройки уведомлений на этом телефоне останутся без изменений.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Заменить конфигурацию'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      setState(() => _saving = true);
+      await _configurationTransfer.importConfiguration(data);
+      if (!mounted) return;
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Рабочая конфигурация успешно импортирована.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось импортировать конфигурацию: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final organizationExists = _organizationId != null &&
@@ -549,6 +665,39 @@ class _ProductionWorkplaceSettingsPageState
                 ),
                 const SizedBox(height: 20),
                 if (widget.developerMode) ...[
+                Text(
+                  'Перенос конфигурации на другие телефоны',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Экспортируй готовые списки, избранное, связи и рабочие настройки на главный телефон, затем импортируй файл на остальных устройствах. История, профиль сотрудника и токен МойСклад не переносятся.',
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.file_upload_outlined),
+                        title: const Text('Экспорт конфигурации'),
+                        subtitle: const Text('Сохранить общий файл в формате JSON'),
+                        enabled: !_saving,
+                        onTap: _saving ? null : _exportConfiguration,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.file_download_outlined),
+                        title: const Text('Импорт конфигурации'),
+                        subtitle: const Text('Заменить списки и рабочие настройки из файла'),
+                        enabled: !_saving,
+                        onTap: _saving ? null : _importConfiguration,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.cloud_sync_outlined),
