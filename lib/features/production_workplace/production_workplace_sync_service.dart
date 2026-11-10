@@ -232,9 +232,25 @@ class ProductionWorkplaceSyncService {
         failedCount: 0,
       );
     }
+    var lockAcquired = false;
     try {
+      lockAcquired = await _repository.tryAcquireSyncLock(recordId);
+      if (!lockAcquired) {
+        return const ProductionSyncResult(
+          success: true,
+          message: 'Эта работа уже обрабатывается другим процессом. Повторный запуск пропущен.',
+          sentCount: 0,
+          skippedCount: 1,
+          failedCount: 0,
+        );
+      }
       return await _syncRecordInternal(recordId);
     } finally {
+      if (lockAcquired) {
+        try {
+          await _repository.releaseSyncLock(recordId);
+        } catch (_) {}
+      }
       _activeRecordIds.remove(recordId);
     }
   }
