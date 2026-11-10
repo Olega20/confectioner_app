@@ -124,8 +124,10 @@ class ProductionWorkplaceNotifications {
       return;
     }
 
-    await initializeNotifications();
+    // Request permission before resolving the notification icon. A missing
+    // drawable must not suppress Android's POST_NOTIFICATIONS dialog.
     if (requestPermission) await this.requestPermission();
+    await initializeNotifications();
     await initializeBackgroundTasks();
     final pendingCount = await _pendingItemCount();
     if (pendingCount == 0) {
@@ -416,10 +418,14 @@ void productionWorkmanagerDispatcher() {
     await DatabaseHelper.instance.database;
 
     final notifications = ProductionWorkplaceNotifications.instance;
-    await notifications._initializeNotifications();
 
     if (taskName == _reminderTaskName) {
-      await notifications.refreshPendingNotification(alert: true);
+      try {
+        await notifications._initializeNotifications();
+        await notifications.refreshPendingNotification(alert: true);
+      } catch (_) {
+        // A reminder rendering problem must not crash unrelated work.
+      }
       return true;
     }
 
@@ -483,14 +489,26 @@ void productionWorkmanagerDispatcher() {
           'completed': completedItems,
           'total': totalItems,
         });
-        await notifications.showSyncProgress(completedItems, totalItems);
+        try {
+          await notifications._initializeNotifications();
+          await notifications.showSyncProgress(completedItems, totalItems);
+        } catch (_) {
+          // UI notifications are optional; synchronization is not.
+        }
       }
 
       final remaining = await notifications._pendingItemCount();
-      await notifications.showSyncFinished(sent: sent, pending: remaining);
+      try {
+        await notifications._initializeNotifications();
+        await notifications.showSyncFinished(sent: sent, pending: remaining);
+      } catch (_) {
+        // Keep the successful sync result even if Android cannot show it.
+      }
       return true;
     } catch (_) {
-      await notifications.refreshPendingNotification();
+      try {
+        await notifications.refreshPendingNotification();
+      } catch (_) {}
       return false;
     }
   });
