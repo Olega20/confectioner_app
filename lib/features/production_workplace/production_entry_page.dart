@@ -1072,19 +1072,27 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   }
 
   Future<void> _enqueueBackgroundSync(List<int> recordIds) async {
+    // Persist a WorkManager task first so Android can resume the queue if the
+    // process is killed. Also start the same DB-locked queue immediately while
+    // the app is alive; WorkManager is the recovery path, not a reason to wait.
     try {
+      await ProductionWorkplaceNotifications.instance.initializeBackgroundTasks();
       await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
     } catch (_) {
-      // If Android's scheduler is unavailable, keep the existing in-process
-      // sequential fallback while the app remains alive.
-      for (final recordId in recordIds) {
-        try {
-          await _syncService.syncRecord(recordId);
-        } catch (_) {}
-      }
+      // Continue with foreground synchronization if WorkManager is unavailable.
+    }
+
+    for (final recordId in recordIds) {
       try {
-        await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
-      } catch (_) {}
+        await _syncService.syncRecord(recordId);
+      } catch (_) {
+        // The service persists item-level errors for the calendar to display.
+      }
+    }
+    try {
+      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+    } catch (_) {
+      // Notification rendering must not affect the saved records or sync queue.
     }
   }
 
