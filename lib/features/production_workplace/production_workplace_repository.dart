@@ -98,6 +98,36 @@ class ProductionWorkplaceRepository {
     await saveSetting(key, jsonEncode(configs));
   }
 
+  Future<List<Map<String, dynamic>>> _attachItems(
+    List<Map<String, dynamic>> records,
+  ) async {
+    if (records.isEmpty) return records;
+    final db = await _databaseHelper.database;
+    final grouped = <int, List<Map<String, dynamic>>>{};
+    final ids = records.map((record) => record['id'] as int).toList();
+    // Stay below SQLite's bind-parameter limit even for long calendar history.
+    for (var offset = 0; offset < ids.length; offset += 400) {
+      final chunk = ids.skip(offset).take(400).toList();
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      final rows = await db.query(
+        'production_record_items',
+        where: 'record_id IN ($placeholders)',
+        whereArgs: chunk,
+        orderBy: 'record_id, sort_order, id',
+      );
+      for (final row in rows) {
+        final recordId = row['record_id'] as int;
+        (grouped[recordId] ??= <Map<String, dynamic>>[]).add(row);
+      }
+    }
+    return records
+        .map((record) => {
+              ...record,
+              'items': grouped[record['id'] as int] ?? <Map<String, dynamic>>[],
+            })
+        .toList();
+  }
+
   Future<List<Map<String, dynamic>>> getTemplates({
     String? templateType,
   }) async {
@@ -268,17 +298,7 @@ class ProductionWorkplaceRepository {
       whereArgs: [workDate],
       orderBy: 'created_at DESC, id DESC',
     );
-    final result = <Map<String, dynamic>>[];
-    for (final record in records) {
-      final items = await db.query(
-        'production_record_items',
-        where: 'record_id = ?',
-        whereArgs: [record['id']],
-        orderBy: 'sort_order, id',
-      );
-      result.add({...record, 'items': items});
-    }
-    return result;
+    return _attachItems(records);
   }
 
   Future<Map<String, dynamic>?> getLatestProductionRecordForTechCard({
@@ -337,17 +357,7 @@ class ProductionWorkplaceRepository {
       'production_records',
       orderBy: 'work_date DESC, created_at DESC, id DESC',
     );
-    final result = <Map<String, dynamic>>[];
-    for (final record in records) {
-      final items = await db.query(
-        'production_record_items',
-        where: 'record_id = ?',
-        whereArgs: [record['id']],
-        orderBy: 'sort_order, id',
-      );
-      result.add({...record, 'items': items});
-    }
-    return result;
+    return _attachItems(records);
   }
 
   Future<Map<String, dynamic>?> getRecordById(int recordId) async {
@@ -450,17 +460,7 @@ class ProductionWorkplaceRepository {
           "AND i.sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted'))",
       orderBy: 'work_date, id',
     );
-    final result = <Map<String, dynamic>>[];
-    for (final record in records) {
-      final items = await db.query(
-        'production_record_items',
-        where: 'record_id = ?',
-        whereArgs: [record['id']],
-        orderBy: 'sort_order, id',
-      );
-      result.add({...record, 'items': items});
-    }
-    return result;
+    return _attachItems(records);
   }
 
   Future<void> updateRecord({
@@ -565,13 +565,14 @@ class ProductionWorkplaceRepository {
 
   Future<bool> tryAcquireSyncLock(
     int recordId, {
-    Duration staleAfter = const Duration(minutes: 15),
+    required String ownerToken,
+    Duration staleAfter = const Duration(minutes: 2),
   }) async {
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
       final rows = await txn.query(
         'production_sync_locks',
-        columns: ['acquired_at'],
+        columns: ['acquired_at', 'owner_token'],
         where: 'record_id = ?',
         whereArgs: [recordId],
         limit: 1,
@@ -593,17 +594,28 @@ class ProductionWorkplaceRepository {
       await txn.insert('production_sync_locks', {
         'record_id': recordId,
         'acquired_at': _now(),
+        'owner_token': ownerToken,
       });
       return true;
     });
   }
 
-  Future<void> releaseSyncLock(int recordId) async {
+  Future<void> renewSyncLock(int recordId, String ownerToken) async {
+    final db = await _databaseHelper.database;
+    await db.update(
+      'production_sync_locks',
+      {'acquired_at': _now()},
+      where: 'record_id = ? AND owner_token = ?',
+      whereArgs: [recordId, ownerToken],
+    );
+  }
+
+  Future<void> releaseSyncLock(int recordId, String ownerToken) async {
     final db = await _databaseHelper.database;
     await db.delete(
       'production_sync_locks',
-      where: 'record_id = ?',
-      whereArgs: [recordId],
+      where: 'record_id = ? AND owner_token = ?',
+      whereArgs: [recordId, ownerToken],
     );
   }
 
