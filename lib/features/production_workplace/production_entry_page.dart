@@ -795,8 +795,13 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           }
 
           final latestDuplicate = duplicates.values.toList()
-            ..sort((a, b) => (b['created_at']?.toString() ?? '')
-                .compareTo(a['created_at']?.toString() ?? ''));
+            ..sort((a, b) {
+              final byCreatedAt = (b['created_at']?.toString() ?? '')
+                  .compareTo(a['created_at']?.toString() ?? '');
+              if (byCreatedAt != 0) return byCreatedAt;
+              return ((b['id'] as num?) ?? 0)
+                  .compareTo((a['id'] as num?) ?? 0);
+            });
           final previousRecord = latestDuplicate.first;
           final duplicateDateLabel = _dateKey(_workDate) == _dateKey(DateTime.now())
               ? 'Сегодня'
