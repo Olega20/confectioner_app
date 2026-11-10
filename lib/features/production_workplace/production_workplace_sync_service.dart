@@ -229,13 +229,30 @@ class ProductionWorkplaceSyncService {
     return verified;
   }
 
-  static final Set<int> _activeRecordIds = <int>{};
+  static final Set<String> _activeQueueKeys = <String>{};
 
-  static bool isRecordSyncing(int recordId) =>
-      _activeRecordIds.contains(recordId);
+  static bool isRecordSyncing(int recordId, {String? syncScope}) {
+    if (syncScope != null) {
+      return _activeQueueKeys.contains('$recordId:$syncScope');
+    }
+    return _activeQueueKeys.any((key) => key.startsWith('$recordId:'));
+  }
 
-  Future<ProductionSyncResult> syncRecord(int recordId) async {
-    if (!_activeRecordIds.add(recordId)) {
+  Future<ProductionSyncResult> syncRecord(int recordId) =>
+      _syncRecord(recordId, 'all');
+
+  Future<ProductionSyncResult> syncProductionRecord(int recordId) =>
+      _syncRecord(recordId, 'production');
+
+  Future<ProductionSyncResult> syncWriteoffRecord(int recordId) =>
+      _syncRecord(recordId, 'writeoff');
+
+  Future<ProductionSyncResult> _syncRecord(
+    int recordId,
+    String syncScope,
+  ) async {
+    final queueKey = '$recordId:$syncScope';
+    if (!_activeQueueKeys.add(queueKey)) {
       return const ProductionSyncResult(
         success: true,
         message: 'Синхронизация этой записи уже выполняется.',
@@ -270,26 +287,37 @@ class ProductionWorkplaceSyncService {
         (_) {
           unawaited(() async {
             try {
-              await _repository.renewSyncLock(recordId, lockOwner);
+              await _repository.renewSyncLock(
+                recordId,
+                lockOwner,
+                syncScope: syncScope,
+              );
             } catch (_) {
               // A missed heartbeat is recovered by the lease timeout.
             }
           }());
         },
       );
-      return await _syncRecordInternal(recordId);
+      return await _syncRecordInternal(recordId, syncScope);
     } finally {
       lockHeartbeat?.cancel();
       if (lockAcquired) {
         try {
-          await _repository.releaseSyncLock(recordId, lockOwner);
+          await _repository.releaseSyncLock(
+            recordId,
+            lockOwner,
+            syncScope: syncScope,
+          );
         } catch (_) {}
       }
-      _activeRecordIds.remove(recordId);
+      _activeQueueKeys.remove(queueKey);
     }
   }
 
-  Future<ProductionSyncResult> _syncRecordInternal(int recordId) async {
+  Future<ProductionSyncResult> _syncRecordInternal(
+    int recordId,
+    String syncScope,
+  ) async {
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
       return const ProductionSyncResult(
@@ -312,10 +340,27 @@ class ProductionWorkplaceSyncService {
     final workDate = originalWorkDate.isNotEmpty
         ? originalWorkDate
         : _text(record['work_date']);
-    final items = (record['items'] as List? ?? const [])
+    final allItems = (record['items'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    final items = allItems.where((item) {
+      final isWriteoff = _text(item['item_type']) == 'writeoff';
+      return syncScope == 'writeoff'
+          ? isWriteoff
+          : syncScope == 'production'
+              ? !isWriteoff
+              : true;
+    }).toList();
+    if (items.isEmpty) {
+      return const ProductionSyncResult(
+        success: true,
+        message: 'В этой очереди нет позиций для синхронизации.',
+        sentCount: 0,
+        skippedCount: 0,
+        failedCount: 0,
+      );
+    }
     final defaultOrganizationId = _text(
       await _repository.loadSetting('production_workplace_default_organization_id'),
     );
@@ -750,7 +795,18 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final statuses = refreshedItems
+    final scopedItems = refreshedItems.where((item) {
+      final isWriteoff = _text(item['item_type']) == 'writeoff';
+      return syncScope == 'writeoff'
+          ? isWriteoff
+          : syncScope == 'production'
+              ? !isWriteoff
+              : true;
+    }).toList();
+    final statuses = scopedItems
+        .map((item) => _text(item['sync_status']))
+        .toList();
+    final allStatuses = refreshedItems
         .map((item) => _text(item['sync_status']))
         .toList();
     final hasErrors = statuses.contains('error');
@@ -764,8 +820,8 @@ class ProductionWorkplaceSyncService {
           status == 'pending_update' ||
           status == 'pending_check',
     );
-    final allNotRequired = statuses.isNotEmpty &&
-        statuses.every((status) => status == 'not_required');
+    final allNotRequired = allStatuses.isNotEmpty &&
+        allStatuses.every((status) => status == 'not_required');
     final incompleteCount = statuses
         .where((status) =>
             status == 'error' ||
@@ -777,13 +833,22 @@ class ProductionWorkplaceSyncService {
             status == 'pending_update' ||
             status == 'pending_check')
         .length;
-    final recordStatus = hasErrors || hasDeleted
+    final recordHasErrors =
+        allStatuses.contains('error') || allStatuses.contains('deleted');
+    final recordHasPending = allStatuses.any((status) =>
+        status == 'local' ||
+        status == 'sending' ||
+        status == 'checking' ||
+        status == 'pending' ||
+        status == 'pending_update' ||
+        status == 'pending_check');
+    final recordStatus = recordHasErrors
         ? 'error'
-        : statuses.contains('checking')
+        : allStatuses.contains('checking')
             ? 'checking'
-            : statuses.contains('sending')
+            : allStatuses.contains('sending')
                 ? 'sending'
-                : hasPending
+                : recordHasPending
                     ? 'pending'
                     : allNotRequired
                         ? 'not_required'
