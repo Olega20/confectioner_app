@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+
+import '../moysklad/moysklad_api_client.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'production_quantity_rules.dart';
@@ -56,7 +58,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
     _statusRefreshTimer = Timer.periodic(
-      const Duration(seconds: 5),
+      const Duration(seconds: 15),
       (_) => _refreshSyncStatuses(),
     );
   }
@@ -67,8 +69,33 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     super.dispose();
   }
 
+  bool _hasActiveSync(Map<String, dynamic> record) {
+    const activeStatuses = {
+      'local',
+      'pending',
+      'pending_update',
+      'pending_check',
+      'sending',
+      'checking',
+    };
+    if (activeStatuses.contains(record['sync_status']?.toString())) {
+      return true;
+    }
+    return (record['items'] as List? ?? const []).any(
+      (item) =>
+          item is Map &&
+          activeStatuses.contains(item['sync_status']?.toString()),
+    );
+  }
+
   Future<void> _refreshSyncStatuses() async {
     if (!mounted || _loading) return;
+    if (!_records.any(_hasActiveSync)) {
+      // No queue state can have changed; keep the cached list and only
+      // continue the throttled quantity reconciliation in the background.
+      unawaited(_checkSyncedQuantities(_records));
+      return;
+    }
     try {
       final latest = _listMode
           ? await _repository.getAllRecords()
@@ -244,10 +271,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         } catch (error) {
           final message = error.toString();
           _processingQuantityErrors[itemId] = message;
-          if (message.contains('Нет соединения') ||
-              message.contains('не ответил вовремя') ||
-              message.contains('SocketException') ||
-              message.contains('Connection timed out')) {
+          final isTransientApiFailure = error is TimeoutException ||
+              (error is MoySkladApiException &&
+                  (error.statusCode == null ||
+                      error.statusCode == 401 ||
+                      error.statusCode == 403 ||
+                      error.statusCode == 429 ||
+                      error.statusCode! >= 500));
+          if (isTransientApiFailure) {
             _quantityApiUnavailableUntil =
                 DateTime.now().add(const Duration(minutes: 2));
             return;
