@@ -1,0 +1,367 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../../app_navigation.dart';
+import '../../data/database_helper.dart';
+import 'production_calendar_page.dart';
+import 'production_workplace_repository.dart';
+import 'production_workplace_sync_service.dart';
+
+const String _syncTaskName = 'production_sync';
+const String _reminderTaskName = 'production_reminder';
+const int _pendingNotificationId = 7101;
+const int _mismatchNotificationId = 7102;
+
+class ProductionWorkplaceNotifications {
+  ProductionWorkplaceNotifications._();
+
+  static final ProductionWorkplaceNotifications instance =
+      ProductionWorkplaceNotifications._();
+
+  final FlutterLocalNotificationsPlugin _notifications =
+      FlutterLocalNotificationsPlugin();
+  bool _notificationsInitialized = false;
+  bool _workmanagerInitialized = false;
+
+  Future<void> initialize() async {
+    await _initializeNotifications();
+    if (!_workmanagerInitialized) {
+      await Workmanager().initialize(productionWorkmanagerDispatcher);
+      _workmanagerInitialized = true;
+    }
+  }
+
+  Future<void> _initializeNotifications() async {
+    if (_notificationsInitialized) return;
+    await _notifications.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('ic_launcher'),
+      ),
+      onDidReceiveNotificationResponse: _onNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse:
+          productionNotificationTapBackground,
+    );
+    _notificationsInitialized = true;
+  }
+
+  Future<void> requestPermission() async {
+    await _initializeNotifications();
+    final android = _notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await android?.requestNotificationsPermission();
+  }
+
+  void _onNotificationResponse(NotificationResponse response) {
+    if (response.actionId == 'open_calendar' ||
+        response.payload == 'open_calendar' ||
+        response.actionId == null) {
+      appNavigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ProductionCalendarPage(),
+        ),
+      );
+    }
+  }
+
+  Future<void> schedulePendingReminders({
+    bool requestPermission = false,
+  }) async {
+    await initialize();
+    final repository = ProductionWorkplaceRepository();
+    final enabled =
+        (await repository.loadSetting('production_notifications_enabled') ??
+                'true') !=
+            'false';
+    if (!enabled) {
+      await _cancelReminders();
+      await _notifications.cancel(id: _pendingNotificationId);
+      return;
+    }
+    if (requestPermission) await this.requestPermission();
+
+    final firstMinutes = int.tryParse(
+          await repository.loadSetting(
+                'production_notification_first_delay_minutes',
+              ) ??
+              '15',
+        ) ??
+        15;
+    final repeatMinutes = int.tryParse(
+          await repository.loadSetting(
+                'production_notification_repeat_delay_minutes',
+              ) ??
+              '120',
+        ) ??
+        120;
+
+    if (firstMinutes > 0) {
+      await Workmanager().registerOneOffTask(
+        'production-reminder-first',
+        _reminderTaskName,
+        initialDelay: Duration(minutes: firstMinutes),
+        existingWorkPolicy: ExistingWorkPolicy.replace,
+      );
+    } else {
+      await Workmanager().cancelByUniqueName('production-reminder-first');
+    }
+
+    if (repeatMinutes > 0) {
+      await Workmanager().registerOneOffTask(
+        'production-reminder-repeat',
+        _reminderTaskName,
+        initialDelay: Duration(minutes: repeatMinutes),
+        existingWorkPolicy: ExistingWorkPolicy.replace,
+      );
+    } else {
+      await Workmanager().cancelByUniqueName('production-reminder-repeat');
+    }
+  }
+
+  Future<void> _cancelReminders() async {
+    try {
+      await Workmanager().cancelByUniqueName('production-reminder-first');
+      await Workmanager().cancelByUniqueName('production-reminder-repeat');
+    } catch (_) {}
+  }
+
+  Future<int> _pendingItemCount() async {
+    final records = await ProductionWorkplaceRepository().getPendingRecords();
+    const pendingStatuses = {
+      'local',
+      'pending',
+      'pending_update',
+      'pending_check',
+      'sending',
+      'checking',
+      'error',
+    };
+    var count = 0;
+    for (final record in records) {
+      for (final item in (record['items'] as List? ?? const [])) {
+        if (item is Map &&
+            pendingStatuses.contains(item['sync_status']?.toString())) {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  Future<void> refreshPendingNotification() async {
+    await _initializeNotifications();
+    final pendingCount = await _pendingItemCount();
+    if (pendingCount == 0) {
+      await _notifications.cancel(id: _pendingNotificationId);
+      await _cancelReminders();
+      return;
+    }
+    await showPendingNotification(pendingCount);
+  }
+
+  Future<void> showPendingNotification(int pendingCount) async {
+    await _initializeNotifications();
+    if (pendingCount <= 0) return;
+    await _notifications.show(
+      id: _pendingNotificationId,
+      title: 'Отчёты Леруа',
+      body: 'Не синхронизировано работ: $pendingCount. Нажмите «Синхронизировать» или откройте календарь.',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'production_workplace_sync',
+          'Синхронизация производства',
+          channelDescription: 'Напоминания о работах, не переданных в МойСклад',
+          importance: Importance.high,
+          priority: Priority.high,
+          ongoing: false,
+          autoCancel: false,
+          actions: [
+            AndroidNotificationAction(
+              'sync_all',
+              'Синхронизировать',
+              showsUserInterface: false,
+              cancelNotification: false,
+            ),
+            AndroidNotificationAction(
+              'open_calendar',
+              'Открыть календарь',
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+          ],
+        ),
+      ),
+      payload: 'open_calendar',
+    );
+  }
+
+  Future<void> showSyncProgress(int completed, int total) async {
+    await _initializeNotifications();
+    await _notifications.show(
+      id: _pendingNotificationId,
+      title: 'Отчёты Леруа',
+      body: 'Синхронизация: $completed из $total работ обработано.',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'production_workplace_sync',
+          'Синхронизация производства',
+          channelDescription: 'Состояние передачи работ в МойСклад',
+          importance: Importance.low,
+          priority: Priority.low,
+          onlyAlertOnce: true,
+          showProgress: true,
+          maxProgress: 100,
+          progress: 0,
+        ),
+      ),
+    );
+  }
+
+  Future<void> showSyncFinished({
+    required int sent,
+    required int pending,
+  }) async {
+    await _initializeNotifications();
+    if (pending > 0) {
+      await showPendingNotification(pending);
+      return;
+    }
+    await _notifications.show(
+      id: _pendingNotificationId,
+      title: 'Отчёты Леруа',
+      body: sent > 0
+          ? 'Синхронизация завершена. Отправлено работ: $sent.'
+          : 'Все работы уже синхронизированы.',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'production_workplace_sync',
+          'Синхронизация производства',
+          channelDescription: 'Состояние передачи работ в МойСклад',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          autoCancel: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> showMismatchNotification({
+    required String itemName,
+    required String expected,
+    required String actual,
+  }) async {
+    await _initializeNotifications();
+    await _notifications.show(
+      id: _mismatchNotificationId,
+      title: 'Отчёты Леруа — расхождение',
+      body: '$itemName: в приложении $expected, в МойСклад $actual.',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'production_workplace_mismatch',
+          'Расхождения с МойСклад',
+          channelDescription: 'Предупреждения о несовпадающих количествах',
+          importance: Importance.high,
+          priority: Priority.high,
+          actions: [
+            AndroidNotificationAction(
+              'open_calendar',
+              'Открыть календарь',
+              showsUserInterface: true,
+            ),
+          ],
+        ),
+      ),
+      payload: 'open_calendar',
+    );
+  }
+
+  Future<void> enqueueSyncAll() async {
+    await Workmanager().registerOneOffTask(
+      'production-sync-from-notification',
+      _syncTaskName,
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingWorkPolicy.keep,
+      foregroundServiceConfig: ForegroundServiceConfig(
+        notificationTitle: 'Отчёты Леруа',
+        notificationText: 'Отправка работ в МойСклад',
+        notificationChannelId: 'production_workplace_sync',
+        notificationChannelName: 'Синхронизация производства',
+      ),
+    );
+  }
+}
+
+@pragma('vm:entry-point')
+void productionNotificationTapBackground(NotificationResponse response) {
+  if (response.actionId == 'sync_all') {
+    unawaited(ProductionWorkplaceNotifications.instance.enqueueSyncAll());
+  }
+}
+
+@pragma('vm:entry-point')
+void productionWorkmanagerDispatcher() {
+  Workmanager().executeTask((taskName, inputData) async {
+    WidgetsFlutterBinding.ensureInitialized();
+    ui.DartPluginRegistrant.ensureInitialized();
+    await DatabaseHelper.instance.database;
+
+    final notifications = ProductionWorkplaceNotifications.instance;
+    await notifications._initializeNotifications();
+
+    if (taskName == _reminderTaskName) {
+      await notifications.refreshPendingNotification();
+      return true;
+    }
+
+    if (taskName != _syncTaskName) return true;
+
+    try {
+      final repository = ProductionWorkplaceRepository();
+      final records = await repository.getPendingRecords();
+      final pendingRecords = records.where((record) {
+        final items = (record['items'] as List? ?? const []);
+        return items.any((item) =>
+            item is Map &&
+            const {
+              'local',
+              'pending',
+              'pending_update',
+              'pending_check',
+              'sending',
+              'checking',
+              'error',
+            }.contains(item['sync_status']?.toString()));
+      }).toList();
+
+      var completed = 0;
+      var sent = 0;
+      final syncService = ProductionWorkplaceSyncService();
+      for (final record in pendingRecords) {
+        final recordId = record['id'] as int?;
+        if (recordId == null) continue;
+        try {
+          final result = await syncService.syncRecord(recordId);
+          sent += result.sentCount;
+        } catch (_) {
+          // The sync service persists the detailed error and ambiguity state.
+        }
+        completed++;
+        await Workmanager().reportProgress({
+          'completed': completed,
+          'total': pendingRecords.length,
+        });
+        await notifications.showSyncProgress(completed, pendingRecords.length);
+      }
+
+      final remaining = await notifications._pendingItemCount();
+      await notifications.showSyncFinished(sent: sent, pending: remaining);
+      return true;
+    } catch (_) {
+      await notifications.refreshPendingNotification();
+      return false;
+    }
+  });
+}
