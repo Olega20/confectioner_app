@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import '../../features/moysklad/moysklad_api_client.dart';
@@ -243,8 +244,14 @@ class ProductionWorkplaceSyncService {
       );
     }
     var lockAcquired = false;
+    final lockOwner =
+        '$recordId-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+    Timer? lockHeartbeat;
     try {
-      lockAcquired = await _repository.tryAcquireSyncLock(recordId);
+      lockAcquired = await _repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: lockOwner,
+      );
       if (!lockAcquired) {
         return const ProductionSyncResult(
           success: true,
@@ -254,11 +261,27 @@ class ProductionWorkplaceSyncService {
           failedCount: 0,
         );
       }
+      // Renew the two-minute lease while this process is alive. If Android
+      // kills the worker, the lease expires quickly instead of blocking sync
+      // recovery for fifteen minutes.
+      lockHeartbeat = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) {
+          unawaited(() async {
+            try {
+              await _repository.renewSyncLock(recordId, lockOwner);
+            } catch (_) {
+              // A missed heartbeat is recovered by the lease timeout.
+            }
+          }());
+        },
+      );
       return await _syncRecordInternal(recordId);
     } finally {
+      lockHeartbeat?.cancel();
       if (lockAcquired) {
         try {
-          await _repository.releaseSyncLock(recordId);
+          await _repository.releaseSyncLock(recordId, lockOwner);
         } catch (_) {}
       }
       _activeRecordIds.remove(recordId);
