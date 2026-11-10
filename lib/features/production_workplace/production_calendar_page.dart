@@ -38,6 +38,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   List<Map<String, dynamic>> _records = [];
   final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
   final Map<int, String> _processingQuantityErrors = {};
+  final Map<String, DateTime> _quantityLastCheckedAt = {};
   final Set<int> _quantityCheckingItemIds = <int>{};
   final Set<int> _notifiedMismatchItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
@@ -149,16 +150,19 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         if (itemStatus == 'sending' || itemStatus == 'checking') {
           if (documentId.isNotEmpty) {
             _currentProcessingProducts.remove(documentId);
+            _quantityLastCheckedAt.remove(documentId);
           }
           continue;
         }
         if (itemStatus != 'synced') continue;
         final item = Map<String, dynamic>.from(rawItem);
         final itemId = item['id'] as int?;
-        final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
+        final lastChecked = _quantityLastCheckedAt[documentId];
         if (itemId == null ||
             documentId.isEmpty ||
-            _currentProcessingProducts.containsKey(documentId) ||
+            (lastChecked != null &&
+                DateTime.now().difference(lastChecked) <
+                    const Duration(minutes: 1)) ||
             !_quantityCheckingItemIds.add(itemId)) {
           continue;
         }
@@ -216,6 +220,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         } catch (error) {
           _processingQuantityErrors[itemId] = error.toString();
         } finally {
+          _quantityLastCheckedAt[documentId] = DateTime.now();
           _quantityCheckingItemIds.remove(itemId);
           if (mounted) setState(() {});
         }
@@ -248,6 +253,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _resumeInterruptedSyncs(_records);
       _currentProcessingProducts.clear();
       _processingQuantityErrors.clear();
+      _quantityLastCheckedAt.clear();
       _quantityCheckingItemIds.clear();
       final quantityChecks = <Future<void>>[];
       for (final record in _records) {
@@ -275,6 +281,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                 _processingQuantityErrors[itemId] = error.toString();
               }
             } finally {
+              _quantityLastCheckedAt[documentId] = DateTime.now();
               if (itemId != null) _quantityCheckingItemIds.remove(itemId);
             }
           }());
