@@ -114,6 +114,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       final retryAfter = recordId == null ? null : _resumeRetryAfter[recordId];
       if (recordId == null ||
           _resumeAttemptedRecordIds.contains(recordId) ||
+          _syncingRecordIds.contains(recordId) ||
           (retryAfter != null && DateTime.now().isBefore(retryAfter)) ||
           ProductionWorkplaceSyncService.isRecordSyncing(recordId)) {
         continue;
