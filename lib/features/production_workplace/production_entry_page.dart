@@ -928,8 +928,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
 
       if (sendNow == true && mounted) {
-        Navigator.pop(context, true);
+        final navigator = Navigator.of(context, rootNavigator: true);
+        navigator.popUntil((route) => route.isFirst);
         unawaited(_enqueueBackgroundSync(recordIds));
+        await navigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => ProductionCalendarPage(initialDate: _workDate),
+          ),
+        );
         return;
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
