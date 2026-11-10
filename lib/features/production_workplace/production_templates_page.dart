@@ -272,6 +272,45 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     if (saved == true && mounted) await _load();
   }
 
+
+  Future<void> _copyTemplate(Map<String, dynamic> template) async {
+    try {
+      final rawItems = (template['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((raw) {
+        final item = Map<String, dynamic>.from(raw);
+        Map<String, dynamic> config = {};
+        try {
+          final decoded = jsonDecode(item['config_json']?.toString() ?? '{}');
+          if (decoded is Map) config = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
+        return <String, dynamic>{
+          ...item,
+          'config': config,
+        };
+      }).toList();
+      final originalName = template['name']?.toString() ?? 'Список';
+      await _repository.saveTemplate(
+        name: '$originalName (копия)',
+        templateType: template['template_type']?.toString() ?? widget.templateType,
+        description: template['description']?.toString() ?? '',
+        items: rawItems,
+      );
+      if (mounted) {
+        await _load();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Копия списка создана.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось скопировать список: $error')),
+        );
+      }
+    }
+  }
+
   Future<void> _deleteTemplate(Map<String, dynamic> template) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -697,10 +736,42 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                       : Icons.checklist_outlined,
                                 ),
                               ),
-                              title: Text(
-                                template['name']?.toString() ?? '',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                              title: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      template['name']?.toString() ?? '',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    tooltip: 'Действия со списком',
+                                    onSelected: (value) {
+                                      if (value == 'edit') {
+                                        _openEditor(template: template);
+                                      } else if (value == 'copy') {
+                                        _copyTemplate(template);
+                                      } else if (value == 'delete') {
+                                        _deleteTemplate(template);
+                                      }
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Редактировать список'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'copy',
+                                        child: Text('Создать копию'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Удалить список'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                               subtitle: Text(
                                 [
@@ -712,38 +783,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               onTap: () => _startTemplate(template),
-                              trailing: PopupMenuButton<String>(
-                                tooltip: 'Действия со списком',
-                                onSelected: (value) {
-                                  if (value == 'start') {
-                                    _startTemplate(template);
-                                  } else if (value == 'single') {
-                                    _startSingleItem(template);
-                                  } else if (value == 'edit') {
-                                    _openEditor(template: template);
-                                  } else if (value == 'delete') {
-                                    _deleteTemplate(template);
-                                  }
-                                },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 'start',
-                                    child: Text('Заполнить обязательные поля'),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'single',
-                                    child: Text(_isWriteoff ? 'Одно списание' : 'Одна работа'),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'edit',
-                                    child: Text('Редактировать список'),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'delete',
-                                    child: Text('Удалить список'),
-                                  ),
-                                ],
-                              ),
+
                             ),
                           );
                         },
