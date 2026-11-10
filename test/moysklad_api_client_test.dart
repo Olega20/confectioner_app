@@ -162,6 +162,41 @@ void main() {
       await helper.close();
     });
 
+    test('redacts write payloads and omits successful response bodies from logs', () async {
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          expect(method, 'POST');
+          expect(body, contains('private-product-name'));
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{"id":"loss-1","name":"private-response-name"}',
+          );
+        },
+      );
+
+      await api.createLoss({
+        'externalCode': 'private-document-code',
+        'positions': [
+          {'name': 'private-product-name', 'quantity': 1},
+        ],
+      });
+
+      final log = (await db.query('moysklad_api_logs')).single;
+      expect(log['request_body'], contains('скрыто'));
+      expect(log['request_body'], isNot(contains('private-product-name')));
+      expect(log['response_body'], isNull);
+    });
+
     test('returns cached tech cards without a token or network request', () async {
       const path = '/entity/processingplan?order=name';
       final cacheKey =

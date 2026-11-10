@@ -247,8 +247,12 @@ class MoySkladApiClient {
         'method': method,
         'path': path,
         'status_code': statusCode,
-        'request_body': requestBody,
-        'response_body': responseBody,
+        'request_body': requestBody == null
+            ? null
+            : '[скрыто, ${requestBody.length} символов]',
+        'response_body': responseBody == null
+            ? null
+            : _diagnosticPreview(responseBody, limit: 2000),
         'error': error,
       });
       await db.rawDelete(
@@ -297,14 +301,20 @@ class MoySkladApiClient {
         requestTimeout: const Duration(seconds: 30),
       );
       final body = response.body;
+      final responseIsError =
+          response.statusCode < 200 || response.statusCode >= 300;
       await _writeDiagnosticLog(
         method: method,
         path: path,
         statusCode: response.statusCode,
         requestBody: requestPreview,
-        responseBody: _diagnosticPreview(body),
+        responseBody: responseIsError
+            ? _diagnosticPreview(body, limit: 2000)
+            : null,
       );
-      responseLogged = true;
+      // Successful payloads are not persisted. If a successful HTTP response
+      // contains malformed data, the catch below records the parsing error.
+      responseLogged = responseIsError;
       final responseContentType =
           response.header('content-type')?.split(';').first ?? 'не указан';
       final responsePreview = body.replaceAll(RegExp(r'\s+'), ' ').trim();
