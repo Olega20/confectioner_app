@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 /// SQLite storage owned only by the confectioner application.
 ///
 /// The database deliberately contains no purchasing, supplier, warehouse
-/// catalogue, inventory, or LZakup-specific tables.
+/// catalogue, inventory, or legacy purchasing tables.
 class DatabaseHelper {
   DatabaseHelper._() : _databasePathOverride = null;
 
