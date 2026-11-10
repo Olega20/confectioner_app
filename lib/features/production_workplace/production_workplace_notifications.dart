@@ -47,18 +47,26 @@ class ProductionWorkplaceNotifications {
     );
     _notificationsInitialized = true;
     final launchDetails = await _notifications.getNotificationAppLaunchDetails();
-    if (launchDetails?.didNotificationLaunchApp == true &&
-        launchDetails?.notificationResponse?.payload == 'open_calendar') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _openCalendar();
-      });
+    if (launchDetails?.didNotificationLaunchApp == true) {
+      final payload = launchDetails?.notificationResponse?.payload;
+      if (payload?.startsWith('open_calendar') == true) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _openCalendarFromPayload(payload);
+        });
+      }
     }
   }
 
-  void _openCalendar() {
+  void _openCalendarFromPayload(String? payload) {
+    final parts = (payload ?? '').split('|');
+    final workDate = parts.length > 1 ? DateTime.tryParse(parts[1]) : null;
+    final recordId = parts.length > 2 ? int.tryParse(parts[2]) : null;
     appNavigatorKey.currentState?.push(
       MaterialPageRoute<void>(
-        builder: (_) => const ProductionCalendarPage(),
+        builder: (_) => ProductionCalendarPage(
+          initialDate: workDate,
+          initialRecordId: recordId,
+        ),
       ),
     );
   }
@@ -72,9 +80,9 @@ class ProductionWorkplaceNotifications {
 
   void _onNotificationResponse(NotificationResponse response) {
     if (response.actionId == 'open_calendar' ||
-        response.payload == 'open_calendar' ||
+        response.payload?.startsWith('open_calendar') == true ||
         response.actionId == null) {
-      _openCalendar();
+      _openCalendarFromPayload(response.payload);
     }
   }
 
@@ -271,6 +279,8 @@ class ProductionWorkplaceNotifications {
     required String itemName,
     required String expected,
     required String actual,
+    required String workDate,
+    required int recordId,
     int notificationId = _mismatchNotificationId,
   }) async {
     await _initializeNotifications();
@@ -294,7 +304,7 @@ class ProductionWorkplaceNotifications {
           ],
         ),
       ),
-      payload: 'open_calendar',
+      payload: 'open_calendar|$workDate|$recordId',
     );
   }
 
