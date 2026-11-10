@@ -359,15 +359,28 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Future<void> _startWriteoff({String? onlyId, bool saveAsList = false}) async {
-    await _ensureStoresAndOrganizations();
-    if (!mounted) return;
     final chosen = onlyId == null
         ? _selected.entries.toList()
         : _selected.entries.where((entry) => entry.key == onlyId).toList();
     if (chosen.isEmpty) return;
-    if (_stores.isEmpty) {
+
+    // A saved store ID is enough to create a local write-off while offline.
+    // Fetch dictionaries only when at least one selected product has no
+    // configured store; do not make every offline operation wait for HTTP.
+    final needsStoreLookup = chosen.any((entry) {
+      final rawConfig = entry.value['config'];
+      final config = rawConfig is Map ? rawConfig : const <String, dynamic>{};
+      return (config['productsStoreId']?.toString().trim() ?? '').isEmpty;
+    });
+    if (needsStoreLookup) await _ensureStoresAndOrganizations();
+    if (!mounted) return;
+    if (needsStoreLookup && _stores.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('В МойСклад не найден склад для списания.')),
+        const SnackBar(
+          content: Text(
+            'Не задан склад для списания. Выбери склад в настройках товара, пока доступен МойСклад.',
+          ),
+        ),
       );
       return;
     }
