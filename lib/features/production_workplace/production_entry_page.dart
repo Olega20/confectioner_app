@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'production_quantity_rules.dart';
+import 'production_calendar_page.dart';
 import '../purchases/quantity_keyboard.dart';
 import 'production_catalog_browser_page.dart';
 import 'production_templates_page.dart';
@@ -740,6 +741,101 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       final hasMoySkladItems = items.any(
         (item) => item['sync_status'] == 'local',
       );
+
+      if (recordType == 'production') {
+        final duplicates = <String, Map<String, dynamic>>{};
+        for (final item in items) {
+          if (item['item_type'] != 'production') continue;
+          final techCardId = item['moysklad_plan_id']?.toString().trim() ?? '';
+          if (techCardId.isEmpty || duplicates.containsKey(techCardId)) continue;
+          final previous = await _repository.getLatestProductionRecordForTechCard(
+            workDate: _dateKey(_workDate),
+            techCardId: techCardId,
+          );
+          if (previous != null) duplicates[techCardId] = previous;
+        }
+
+        if (duplicates.isNotEmpty && mounted) {
+          final duplicateLines = <String>[];
+          for (final item in items) {
+            final techCardId = item['moysklad_plan_id']?.toString().trim() ?? '';
+            final previous = duplicates[techCardId];
+            if (previous == null) continue;
+            final previousItems = (previous['items'] as List? ?? const [])
+                .whereType<Map>();
+            final previousItem = previousItems.firstWhere(
+              (row) => row['moysklad_plan_id']?.toString() == techCardId,
+              orElse: () => const <String, dynamic>{},
+            );
+            final oldConfig = <String, dynamic>{};
+            try {
+              final decoded = jsonDecode(previousItem['config_json']?.toString() ?? '{}');
+              if (decoded is Map) oldConfig.addAll(Map<String, dynamic>.from(decoded));
+            } catch (_) {}
+            final oldMultiplier = (oldConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final oldQuantity = (previousItem['quantity'] as num?)?.toDouble() ?? 0;
+            final oldUnit = oldMultiplier == 1
+                ? previousItem['quantity_unit']?.toString() ?? 'шт'
+                : oldConfig['outputUnit']?.toString() ?? 'шт';
+            final newQuantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+            final newConfig = item['config'] is Map
+                ? Map<String, dynamic>.from(item['config'] as Map)
+                : <String, dynamic>{};
+            final newMultiplier = (newConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final newUnit = newMultiplier == 1
+                ? item['quantity_unit']?.toString() ?? 'шт'
+                : newConfig['outputUnit']?.toString() ?? 'шт';
+            duplicateLines.add(
+              '• ${item['item_name']}: ранее ${_formatNumber(oldQuantity * oldMultiplier)} $oldUnit, '
+              'сейчас ${_formatNumber(newQuantity * newMultiplier)} $newUnit',
+            );
+          }
+
+          final latestDuplicate = duplicates.values.toList()
+            ..sort((a, b) => (b['created_at']?.toString() ?? '')
+                .compareTo(a['created_at']?.toString() ?? ''));
+          final previousRecord = latestDuplicate.first;
+          final isAdditionalWork = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Возможный повтор работы'),
+              content: Text(
+                'Сегодня эти техкарты уже были в календаре:\\n\\n'
+                '${duplicateLines.join('\\n')}\\n\\n'
+                'Это дополнительная работа?\\n\\n'
+                '«Да» — сохранить новую работу.\\n'
+                '«Нет» — открыть предыдущую запись для исправления.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Нет, исправить предыдущую'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Да, дополнительная работа'),
+                ),
+              ],
+            ),
+          );
+
+          if (!mounted) return;
+          if (isAdditionalWork != true) {
+            final navigator = Navigator.of(context, rootNavigator: true);
+            navigator.popUntil((route) => route.isFirst);
+            await navigator.push<void>(
+              MaterialPageRoute<void>(
+                builder: (_) => ProductionCalendarPage(
+                  initialDate: DateTime.tryParse(_dateKey(_workDate)) ?? _workDate,
+                  initialRecordId: previousRecord['id'] as int?,
+                ),
+              ),
+            );
+            return;
+          }
+        }
+      }
       // A production list is a convenient input form, not one calendar
       // operation. Persist every work as its own record, just as if it had
       // been entered and posted separately. Processing and write-off retain
