@@ -263,12 +263,13 @@ class ProductionWorkplaceSyncService {
     }
     var lockAcquired = false;
     final lockOwner =
-        '$recordId-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+        '$recordId-$syncScope-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     Timer? lockHeartbeat;
     try {
       lockAcquired = await _repository.tryAcquireSyncLock(
         recordId,
         ownerToken: lockOwner,
+        syncScope: syncScope,
       );
       if (!lockAcquired) {
         return const ProductionSyncResult(
@@ -329,11 +330,6 @@ class ProductionWorkplaceSyncService {
       );
     }
 
-    await _repository.updateRecordSyncStatus(
-      recordId: recordId,
-      status: 'sending',
-      error: null,
-    );
     final employeeName = _text(record['employee_name']);
     final employeeRole = _text(record['employee_role']);
     final originalWorkDate = _text(record['original_work_date']);
@@ -361,6 +357,11 @@ class ProductionWorkplaceSyncService {
         failedCount: 0,
       );
     }
+    await _repository.updateRecordSyncStatus(
+      recordId: recordId,
+      status: 'sending',
+      error: null,
+    );
     final defaultOrganizationId = _text(
       await _repository.loadSetting('production_workplace_default_organization_id'),
     );
