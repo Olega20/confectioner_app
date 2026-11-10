@@ -74,7 +74,6 @@ void main() {
         jsonEncode({'stale-plan': {'piecesPerWhole': 3}}),
       );
       await repository.saveSetting('moysklad_access_token', 'must-stay-local');
-      await repository.saveSetting('production_workplace_profile', 'must-stay-local');
 
       await transfer.importConfiguration({
         'format': 'confectioner_workplace_configuration',
@@ -90,7 +89,11 @@ void main() {
           row['setting_key'].toString(): row['setting_value']?.toString(),
       };
       expect(values['moysklad_access_token'], 'must-stay-local');
-      expect(values['production_workplace_profile'], 'must-stay-local');
+      expect(await repository.loadProfile(), {
+        'firstName': 'Иван',
+        'lastName': 'Иванов',
+        'role': 'Кондитер',
+      });
       expect(values['production_workplace_default_store_id'], 'store-1');
       expect(values.keys.where((key) => key.startsWith('production_employee_techcard_configs_')),
           hasLength(1));
