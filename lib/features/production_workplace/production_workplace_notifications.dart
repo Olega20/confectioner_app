@@ -162,6 +162,7 @@ class ProductionWorkplaceNotifications {
       'sending',
       'checking',
       'error',
+      'deleted',
     };
     var count = 0;
     for (final record in records) {
@@ -368,6 +369,7 @@ void productionWorkmanagerDispatcher() {
               'sending',
               'checking',
               'error',
+              'deleted',
             }.contains(item['sync_status']?.toString()));
       }).toList();
 
