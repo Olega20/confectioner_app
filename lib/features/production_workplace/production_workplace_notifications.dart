@@ -81,6 +81,11 @@ class ProductionWorkplaceNotifications {
       await _notifications.cancel(id: _pendingNotificationId);
       return;
     }
+    if (await _pendingItemCount() == 0) {
+      await _cancelReminders();
+      await _notifications.cancel(id: _pendingNotificationId);
+      return;
+    }
     if (requestPermission) await this.requestPermission();
 
     final firstMinutes = int.tryParse(
@@ -200,11 +205,14 @@ class ProductionWorkplaceNotifications {
 
   Future<void> showSyncProgress(int completed, int total) async {
     await _initializeNotifications();
+    final progress = total <= 0
+        ? 0
+        : ((completed / total) * 100).round().clamp(0, 100);
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
       body: 'Синхронизация: $completed из $total работ обработано.',
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync',
           'Синхронизация производства',
@@ -214,7 +222,7 @@ class ProductionWorkplaceNotifications {
           onlyAlertOnce: true,
           showProgress: true,
           maxProgress: 100,
-          progress: 0,
+          progress: progress,
         ),
       ),
     );
