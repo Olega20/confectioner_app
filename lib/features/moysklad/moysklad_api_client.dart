@@ -276,11 +276,22 @@ class MoySkladApiClient {
             _ => 'Ошибка API МойСклад (HTTP ${response.statusCode}).',
           },
           statusCode: response.statusCode,
-          retryAfterSeconds: int.tryParse(
-            response.headers.value('X-Lognex-Retry-After') ??
-                response.headers.value('Retry-After') ??
-                '',
-          ),
+          // MoySklad's X-Lognex-Retry-After is milliseconds, while the
+          // standard Retry-After header is seconds. Do not interpret both
+          // units as seconds or a 429 can stall the entire serialized queue.
+          retryAfterSeconds: () {
+            final moySkladMilliseconds = int.tryParse(
+              response.headers.value('X-Lognex-Retry-After') ?? '',
+            );
+            if (moySkladMilliseconds != null) {
+              return ((moySkladMilliseconds + 999) ~/ 1000)
+                  .clamp(1, 60)
+                  .toInt();
+            }
+            return int.tryParse(
+              response.headers.value('Retry-After') ?? '',
+            );
+          }(),
         );
       }
       // MoySklad DELETE endpoints may return HTTP 200 with an empty body
