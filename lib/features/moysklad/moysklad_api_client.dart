@@ -209,7 +209,7 @@ class MoySkladApiClient {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      request.headers.set(HttpHeaders.userAgentHeader, 'Otchety Lerua Android app');
       // MoySklad validates Content-Type on body-less write actions too,
       // including applicable/unapplicable POST and DELETE requests.
       if (requestBody != null || method != 'GET') {
@@ -675,8 +675,8 @@ class MoySkladApiClient {
     final organization = await _requireDefaultOrganizationMeta();
     final payload = <String, dynamic>{
       'description': writeOff
-          ? 'Черновик LZakup для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
-          : 'Черновик LZakup для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
+          ? 'Черновик приложения «Отчёты Леруа» для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
+          : 'Черновик приложения «Отчёты Леруа» для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
       'applicable': false,
       'store': {'meta': storeMeta},
       'positions': positions,
@@ -753,8 +753,8 @@ class MoySkladApiClient {
 
     final isCorrection = nameSuffix.toLowerCase().contains('отрицательных');
     final description = isCorrection
-        ? 'Корректирующий черновик LZakup: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
-        : 'Черновик создан приложением LZakup для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
+        ? 'Корректирующий черновик приложения «Отчёты Леруа»: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
+        : 'Черновик создан приложением «Отчёты Леруа» для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
     final organization = await _requireDefaultOrganizationMeta();
     final response = await _request('/entity/move', method: 'POST', requestBody: {
       'description': description,
@@ -1087,7 +1087,7 @@ class MoySkladApiClient {
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      request.headers.set(HttpHeaders.userAgentHeader, 'Otchety Lerua Android app');
       request.write(jsonEncode({'quantity': quantity}));
       final response = await request.close().timeout(const Duration(seconds: 30));
       final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
@@ -1132,7 +1132,7 @@ class MoySkladApiClient {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-      request.headers.set(HttpHeaders.userAgentHeader, 'LZakup Android app');
+      request.headers.set(HttpHeaders.userAgentHeader, 'Otchety Lerua Android app');
       final response = await request.close().timeout(const Duration(seconds: 30));
       final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
