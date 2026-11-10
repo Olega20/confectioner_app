@@ -798,13 +798,16 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             ..sort((a, b) => (b['created_at']?.toString() ?? '')
                 .compareTo(a['created_at']?.toString() ?? ''));
           final previousRecord = latestDuplicate.first;
+          final duplicateDateLabel = _dateKey(_workDate) == _dateKey(DateTime.now())
+              ? 'Сегодня'
+              : 'За ${_dateKey(_workDate)}';
           final isAdditionalWork = await showDialog<bool>(
             context: context,
             barrierDismissible: false,
             builder: (dialogContext) => AlertDialog(
               title: const Text('Возможный повтор работы'),
               content: Text(
-                'За ${_dateKey(_workDate)} эти техкарты уже были в календаре:\n\n'
+                '$duplicateDateLabel эти техкарты уже были в календаре:\n\n'
                 '${duplicateLines.join('\n')}\n\n'
                 'Это дополнительная работа?\n\n'
                 '«Да» — сохранить новую работу.\n'
