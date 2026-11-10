@@ -599,6 +599,25 @@ class MoySkladApiClient {
         cacheFirst: cacheFirst,
       );
     }
+    if (cacheFirst) {
+      const fullCatalogPath = '/entity/processingplan?order=name';
+      final cachedCatalog = await _readCatalogCache(fullCatalogPath);
+      if (cachedCatalog is List) {
+        unawaited(_refreshCatalogRows(fullCatalogPath, 1000));
+        final allPlans = cachedCatalog
+            .whereType<Map>()
+            .map((plan) => Map<String, dynamic>.from(plan))
+            .toList();
+        final needle = normalizedSearch.toLowerCase();
+        return allPlans.where((plan) => [
+              plan['name'],
+              plan['code'],
+              plan['article'],
+              plan['description'],
+            ].any((value) =>
+                value?.toString().toLowerCase().contains(needle) == true)).toList();
+      }
+    }
     final query = Uri.encodeQueryComponent(normalizedSearch);
     try {
       return await _getRows(
@@ -727,8 +746,30 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getStockByStore() =>
       _getRows('/report/stock/bystore');
 
-  Future<List<Map<String, dynamic>>> searchAssortment(String search) async {
+  Future<List<Map<String, dynamic>>> searchAssortment(
+    String search, {
+    bool cacheFirst = false,
+  }) async {
     final normalizedSearch = search.trim();
+    const fullCatalogPath = '/entity/assortment?expand=uom';
+    if (cacheFirst) {
+      final cachedCatalog = await _readCatalogCache(fullCatalogPath);
+      if (cachedCatalog is List) {
+        unawaited(_refreshCatalogRows(fullCatalogPath, 1000));
+        final allProducts = cachedCatalog
+            .whereType<Map>()
+            .map((product) => Map<String, dynamic>.from(product))
+            .toList();
+        final needle = normalizedSearch.toLowerCase();
+        return allProducts.where((product) => [
+              product['name'],
+              product['code'],
+              product['article'],
+              product['description'],
+            ].any((value) =>
+                value?.toString().toLowerCase().contains(needle) == true)).toList();
+      }
+    }
     final query = Uri.encodeQueryComponent(normalizedSearch);
     try {
       return await _getRows(

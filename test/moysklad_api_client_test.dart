@@ -282,10 +282,31 @@ void main() {
       );
 
       final allPlans = await api.getProcessingPlans();
-      final searchedPlans = await api.getProcessingPlans(search: 'напо');
+      final searchedPlans = await api.getProcessingPlans(search: 'напо', cacheFirst: true);
 
       expect(allPlans.map((row) => row['name']), ['Наполеон', 'Медовик']);
       expect(searchedPlans.map((row) => row['name']), ['Наполеон']);
+      expect(networkCalls, 0);
+
+      const assortmentPath = '/entity/assortment?expand=uom';
+      final assortmentKey =
+          'moysklad_catalog_cache_${base64Url.encode(utf8.encode(assortmentPath))}';
+      await db.insert('app_settings', {
+        'setting_key': assortmentKey,
+        'setting_value': jsonEncode({
+          'cached_at': DateTime.now().toUtc().toIso8601String(),
+          'data': [
+            {'id': 'product-1', 'name': 'Мука высший сорт'},
+            {'id': 'product-2', 'name': 'Сахар'},
+          ],
+        }),
+      });
+
+      final cachedProducts = await api.searchAssortment(
+        'мука',
+        cacheFirst: true,
+      );
+      expect(cachedProducts.map((row) => row['name']), ['Мука высший сорт']);
       expect(networkCalls, 0);
     });
   });

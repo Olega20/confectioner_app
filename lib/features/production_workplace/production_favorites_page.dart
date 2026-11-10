@@ -247,7 +247,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       });
     }
     try {
-      final rows = await _api.getProcessingPlans(search: query);
+      final rows = await _api.getProcessingPlans(search: query, cacheFirst: true);
       if (!mounted || request != _searchRequest ||
           query != _searchController.text.trim()) {
         return;

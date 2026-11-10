@@ -259,7 +259,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   Future<void> _runSearch(String query, int request) async {
     if (mounted) setState(() => _searching = true);
     try {
-      final rows = await _api.searchAssortment(query);
+      final rows = await _api.searchAssortment(query, cacheFirst: true);
       if (!mounted ||
           request != _searchRequest ||
           query != _searchController.text.trim()) {

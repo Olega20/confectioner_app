@@ -192,7 +192,7 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
   Future<void> _runSearch(String query, int request) async {
     setState(() => _searching = true);
     try {
-      final rows = await _api.getProcessingPlans(search: query);
+      final rows = await _api.getProcessingPlans(search: query, cacheFirst: true);
       if (!mounted ||
           request != _searchRequest ||
           query != _searchController.text.trim()) {
