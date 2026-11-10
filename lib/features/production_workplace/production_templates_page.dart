@@ -298,6 +298,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       );
       if (mounted) {
         await _load();
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Копия списка создана.')),
         );
