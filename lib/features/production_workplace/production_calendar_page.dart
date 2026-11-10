@@ -1075,6 +1075,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       );
     }
 
+    if (!mounted) return;
     setState(() => _syncingRecordIds.add(recordId));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
