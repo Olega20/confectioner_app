@@ -256,4 +256,65 @@ void main() {
     await repository.releaseSyncLock(recordId, 'worker-b');
   });
 
+  test('production and write-off locks are independent but legacy all-lock blocks both', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Независимые очереди',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+        {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+      ],
+    );
+
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'production-worker', syncScope: 'production',
+    ), isTrue);
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'writeoff-worker', syncScope: 'writeoff',
+    ), isTrue);
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'second-production-worker', syncScope: 'production',
+    ), isFalse);
+
+    await repository.releaseSyncLock(
+      recordId, 'production-worker', syncScope: 'production',
+    );
+    await repository.releaseSyncLock(
+      recordId, 'writeoff-worker', syncScope: 'writeoff',
+    );
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'legacy-all',
+    ), isTrue);
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'production-worker', syncScope: 'production',
+    ), isFalse);
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'writeoff-worker', syncScope: 'writeoff',
+    ), isFalse);
+  });
+
+  test('pending record queries isolate production and write-off item types', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Смешанная запись',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+        {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+      ],
+    );
+
+    final production = await repository.getPendingRecords(syncScope: 'production');
+    final writeoff = await repository.getPendingRecords(syncScope: 'writeoff');
+
+    expect(production.map((row) => row['id']), contains(recordId));
+    expect(writeoff.map((row) => row['id']), contains(recordId));
+    expect(await repository.getPendingRecords(syncScope: 'unknown'), isEmpty);
+  });
+
 }

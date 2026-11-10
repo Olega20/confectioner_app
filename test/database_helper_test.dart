@@ -38,6 +38,7 @@ void main() {
         'production_record_items',
         'production_reports',
         'moysklad_api_logs',
+        'production_sync_locks',
       ]),
     );
     expect(names, isNot(contains('purchases')));
@@ -57,11 +58,12 @@ void main() {
       containsAll([
         'idx_production_record_items_sync_status',
         'idx_production_reports_status',
+        'idx_production_sync_locks_scope',
       ]),
     );
   });
 
-  test('migrates a version 4 database to version 5 indexes', () async {
+  test('migrates a version 4 database to version 6 scoped sync locks', () async {
     final directory =
         await Directory.systemTemp.createTemp('confectioner_migration_');
     final path = '${directory.path}/confectioner.db';
@@ -76,6 +78,24 @@ void main() {
           await database.execute(
             'CREATE TABLE production_reports (id INTEGER PRIMARY KEY, status TEXT, record_id INTEGER)',
           );
+          await database.execute(
+            'CREATE TABLE production_records (id INTEGER PRIMARY KEY)',
+          );
+          await database.execute('''
+            CREATE TABLE production_sync_locks (
+              record_id INTEGER PRIMARY KEY,
+              acquired_at TEXT NOT NULL,
+              owner_token TEXT NOT NULL DEFAULT '',
+              FOREIGN KEY (record_id) REFERENCES production_records(id)
+                ON DELETE CASCADE
+            )
+          ''');
+          await database.insert('production_records', {'id': 7});
+          await database.insert('production_sync_locks', {
+            'record_id': 7,
+            'acquired_at': DateTime.now().toUtc().toIso8601String(),
+            'owner_token': 'legacy-worker',
+          });
         },
       ),
     );
@@ -93,8 +113,16 @@ void main() {
       containsAll([
         'idx_production_record_items_sync_status',
         'idx_production_reports_status',
+        'idx_production_sync_locks_scope',
       ]),
     );
+    final lockColumns = await migrated.rawQuery(
+      'PRAGMA table_info(production_sync_locks)',
+    );
+    expect(lockColumns.map((row) => row['name']), contains('sync_scope'));
+    final legacyLocks = await migrated.query('production_sync_locks');
+    expect(legacyLocks.single['sync_scope'], 'all');
+    expect(legacyLocks.single['owner_token'], 'legacy-worker');
 
     await migratedHelper.close();
     await directory.delete(recursive: true);
