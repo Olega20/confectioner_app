@@ -49,6 +49,7 @@ class _ProductionWorkplaceSettingsPageState
   bool _loading = true;
   bool _saving = false;
   bool _notificationsEnabled = true;
+  bool _mismatchNotificationsEnabled = true;
   int _firstReminderMinutes = 15;
   int _repeatReminderMinutes = 120;
 
@@ -104,6 +105,8 @@ class _ProductionWorkplaceSettingsPageState
     final notificationsEnabled = await _repository.loadSetting(
       'production_notifications_enabled',
     );
+    final mismatchNotificationsEnabled =
+        await _repository.loadSetting('production_notification_mismatch_enabled');
     final firstReminderMinutes = int.tryParse(
           await _repository.loadSetting(
                 'production_notification_first_delay_minutes',
@@ -122,6 +125,7 @@ class _ProductionWorkplaceSettingsPageState
       if (mounted) {
         setState(() {
           _notificationsEnabled = notificationsEnabled != 'false';
+          _mismatchNotificationsEnabled = mismatchNotificationsEnabled != 'false';
           _firstReminderMinutes = firstReminderMinutes;
           _repeatReminderMinutes = repeatReminderMinutes;
           _loading = false;
@@ -191,6 +195,7 @@ class _ProductionWorkplaceSettingsPageState
     if (!mounted) return;
     setState(() {
       _notificationsEnabled = notificationsEnabled != 'false';
+      _mismatchNotificationsEnabled = mismatchNotificationsEnabled != 'false';
       _firstReminderMinutes = firstReminderMinutes;
       _repeatReminderMinutes = repeatReminderMinutes;
       _phoneController.text = phone ?? '';
@@ -233,6 +238,10 @@ class _ProductionWorkplaceSettingsPageState
       await _repository.saveSetting(
         'production_notifications_enabled',
         _notificationsEnabled ? 'true' : 'false',
+      );
+      await _repository.saveSetting(
+        'production_notification_mismatch_enabled',
+        _mismatchNotificationsEnabled ? 'true' : 'false',
       );
       await _repository.saveSetting(
         'production_notification_first_delay_minutes',
@@ -472,6 +481,16 @@ class _ProductionWorkplaceSettingsPageState
                           onChanged: (value) => setState(
                             () => _notificationsEnabled = value,
                           ),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Уведомлять о расхождениях с МойСклад'),
+                          value: _mismatchNotificationsEnabled,
+                          onChanged: _notificationsEnabled
+                              ? (value) => setState(
+                                    () => _mismatchNotificationsEnabled = value,
+                                  )
+                              : null,
                         ),
                         const SizedBox(height: 8),
                         DropdownButtonFormField<int>(
