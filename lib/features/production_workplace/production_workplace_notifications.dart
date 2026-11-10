@@ -382,6 +382,7 @@ void productionWorkmanagerDispatcher() {
         'sending',
         'checking',
         'error',
+        'deleted',
       };
       final totalItems = pendingRecords.fold<int>(
         0,
