@@ -340,7 +340,7 @@ class MoySkladApiClient {
       );
       throw const MoySkladApiException(message);
     } on SocketException {
-      const message = 'Нет соединения с МойСклад. Проверь интернет.';
+      const message = 'Не удалось установить соединение с API МойСклад. Сервис или сеть временно недоступны.';
       await _writeDiagnosticLog(
         method: method,
         path: path,
