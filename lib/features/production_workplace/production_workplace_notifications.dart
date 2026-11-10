@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -41,14 +42,29 @@ class ProductionWorkplaceNotifications {
 
   Future<void> _initializeNotifications() async {
     if (_notificationsInitialized) return;
-    await _notifications.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_stat_notification'),
-      ),
-      onDidReceiveNotificationResponse: _onNotificationResponse,
-      onDidReceiveBackgroundNotificationResponse:
-          productionNotificationTapBackground,
-    );
+    try {
+      await _notifications.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('ic_stat_notification'),
+        ),
+        onDidReceiveNotificationResponse: _onNotificationResponse,
+        onDidReceiveBackgroundNotificationResponse:
+            productionNotificationTapBackground,
+      );
+    } on PlatformException catch (error) {
+      if (error.code != 'invalid_icon') rethrow;
+
+      // A fallback keeps notifications functional on devices/builds where
+      // Android did not package the dedicated status-bar drawable.
+      await _notifications.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('ic_launcher'),
+        ),
+        onDidReceiveNotificationResponse: _onNotificationResponse,
+        onDidReceiveBackgroundNotificationResponse:
+            productionNotificationTapBackground,
+      );
+    }
     _notificationsInitialized = true;
     final launchDetails = await _notifications.getNotificationAppLaunchDetails();
     if (launchDetails?.didNotificationLaunchApp == true) {
