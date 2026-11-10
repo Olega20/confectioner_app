@@ -508,12 +508,6 @@ class ProductionWorkplaceNotifications {
       _syncTaskName,
       constraints: Constraints(networkType: NetworkType.connected),
       existingWorkPolicy: ExistingWorkPolicy.keep,
-      foregroundServiceConfig: ForegroundServiceConfig(
-        notificationTitle: 'Отчёты Леруа',
-        notificationText: 'Отправка работ и списаний в МойСклад',
-        notificationChannelId: 'production_workplace_background_service',
-        notificationChannelName: 'Фоновая синхронизация',
-      ),
     );
   }
 }
@@ -637,12 +631,8 @@ void productionWorkmanagerDispatcher() {
           'completed': completedItems,
           'total': totalItems,
         });
-        try {
-          await notifications._initializeNotifications();
-          await notifications.showSyncProgress(completedItems, totalItems);
-        } catch (_) {
-          // UI notifications are optional; synchronization is not.
-        }
+        // Keep WorkManager progress available to the OS without showing
+        // per-batch notifications. The user receives one final result only.
       }
 
       final remaining = await notifications._pendingItemCount();
