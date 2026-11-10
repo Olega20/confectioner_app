@@ -260,10 +260,11 @@ class ProductionWorkplaceNotifications {
     required String itemName,
     required String expected,
     required String actual,
+    int notificationId = _mismatchNotificationId,
   }) async {
     await _initializeNotifications();
     await _notifications.show(
-      id: _mismatchNotificationId,
+      id: notificationId,
       title: 'Отчёты Леруа — расхождение',
       body: '$itemName: в приложении $expected, в МойСклад $actual.',
       notificationDetails: const NotificationDetails(
@@ -284,6 +285,11 @@ class ProductionWorkplaceNotifications {
       ),
       payload: 'open_calendar',
     );
+  }
+
+  Future<void> clearMismatchNotification(int itemId) async {
+    await _initializeNotifications();
+    await _notifications.cancel(id: _mismatchNotificationId + itemId);
   }
 
   Future<void> enqueueSyncAll() async {
