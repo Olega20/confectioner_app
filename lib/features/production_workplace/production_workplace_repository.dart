@@ -440,9 +440,14 @@ class ProductionWorkplaceRepository {
 
   Future<List<Map<String, dynamic>>> getPendingRecords() async {
     final db = await _databaseHelper.database;
+    // A record can temporarily have a stale parent status while one of its
+    // child items still needs synchronization. The item queue is authoritative.
     final records = await db.query(
       'production_records',
-      where: "sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted')",
+      where: "sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted') "
+          "OR EXISTS (SELECT 1 FROM production_record_items i "
+          "WHERE i.record_id = production_records.id "
+          "AND i.sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted'))",
       orderBy: 'work_date, id',
     );
     final result = <Map<String, dynamic>>[];
@@ -753,7 +758,7 @@ class ProductionWorkplaceRepository {
   Future<Map<String, int>> getStatusCounts() async {
     final db = await _databaseHelper.database;
     final pendingSync = Sqflite.firstIntValue(await db.rawQuery(
-          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'error')",
+          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted')",
         )) ??
         0;
     final pendingReports = Sqflite.firstIntValue(await db.rawQuery(
