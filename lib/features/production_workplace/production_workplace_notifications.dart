@@ -468,7 +468,7 @@ class ProductionWorkplaceNotifications {
       id: _pendingNotificationId,
       title: 'Отчёты Леруа',
       body: sent > 0
-          ? 'Отправка завершена. Позиций передано: $sent. Откройте календарь для сверки количеств.'
+          ? 'Отправка завершена. Документов передано: $sent. Откройте календарь для сверки количеств.'
           : 'Новых работ для отправки нет. Откройте календарь для проверки статусов.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(

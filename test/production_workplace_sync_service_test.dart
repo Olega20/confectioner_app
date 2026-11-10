@@ -1,0 +1,189 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:confectioner_app/data/database_helper.dart';
+import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
+
+void main() {
+  late DatabaseHelper helper;
+  late ProductionWorkplaceRepository repository;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() {
+    helper = DatabaseHelper.forTesting(databasePath: ':memory:');
+    repository = ProductionWorkplaceRepository(databaseHelper: helper);
+  });
+
+  tearDown(() async {
+    await helper.close();
+  });
+
+  List<Map<String, dynamic>> writeoffItems() => [
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Сахар',
+          'moysklad_plan_id': 'product-sugar',
+          'quantity': 2,
+          'quantity_unit': 'кг',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'productsStoreId': 'store-main',
+            'sourceMeta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar',
+              'type': 'product',
+              'mediaType': 'application/json',
+            },
+          },
+        },
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Мука',
+          'moysklad_plan_id': 'product-flour',
+          'quantity': 3,
+          'quantity_unit': 'кг',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'productsStoreId': 'store-main',
+            'sourceMeta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour',
+              'type': 'product',
+              'mediaType': 'application/json',
+            },
+          },
+        },
+      ];
+
+  Future<int> createWriteoffRecord() => repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'writeoff',
+        title: 'Тестовое списание',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: writeoffItems(),
+      );
+
+  MoySkladTransportResponse jsonResponse(
+    int statusCode,
+    String body,
+  ) =>
+      MoySkladTransportResponse(
+        statusCode: statusCode,
+        headers: const {'content-type': 'application/json'},
+        body: body,
+      );
+
+  test('creates one loss document with all selected positions', () async {
+    final recordId = await createWriteoffRecord();
+    var lookupRequests = 0;
+    var createRequests = 0;
+    Map<String, dynamic>? postedPayload;
+
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' && uri.path.endsWith('/entity/loss')) {
+          lookupRequests++;
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          createRequests++;
+          postedPayload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          return jsonResponse(
+            200,
+            jsonEncode({
+              'id': 'loss-1',
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-1',
+                'type': 'loss',
+                'mediaType': 'application/json',
+              },
+            }),
+          );
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncRecord(recordId);
+
+    expect(result.success, isTrue);
+    expect(result.sentCount, 1);
+    expect(lookupRequests, 1);
+    expect(createRequests, 1);
+    expect(postedPayload?['positions'], hasLength(2));
+    expect(
+      (await repository.getRecordById(recordId))!['items']
+          .cast<Map>()
+          .map((item) => item['sync_status']),
+      everyElement('synced'),
+    );
+  });
+
+  test('does not recreate a loss after an ambiguous server failure', () async {
+    final recordId = await createWriteoffRecord();
+    var createRequests = 0;
+
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' && uri.path.endsWith('/entity/loss')) {
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          createRequests++;
+          return jsonResponse(503, '{"message":"Temporary server failure"}');
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final sync = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    );
+
+    final firstAttempt = await sync.syncRecord(recordId);
+    final secondAttempt = await sync.syncRecord(recordId);
+
+    expect(firstAttempt.success, isFalse);
+    expect(firstAttempt.retryable, isTrue);
+    expect(secondAttempt.success, isFalse);
+    expect(secondAttempt.retryable, isTrue);
+    expect(createRequests, 1);
+    final record = await repository.getRecordById(recordId);
+    expect(
+      (record!['items'] as List)
+          .cast<Map>()
+          .map((item) => item['sync_status']),
+      everyElement('pending_check'),
+    );
+  });
+}
