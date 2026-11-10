@@ -34,7 +34,12 @@ void main() {
       await api.checkConnection();
 
       expect(requestCount, 1);
-      expect(capturedHeaders?['Authorization'], 'Bearer test-token');
+      expect(
+        capturedHeaders?.entries
+            .singleWhere((entry) => entry.key.toLowerCase() == 'authorization')
+            .value,
+        'Bearer test-token',
+      );
       expect(capturedUri?.path, '/api/remap/1.2/entity/organization');
       expect(capturedUri?.queryParameters['limit'], '1');
     });
