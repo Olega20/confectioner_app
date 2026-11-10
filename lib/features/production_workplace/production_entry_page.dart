@@ -991,9 +991,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       }
 
       if (hasMoySkladItems) {
-        await ProductionWorkplaceNotifications.instance.schedulePendingReminders(
-          requestPermission: true,
-        );
+        // Reminder scheduling is best-effort. It must never interrupt a
+        // successfully persisted production record or prevent its sync flow.
+        try {
+          await ProductionWorkplaceNotifications.instance
+              .schedulePendingReminders(requestPermission: true);
+        } catch (_) {
+          // The calendar and manual/background sync remain available.
+        }
       }
 
       if (!mounted) return;
