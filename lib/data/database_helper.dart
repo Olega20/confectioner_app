@@ -24,12 +24,22 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: (db, version) async {
         await _createTables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE production_records ADD COLUMN original_work_date TEXT',
+          );
+          await db.execute(
+            "UPDATE production_records SET original_work_date = work_date WHERE original_work_date IS NULL OR original_work_date = ''",
+          );
+        }
       },
     );
     return _database!;
@@ -96,6 +106,7 @@ class DatabaseHelper {
       CREATE TABLE production_records (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         work_date TEXT NOT NULL,
+        original_work_date TEXT NOT NULL,
         record_type TEXT NOT NULL DEFAULT 'production',
         title TEXT NOT NULL DEFAULT '',
         employee_name TEXT NOT NULL DEFAULT '',
