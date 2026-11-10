@@ -112,7 +112,7 @@ class MoySkladApiClient {
   static const _minimumRequestInterval = Duration(milliseconds: 350);
 
   Future<bool> get isConfigured async =>
-      (await _secureStorage.read(key: _tokenKey))?.trim().isNotEmpty ?? false;
+      (await _readAccessToken())?.trim().isNotEmpty ?? false;
 
   Future<void> saveToken(String token) async {
     final normalized = token.trim();

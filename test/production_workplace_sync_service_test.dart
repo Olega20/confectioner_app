@@ -81,6 +81,89 @@ void main() {
         body: body,
       );
 
+  test('creates a production document from the saved local record', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Тестовое производство',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+      ],
+    );
+    var createRequests = 0;
+    Map<String, dynamic>? postedPayload;
+
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' && uri.path.endsWith('/entity/processing')) {
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          createRequests++;
+          postedPayload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          return jsonResponse(
+            200,
+            jsonEncode({
+              'id': 'processing-1',
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-1',
+                'type': 'processing',
+                'mediaType': 'application/json',
+              },
+            }),
+          );
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncRecord(recordId);
+
+    expect(result.success, isTrue);
+    expect(result.sentCount, 1);
+    expect(createRequests, 1);
+    expect(
+      postedPayload?['processingPlan']['meta']['href'],
+      contains('/entity/processingplan/plan-napoleon'),
+    );
+    expect(
+      postedPayload?['productsStore']['meta']['href'],
+      contains('/entity/store/store-products'),
+    );
+    expect(
+      postedPayload?['materialsStore']['meta']['href'],
+      contains('/entity/store/store-materials'),
+    );
+  });
+
   test('creates one loss document with all selected positions', () async {
     final recordId = await createWriteoffRecord();
     var lookupRequests = 0;
