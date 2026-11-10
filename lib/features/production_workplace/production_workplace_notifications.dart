@@ -88,6 +88,7 @@ class ProductionWorkplaceNotifications {
 
   Future<void> schedulePendingReminders({
     bool requestPermission = false,
+    bool replaceExisting = true,
   }) async {
     await initialize();
     final repository = ProductionWorkplaceRepository();
@@ -127,7 +128,9 @@ class ProductionWorkplaceNotifications {
         'production-reminder-first',
         _reminderTaskName,
         initialDelay: Duration(minutes: firstMinutes),
-        existingWorkPolicy: ExistingWorkPolicy.replace,
+        existingWorkPolicy: replaceExisting
+            ? ExistingWorkPolicy.replace
+            : ExistingWorkPolicy.keep,
       );
     } else {
       await Workmanager().cancelByUniqueName('production-reminder-first');
