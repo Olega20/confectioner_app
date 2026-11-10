@@ -804,8 +804,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               content: Text(
                 'За ${_dateKey(_workDate)} эти техкарты уже были в календаре:\n\n'
                 '${duplicateLines.join('\n')}\n\n'
-                'Это дополнительная работа?\\n\\n'
-                '«Да» — сохранить новую работу.\\n'
+                'Это дополнительная работа?\n\n'
+                '«Да» — сохранить новую работу.\n'
                 '«Нет» — открыть предыдущую запись для исправления.',
               ),
               actions: [
