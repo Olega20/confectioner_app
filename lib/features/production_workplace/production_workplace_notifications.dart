@@ -27,11 +27,16 @@ class ProductionWorkplaceNotifications {
   bool _workmanagerInitialized = false;
 
   Future<void> initialize() async {
-    await _initializeNotifications();
-    if (!_workmanagerInitialized) {
-      await Workmanager().initialize(productionWorkmanagerDispatcher);
-      _workmanagerInitialized = true;
-    }
+    await initializeNotifications();
+    await initializeBackgroundTasks();
+  }
+
+  Future<void> initializeNotifications() => _initializeNotifications();
+
+  Future<void> initializeBackgroundTasks() async {
+    if (_workmanagerInitialized) return;
+    await Workmanager().initialize(productionWorkmanagerDispatcher);
+    _workmanagerInitialized = true;
   }
 
   Future<void> _initializeNotifications() async {
