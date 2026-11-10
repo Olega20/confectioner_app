@@ -336,6 +336,8 @@ class ProductionWorkplaceNotifications {
 
 @pragma('vm:entry-point')
 void productionNotificationTapBackground(NotificationResponse response) {
+  WidgetsFlutterBinding.ensureInitialized();
+  ui.DartPluginRegistrant.ensureInitialized();
   if (response.actionId == 'sync_all') {
     unawaited(ProductionWorkplaceNotifications.instance.enqueueSyncAll());
   }
