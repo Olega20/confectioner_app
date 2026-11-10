@@ -177,7 +177,7 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
     for (final id in ids) {
       if (!_favoriteIds.contains(id)) continue;
       try {
-        final plan = await _api.getProcessingPlan(id);
+        final plan = await _api.getProcessingPlan(id, cacheFirst: true);
         if (plan['archived'] != true) _favoritePlanCache[id] = plan;
       } catch (_) {}
     }
@@ -383,8 +383,8 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
     setState(() => _openingPlanId = planId);
     try {
       final lines = await Future.wait([
-        _api.getProcessingPlanProducts(planId),
-        _api.getProcessingPlanMaterials(planId),
+        _api.getProcessingPlanProducts(planId, cacheFirst: true),
+        _api.getProcessingPlanMaterials(planId, cacheFirst: true),
       ]);
       final outputs = lines[0]
           .map((row) => _mapPlanLine(row, fallbackName: 'Продукция'))

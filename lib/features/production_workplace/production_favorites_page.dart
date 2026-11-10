@@ -197,7 +197,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       final ids = _favoriteIds.toList();
       for (final id in ids) {
         try {
-          final plan = await _api.getProcessingPlan(id);
+          final plan = await _api.getProcessingPlan(id, cacheFirst: true);
           if (plan['archived'] != true && _favoriteIds.contains(id)) {
             final previous = _favoritePlanCache[id] ?? <String, dynamic>{};
             _favoritePlanCache[id] = {
@@ -333,7 +333,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       storeByPlan[planId] = storeId;
       if (storeId.isNotEmpty) storeIds.add(storeId);
       try {
-        final rows = await _api.getProcessingPlanProducts(planId);
+        final rows = await _api.getProcessingPlanProducts(planId, cacheFirst: true);
         final outputs = <Map<String, dynamic>>[];
         for (final row in rows) {
           final rawAssortment = row['assortment'] ?? row['product'];

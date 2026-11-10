@@ -300,9 +300,9 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   Future<void> _ensureStoresAndOrganizations() async {
     try {
       final values = await Future.wait<List<Map<String, dynamic>>>([
-        if (_stores.isEmpty) _api.getStores() else Future.value(_stores),
+        if (_stores.isEmpty) _api.getStores(cacheFirst: true) else Future.value(_stores),
         if (_organizations.isEmpty)
-          _api.getOrganizations()
+          _api.getOrganizations(cacheFirst: true)
         else
           Future.value(_organizations),
       ]);

@@ -82,7 +82,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
             for (final item in (template['items'] as List? ?? const []).whereType<Map>()) {
               final planId = item['moysklad_plan_id']?.toString() ?? '';
               if (planId.isEmpty) continue;
-              final products = await _api.getProcessingPlanProducts(planId);
+              final products = await _api.getProcessingPlanProducts(planId, cacheFirst: true);
               for (final product in products) {
                 final assortment = product['assortment'];
                 final meta = assortment is Map ? assortment['meta'] : null;
@@ -983,7 +983,7 @@ class _ProductionTemplateEditorPageState
             );
             List<Map<String, dynamic>> planProducts;
             try {
-              planProducts = await _api.getProcessingPlanProducts(selectedEntry.key);
+              planProducts = await _api.getProcessingPlanProducts(selectedEntry.key, cacheFirst: true);
             } catch (_) {
               continue;
             }
@@ -1074,7 +1074,7 @@ class _ProductionTemplateEditorPageState
     };
     if (!_isWriteoff) {
       try {
-        final planProducts = await _api.getProcessingPlanProducts(id);
+        final planProducts = await _api.getProcessingPlanProducts(id, cacheFirst: true);
         final outputs = <Map<String, dynamic>>[];
         for (final product in planProducts) {
           final assortment = product['assortment'];

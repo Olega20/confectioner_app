@@ -162,6 +162,56 @@ void main() {
       await helper.close();
     });
 
+    test('returns the cached catalog before a slow background refresh finishes', () async {
+      const path = '/entity/processingplan?order=name';
+      final cacheKey =
+          'moysklad_catalog_cache_${base64Url.encode(utf8.encode(path))}';
+      await db.insert('app_settings', {
+        'setting_key': cacheKey,
+        'setting_value': jsonEncode({
+          'cached_at': DateTime.now().toUtc().toIso8601String(),
+          'data': [
+            {'id': 'cached-plan', 'name': 'Наполеон'},
+          ],
+        }),
+      });
+
+      final responseCompleter = Completer<MoySkladTransportResponse>();
+      final requestStarted = Completer<void>();
+      final refreshFinished = Completer<void>();
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          if (!requestStarted.isCompleted) requestStarted.complete();
+          final response = await responseCompleter.future;
+          if (!refreshFinished.isCompleted) refreshFinished.complete();
+          return response;
+        },
+      );
+
+      final cachedResult = await api
+          .getProcessingPlans(cacheFirst: true)
+          .timeout(const Duration(seconds: 2));
+      expect(cachedResult.single['name'], 'Наполеон');
+      await requestStarted.future.timeout(const Duration(seconds: 2));
+      responseCompleter.complete(
+        const MoySkladTransportResponse(
+          statusCode: 200,
+          headers: {'content-type': 'application/json'},
+          body: '{"rows":[{"id":"cached-plan","name":"Наполеон"}]}',
+        ),
+      );
+      await refreshFinished.future.timeout(const Duration(seconds: 2));
+    });
+
     test('redacts write payloads and omits successful response bodies from logs', () async {
       final api = MoySkladApiClient(
         databaseHelper: helper,

@@ -490,7 +490,25 @@ class MoySkladApiClient {
     return null;
   }
 
-  Future<Map<String, dynamic>> _getCachedMap(String path) async {
+  Future<void> _refreshCachedMap(String path) async {
+    try {
+      await _getCachedMap(path);
+    } catch (_) {
+      // Keep the stale local snapshot when the background refresh fails.
+    }
+  }
+
+  Future<Map<String, dynamic>> _getCachedMap(
+    String path, {
+    bool cacheFirst = false,
+  }) async {
+    if (cacheFirst) {
+      final cached = await _readCatalogCache(path);
+      if (cached is Map) {
+        unawaited(_refreshCachedMap(path));
+        return Map<String, dynamic>.from(cached);
+      }
+    }
     try {
       final response = await _request(path);
       try {
@@ -506,11 +524,30 @@ class MoySkladApiClient {
     }
   }
 
+  Future<void> _refreshCatalogRows(String path, int pageSize) async {
+    try {
+      await _getRows(path, pageSize: pageSize, cacheOffline: true);
+    } catch (_) {
+      // Keep the stale local snapshot when the background refresh fails.
+    }
+  }
+
   Future<List<Map<String, dynamic>>> _getRows(
     String path, {
     int pageSize = 100,
     bool cacheOffline = false,
+    bool cacheFirst = false,
   }) async {
+    if (cacheFirst && cacheOffline) {
+      final cached = await _readCatalogCache(path);
+      if (cached is List) {
+        unawaited(_refreshCatalogRows(path, pageSize));
+        return cached
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+      }
+    }
     try {
       var offset = 0;
       final rows = <Map<String, dynamic>>[];
@@ -550,16 +587,24 @@ class MoySkladApiClient {
 
   /// Reads processing plans. When search is provided, MoySklad performs
   /// contextual server-side search instead of downloading the full catalog.
-  Future<List<Map<String, dynamic>>> getProcessingPlans({String? search}) async {
+  Future<List<Map<String, dynamic>>> getProcessingPlans({
+    String? search,
+    bool cacheFirst = false,
+  }) async {
     final normalizedSearch = search?.trim() ?? '';
     if (normalizedSearch.isEmpty) {
-      return _getRows('/entity/processingplan?order=name', cacheOffline: true);
+      return _getRows(
+        '/entity/processingplan?order=name',
+        cacheOffline: true,
+        cacheFirst: cacheFirst,
+      );
     }
     final query = Uri.encodeQueryComponent(normalizedSearch);
     try {
       return await _getRows(
         '/entity/processingplan?search=$query&order=name',
         cacheOffline: true,
+        cacheFirst: cacheFirst,
       );
     } catch (_) {
       // If this exact query was never cached, search the last full local
@@ -582,8 +627,11 @@ class MoySkladApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> getProcessingPlan(String planId) =>
-      _getCachedMap('/entity/processingplan/$planId');
+  Future<Map<String, dynamic>> getProcessingPlan(
+    String planId, {
+    bool cacheFirst = false,
+  }) =>
+      _getCachedMap('/entity/processingplan/$planId', cacheFirst: cacheFirst);
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name', cacheOffline: true);
@@ -592,20 +640,31 @@ class MoySkladApiClient {
       _getCachedMap('/entity/uom/$unitId');
 
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
-    String planId,
-  ) =>
-      _getRows('/entity/processingplan/$planId/products?expand=assortment,assortment.uom', cacheOffline: true);
+    String planId, {
+    bool cacheFirst = false,
+  }) =>
+      _getRows(
+        '/entity/processingplan/$planId/products?expand=assortment,assortment.uom',
+        cacheOffline: true,
+        cacheFirst: cacheFirst,
+      );
 
   Future<List<Map<String, dynamic>>> getProcessingPlanMaterials(
-    String planId,
-  ) =>
+    String planId, {
+    bool cacheFirst = false,
+  }) =>
       _getRows(
         '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
         cacheOffline: true,
+        cacheFirst: cacheFirst,
       );
 
-  Future<List<Map<String, dynamic>>> getStores() =>
-      _getRows('/entity/store?order=name', cacheOffline: true);
+  Future<List<Map<String, dynamic>>> getStores({bool cacheFirst = false}) =>
+      _getRows(
+        '/entity/store?order=name',
+        cacheOffline: true,
+        cacheFirst: cacheFirst,
+      );
 
   /// Verifies the saved token with a lightweight request, without loading
   /// production documents or inventory records.
@@ -613,8 +672,14 @@ class MoySkladApiClient {
     await _request('/entity/organization?limit=1');
   }
 
-  Future<List<Map<String, dynamic>>> getOrganizations() =>
-      _getRows('/entity/organization?order=name', cacheOffline: true);
+  Future<List<Map<String, dynamic>>> getOrganizations({
+    bool cacheFirst = false,
+  }) =>
+      _getRows(
+        '/entity/organization?order=name',
+        cacheOffline: true,
+        cacheFirst: cacheFirst,
+      );
 
   Future<List<Map<String, dynamic>>> getCounterparties() =>
       _getRows('/entity/counterparty?order=name', cacheOffline: true);
@@ -648,8 +713,15 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getProductFolders() =>
       _getRows('/entity/productfolder?order=name&expand=parentFolder', pageSize: 1000, cacheOffline: true);
 
-  Future<List<Map<String, dynamic>>> getAssortmentCatalog() =>
-      _getRows('/entity/assortment?expand=uom', pageSize: 1000, cacheOffline: true);
+  Future<List<Map<String, dynamic>>> getAssortmentCatalog({
+    bool cacheFirst = false,
+  }) =>
+      _getRows(
+        '/entity/assortment?expand=uom',
+        pageSize: 1000,
+        cacheOffline: true,
+        cacheFirst: cacheFirst,
+      );
 
   /// Current stock balance split by warehouse, including negative balances.
   Future<List<Map<String, dynamic>>> getStockByStore() =>
@@ -682,8 +754,14 @@ class MoySkladApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> getAssortment(String assortmentId) =>
-      _getCachedMap('/entity/assortment/$assortmentId?expand=uom');
+  Future<Map<String, dynamic>> getAssortment(
+    String assortmentId, {
+    bool cacheFirst = false,
+  }) =>
+      _getCachedMap(
+        '/entity/assortment/$assortmentId?expand=uom',
+        cacheFirst: cacheFirst,
+      );
 
   Future<Map<String, dynamic>?> findProcessingByExternalCode(
     String externalCode,

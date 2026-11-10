@@ -51,8 +51,8 @@ class _ProductionCatalogBrowserPageState
       // Let the API client fall back to the last local catalog snapshot
       // when the token is missing or MoySklad is unavailable.
       _rows = _isAssortment
-          ? await _api.getAssortmentCatalog()
-          : await _api.getProcessingPlans();
+          ? await _api.getAssortmentCatalog(cacheFirst: true)
+          : await _api.getProcessingPlans(cacheFirst: true);
       _rows = _rows.where((row) => row['archived'] != true).toList();
       _rows.sort((a, b) => (a['name']?.toString() ?? '')
           .toLowerCase()
