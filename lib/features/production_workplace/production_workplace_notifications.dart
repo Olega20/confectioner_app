@@ -130,7 +130,9 @@ class ProductionWorkplaceNotifications {
         'production-reminder-repeat',
         _reminderTaskName,
         initialDelay: Duration(minutes: repeatMinutes),
-        existingWorkPolicy: ExistingWorkPolicy.replace,
+        existingWorkPolicy: replaceExisting
+            ? ExistingWorkPolicy.replace
+            : ExistingWorkPolicy.keep,
       );
     } else {
       await Workmanager().cancelByUniqueName('production-reminder-repeat');
