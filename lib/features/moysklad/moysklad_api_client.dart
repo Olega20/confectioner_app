@@ -22,13 +22,87 @@ class MoySkladApiException implements Exception {
   String toString() => message;
 }
 
+typedef MoySkladTokenReader = Future<String?> Function();
+
+typedef MoySkladRequestTransport = Future<MoySkladTransportResponse> Function({
+  required String method,
+  required Uri uri,
+  required Map<String, String> headers,
+  String? body,
+  required Duration connectionTimeout,
+  required Duration requestTimeout,
+});
+
+class MoySkladTransportResponse {
+  const MoySkladTransportResponse({
+    required this.statusCode,
+    required this.headers,
+    required this.body,
+  });
+
+  final int statusCode;
+  final Map<String, String> headers;
+  final String body;
+
+  String? header(String name) {
+    final key = name.toLowerCase();
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == key) return entry.value;
+    }
+    return null;
+  }
+}
+
 class MoySkladApiClient {
-  MoySkladApiClient({FlutterSecureStorage? secureStorage})
-      : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+  MoySkladApiClient({
+    FlutterSecureStorage? secureStorage,
+    MoySkladTokenReader? tokenReader,
+    MoySkladRequestTransport? transport,
+  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+        _tokenReader = tokenReader,
+        _transport = transport;
 
   static const _tokenKey = 'moysklad_access_token';
   static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
   final FlutterSecureStorage _secureStorage;
+  final MoySkladTokenReader? _tokenReader;
+  final MoySkladRequestTransport? _transport;
+
+  Future<String?> _readAccessToken() =>
+      _tokenReader?.call() ?? _secureStorage.read(key: _tokenKey);
+
+  Future<MoySkladTransportResponse> _sendWithIo({
+    required String method,
+    required Uri uri,
+    required Map<String, String> headers,
+    String? body,
+    required Duration connectionTimeout,
+    required Duration requestTimeout,
+  }) async {
+    final client = HttpClient()
+      ..connectionTimeout = connectionTimeout
+      ..autoUncompress = true;
+    try {
+      final request = await client.openUrl(method, uri);
+      for (final entry in headers.entries) {
+        request.headers.set(entry.key, entry.value);
+      }
+      if (body != null) request.write(body);
+      final response = await request.close().timeout(requestTimeout);
+      final responseBody = await utf8.decoder.bind(response).join().timeout(requestTimeout);
+      final responseHeaders = <String, String>{};
+      response.headers.forEach((name, values) {
+        responseHeaders[name] = values.join(',');
+      });
+      return MoySkladTransportResponse(
+        statusCode: response.statusCode,
+        headers: responseHeaders,
+        body: responseBody,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
 
   // Serialize and pace requests across client instances. A queue without a
   // minimum interval can still exceed MoySklad's rate limit during batch work.
@@ -190,7 +264,7 @@ class MoySkladApiClient {
     String method = 'GET',
     Map<String, dynamic>? requestBody,
   }) async {
-    final token = (await _secureStorage.read(key: _tokenKey))?.trim();
+    final token = (await _readAccessToken())?.trim();
     if (token == null || token.isEmpty) {
       const message = 'Сначала укажи токен МойСклад в настройках.';
       await _writeDiagnosticLog(method: method, path: path, error: message);
@@ -200,26 +274,28 @@ class MoySkladApiClient {
         ? null
         : _diagnosticPreview(jsonEncode(requestBody), limit: 4000);
 
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20)
-      ..autoUncompress = true;
     var responseLogged = false;
     try {
-      final request = await client.openUrl(method, Uri.parse('$_baseUrl$path'));
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json;charset=utf-8');
-      request.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-      request.headers.set(HttpHeaders.userAgentHeader, 'Otchety Lerua Android app');
-      // MoySklad validates Content-Type on body-less write actions too,
-      // including applicable/unapplicable POST and DELETE requests.
+      final headers = <String, String>{
+        HttpHeaders.authorizationHeader: 'Bearer $token',
+        HttpHeaders.acceptHeader: 'application/json;charset=utf-8',
+        HttpHeaders.acceptEncodingHeader: 'gzip',
+        HttpHeaders.userAgentHeader: 'Otchety Lerua Android app',
+      };
+      // MoySklad validates Content-Type on body-less write actions too.
       if (requestBody != null || method != 'GET') {
-        request.headers.set(HttpHeaders.contentTypeHeader, 'application/json;charset=utf-8');
+        headers[HttpHeaders.contentTypeHeader] = 'application/json;charset=utf-8';
       }
-      if (requestBody != null) {
-        request.write(jsonEncode(requestBody));
-      }
-      final response = await request.close().timeout(const Duration(seconds: 30));
-      final body = await utf8.decoder.bind(response).join().timeout(const Duration(seconds: 30));
+      final transport = _transport ?? _sendWithIo;
+      final response = await transport(
+        method: method,
+        uri: Uri.parse('$_baseUrl$path'),
+        headers: headers,
+        body: requestBody == null ? null : jsonEncode(requestBody),
+        connectionTimeout: const Duration(seconds: 20),
+        requestTimeout: const Duration(seconds: 30),
+      );
+      final body = response.body;
       await _writeDiagnosticLog(
         method: method,
         path: path,
@@ -229,7 +305,7 @@ class MoySkladApiClient {
       );
       responseLogged = true;
       final responseContentType =
-          response.headers.contentType?.mimeType ?? 'не указан';
+          response.header('content-type')?.split(';').first ?? 'не указан';
       final responsePreview = body.replaceAll(RegExp(r'\s+'), ' ').trim();
       dynamic decoded;
       if (body.isNotEmpty) {
@@ -281,7 +357,7 @@ class MoySkladApiClient {
           // units as seconds or a 429 can stall the entire serialized queue.
           retryAfterSeconds: () {
             final moySkladMilliseconds = int.tryParse(
-              response.headers.value('X-Lognex-Retry-After') ?? '',
+              response.header('X-Lognex-Retry-After') ?? '',
             );
             if (moySkladMilliseconds != null) {
               return ((moySkladMilliseconds + 999) ~/ 1000)
@@ -289,7 +365,7 @@ class MoySkladApiClient {
                   .toInt();
             }
             return int.tryParse(
-              response.headers.value('Retry-After') ?? '',
+              response.header('Retry-After') ?? '',
             );
           }(),
         );
@@ -358,8 +434,6 @@ class MoySkladApiClient {
         );
       }
       rethrow;
-    } finally {
-      client.close(force: true);
     }
   }
 

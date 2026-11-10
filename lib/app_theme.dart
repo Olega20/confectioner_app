@@ -12,7 +12,12 @@ class AppThemeController extends ChangeNotifier {
 
   Future<void> load() async {
     final db = await DatabaseHelper.instance.database;
-    final rows = await db.query('app_settings');
+    final rows = await db.query(
+      'app_settings',
+      columns: ['setting_key', 'setting_value'],
+      where: 'setting_key IN (?, ?)',
+      whereArgs: ['app_dark_mode', 'app_accent_color'],
+    );
     final values = {
       for (final row in rows)
         row['setting_key']?.toString(): row['setting_value']?.toString(),

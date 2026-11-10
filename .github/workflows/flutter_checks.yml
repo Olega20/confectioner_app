@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - workplace/standalone-app
+      - workplace/clean-rebuild
   pull_request:
     branches:
       - main
+      - workplace/clean-rebuild
 
 permissions:
   contents: read
@@ -30,5 +32,7 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Run focused unit and database tests
+        run: flutter test --reporter expanded --timeout 30s
       - name: Analyze Dart code
         run: flutter analyze
