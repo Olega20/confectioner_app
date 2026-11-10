@@ -48,6 +48,9 @@ Future<void> _initializePostLaunchServices() async {
   } catch (error, stackTrace) {
     debugPrint('Pending reminder scheduling failed: $error\\n$stackTrace');
   }
+  // Probe the MoySklad API while the app is alive. Network presence alone
+  // never switches the workplace back to online mode.
+  notifications.startAutoSyncMonitoring();
 }
 
 class ConfectionerApp extends StatelessWidget {
