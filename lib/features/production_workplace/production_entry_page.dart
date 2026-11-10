@@ -746,7 +746,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       if (recordType == 'production') {
         final duplicates = <String, Map<String, dynamic>>{};
         for (final item in items) {
-          if (item['item_type'] != 'production') continue;
+          if (!const {'production', 'manual'}.contains(item['item_type'])) {
+            continue;
+          }
           final techCardId = item['moysklad_plan_id']?.toString().trim() ?? '';
           if (techCardId.isEmpty || duplicates.containsKey(techCardId)) continue;
           final previous = await _repository.getLatestProductionRecordForTechCard(
