@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:confectioner_app/data/database_helper.dart';
+import 'package:confectioner_app/features/production_workplace/production_calendar_page.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
+
+void main() {
+  late DatabaseHelper helper;
+  late ProductionWorkplaceRepository repository;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() {
+    helper = DatabaseHelper.forTesting(databasePath: ':memory:');
+    repository = ProductionWorkplaceRepository(databaseHelper: helper);
+  });
+
+  tearDown(() async {
+    await helper.close();
+  });
+
+  Future<void> addRecord(String date, String title) async {
+    await repository.createRecord(
+      workDate: date,
+      recordType: 'writeoff',
+      title: title,
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Сахар',
+          'quantity': 1,
+          'quantity_unit': 'кг',
+          'config': {'needsMoySklad': false},
+        },
+      ],
+    );
+  }
+
+  Future<void> pumpCalendar(WidgetTester tester, DateTime date) async {
+    await tester.pumpWidget(MaterialApp(
+      home: ProductionCalendarPage(
+        initialDate: date,
+        repository: repository,
+        syncService: ProductionWorkplaceSyncService(repository: repository),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('selected date filters calendar records while history shows all dates', (tester) async {
+    await addRecord('2026-11-11', 'Работа за выбранный день');
+    await addRecord('2026-11-10', 'Работа за предыдущий день');
+
+    await pumpCalendar(tester, DateTime(2026, 11, 11));
+
+    expect(find.text('Работа за выбранный день'), findsOneWidget);
+    expect(find.text('Работа за предыдущий день'), findsNothing);
+
+    await tester.tap(find.byTooltip('Показать список'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('История работ'), findsOneWidget);
+    expect(find.text('Работа за выбранный день'), findsOneWidget);
+    expect(find.text('Работа за предыдущий день'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Показать календарь'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Календарь цеха'), findsOneWidget);
+    expect(find.text('Работа за выбранный день'), findsOneWidget);
+    expect(find.text('Работа за предыдущий день'), findsNothing);
+  });
+
+  testWidgets('selecting a different day updates the calendar filter', (tester) async {
+    await addRecord('2026-11-11', 'Работа за одиннадцатое');
+    await addRecord('2026-11-10', 'Работа за десятое');
+
+    await pumpCalendar(tester, DateTime(2026, 11, 11));
+
+    expect(find.text('Работа за одиннадцатое'), findsOneWidget);
+    expect(find.text('Работа за десятое'), findsNothing);
+
+    await tester.tap(find.text('10').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Работа за десятое'), findsOneWidget);
+    expect(find.text('Работа за одиннадцатое'), findsNothing);
+  });
+}

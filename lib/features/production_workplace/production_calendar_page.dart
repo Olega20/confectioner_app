@@ -24,20 +24,23 @@ class ProductionCalendarPage extends StatefulWidget {
     super.key,
     this.initialDate,
     this.initialRecordId,
-  });
+    ProductionWorkplaceRepository? repository,
+    ProductionWorkplaceSyncService? syncService,
+  }) : repository = repository ?? ProductionWorkplaceRepository(),
+       syncService = syncService ?? ProductionWorkplaceSyncService();
 
   final DateTime? initialDate;
   final int? initialRecordId;
+  final ProductionWorkplaceRepository repository;
+  final ProductionWorkplaceSyncService syncService;
 
   @override
   State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
 }
 
 class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
-  final ProductionWorkplaceRepository _repository =
-      ProductionWorkplaceRepository();
-  final ProductionWorkplaceSyncService _syncService =
-      ProductionWorkplaceSyncService();
+  ProductionWorkplaceRepository get _repository => widget.repository;
+  ProductionWorkplaceSyncService get _syncService => widget.syncService;
   late final ProductionCalendarQuantityReconciliationService
       _quantityReconciliation =
       ProductionCalendarQuantityReconciliationService(
@@ -372,7 +375,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (confirmed != true || !mounted) return;
     setState(() => _syncingRecordIds.add(recordId));
     try {
-      await ProductionWorkplaceSyncService().deleteRecordDocuments(recordId);
+      await _syncService.deleteRecordDocuments(recordId);
       await _repository.deleteRecordLocally(recordId);
       await _load();
       if (!mounted) return;

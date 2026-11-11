@@ -581,6 +581,167 @@ void main() {
     );
   });
 
+  test('partial remote deletion resumes safely without losing the local record', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Списание с двумя документами',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Сахар',
+          'moysklad_document_id': 'loss-first',
+          'sync_status': 'synced',
+        },
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Мука',
+          'moysklad_document_id': 'loss-second',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    var firstGetCount = 0;
+    var firstDeleteCount = 0;
+    var secondDeleteCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-first')) {
+          firstGetCount++;
+          if (firstGetCount == 2) return jsonResponse(404, '{"message":"not found"}');
+          return jsonResponse(200, '{"id":"loss-first","applicable":false}');
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-second')) {
+          return jsonResponse(200, '{"id":"loss-second","applicable":false}');
+        }
+        if (method == 'DELETE' && uri.path.endsWith('/entity/loss/loss-first')) {
+          firstDeleteCount++;
+          return jsonResponse(200, '');
+        }
+        if (method == 'DELETE' && uri.path.endsWith('/entity/loss/loss-second')) {
+          secondDeleteCount++;
+          return jsonResponse(secondDeleteCount == 1 ? 503 : 200, '');
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+
+    await expectLater(
+      service.deleteRecordDocuments(recordId),
+      throwsA(isA<MoySkladApiException>()),
+    );
+    expect((await repository.getRecordById(recordId))?['deletion_state'], 'pending');
+    expect(await repository.getRecordById(recordId), isNotNull);
+
+    await service.deleteRecordDocuments(recordId);
+    expect(firstGetCount, 2);
+    expect(firstDeleteCount, 1);
+    expect(secondDeleteCount, 2);
+    expect((await repository.getRecordById(recordId))?['deletion_state'], 'remote_deleted');
+    await repository.deleteRecordLocally(recordId);
+    expect(await repository.getRecordById(recordId), isNull);
+  });
+
+  test('grouped write-off update recovers after interruption between unpost and update', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Групповое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: writeoffItems().map((item) => {
+        ...item,
+        'moysklad_document_id': 'existing-loss',
+        'sync_status': 'pending_update',
+      }).toList(),
+    );
+    var applicable = true;
+    var failFirstUpdate = true;
+    var unpostCount = 0;
+    var updateCount = 0;
+    var postCount = 0;
+    String documentBody() => jsonEncode({
+      'id': 'existing-loss',
+      'applicable': applicable,
+      'name': 'Списание рабочего места',
+      'meta': {
+        'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/existing-loss',
+        'type': 'loss',
+        'mediaType': 'application/json',
+      },
+    });
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (uri.path.endsWith('/entity/loss/existing-loss') && method == 'GET') {
+          return jsonResponse(200, documentBody());
+        }
+        if (uri.path.endsWith('/entity/loss/existing-loss') && method == 'PUT') {
+          updateCount++;
+          if (failFirstUpdate) {
+            failFirstUpdate = false;
+            return jsonResponse(503, '{"message":"interrupted after unpost"}');
+          }
+          return jsonResponse(200, documentBody());
+        }
+        if (uri.path.endsWith('/entity/loss/existing-loss/unapplicable') && method == 'POST') {
+          unpostCount++;
+          applicable = false;
+          return jsonResponse(200, documentBody());
+        }
+        if (uri.path.endsWith('/entity/loss/existing-loss/applicable') && method == 'POST') {
+          postCount++;
+          applicable = true;
+          return jsonResponse(200, documentBody());
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+
+    final first = await service.syncWriteoffRecord(recordId);
+    expect(first.success, isFalse);
+    expect(first.retryable, isTrue);
+    expect(applicable, isFalse);
+    final interrupted = (await repository.getRecordById(recordId))!;
+    expect(
+      (interrupted['items'] as List).cast<Map>().map((item) => item['sync_status']),
+      everyElement('pending_check'),
+    );
+
+    final second = await service.syncWriteoffRecord(recordId);
+    expect(second.success, isTrue);
+    expect(applicable, isTrue);
+    expect(unpostCount, 1);
+    expect(updateCount, 2);
+    expect(postCount, 1);
+    final recovered = (await repository.getRecordById(recordId))!;
+    expect(
+      (recovered['items'] as List).cast<Map>().map((item) => item['sync_status']),
+      everyElement('synced'),
+    );
+  });
+
   test('repository rejects invalid transitions from synced to sending', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
