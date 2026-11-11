@@ -614,7 +614,9 @@ class ProductionWorkplaceRepository {
         limit: 1,
       );
       if (recordRows.isEmpty) return;
-      if (recordRows.single['deletion_state'] != 'active') {
+      final deletionState =
+          recordRows.single['deletion_state']?.toString() ?? 'active';
+      if (deletionState == 'pending') {
         throw StateError(
           'Нельзя изменять позиции записи, для которой уже начато удаление.',
         );
@@ -629,7 +631,7 @@ class ProductionWorkplaceRepository {
           'Нельзя удалить локальную позицию, пока её синхронизация не завершена.',
         );
       }
-      if (linkedDocumentId.isNotEmpty) {
+      if (linkedDocumentId.isNotEmpty && deletionState != 'remote_deleted') {
         throw StateError(
           'Нельзя удалить локальную позицию до подтверждения удаления документа МойСклад.',
         );
