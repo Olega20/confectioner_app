@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
@@ -669,6 +671,54 @@ void main() {
 
     expect(await repository.getRecordsPage(limit: 0), hasLength(1));
     expect(await repository.getRecordsPage(limit: 999), hasLength(3));
+  });
+
+
+  test('remote operation journal survives closing and reopening SQLite', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'confectioner-operation-journal-',
+    );
+    final path = '${directory.path}/confectioner.db';
+    final firstHelper = DatabaseHelper.forTesting(databasePath: path);
+    final firstRepository = ProductionWorkplaceRepository(
+      databaseHelper: firstHelper,
+    );
+
+    await firstRepository.saveRemoteOperationJournal(
+      recordId: 41,
+      itemId: 7,
+      operation: {
+        'operation': 'delete_item_document',
+        'document_id': 'loss-41',
+        'item_type': 'writeoff',
+        'phase': 'unposted',
+      },
+    );
+    await firstHelper.close();
+
+    final reopenedHelper = DatabaseHelper.forTesting(databasePath: path);
+    final reopenedRepository = ProductionWorkplaceRepository(
+      databaseHelper: reopenedHelper,
+    );
+    final pending = await reopenedRepository.getPendingRemoteOperationJournals();
+
+    expect(pending, hasLength(1));
+    expect(pending.single['record_id'], 41);
+    expect(pending.single['item_id'], 7);
+    expect(pending.single['document_id'], 'loss-41');
+    expect(pending.single['phase'], 'unposted');
+
+    await reopenedRepository.clearRemoteOperationJournal(
+      recordId: 41,
+      itemId: 7,
+    );
+    expect(
+      await reopenedRepository.getPendingRemoteOperationJournals(),
+      isEmpty,
+    );
+
+    await reopenedHelper.close();
+    await directory.delete(recursive: true);
   });
 
 }
