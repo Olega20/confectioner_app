@@ -4,6 +4,23 @@ import 'dart:convert';
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
 
+enum ProductionSyncScope {
+  all,
+  production,
+  writeoff;
+
+  String get storageKey => name;
+
+  bool includesItemType(Object? rawType) {
+    final isWriteoff = rawType?.toString().trim() == 'writeoff';
+    return switch (this) {
+      ProductionSyncScope.all => true,
+      ProductionSyncScope.production => !isWriteoff,
+      ProductionSyncScope.writeoff => isWriteoff,
+    };
+  }
+}
+
 /// Sends locally saved production and write-off records to MoySklad when
 /// the API is reachable. Automatic retries never blindly recreate a document.
 ///
@@ -240,19 +257,19 @@ class ProductionWorkplaceSyncService {
   }
 
   Future<ProductionSyncResult> syncRecord(int recordId) =>
-      _syncRecord(recordId, 'all');
+      _syncRecord(recordId, ProductionSyncScope.all);
 
   Future<ProductionSyncResult> syncProductionRecord(int recordId) =>
-      _syncRecord(recordId, 'production');
+      _syncRecord(recordId, ProductionSyncScope.production);
 
   Future<ProductionSyncResult> syncWriteoffRecord(int recordId) =>
-      _syncRecord(recordId, 'writeoff');
+      _syncRecord(recordId, ProductionSyncScope.writeoff);
 
   Future<ProductionSyncResult> _syncRecord(
     int recordId,
-    String syncScope,
+    ProductionSyncScope syncScope,
   ) async {
-    final queueKey = '$recordId:$syncScope';
+    final queueKey = '$recordId:${syncScope.storageKey}';
     if (!_activeQueueKeys.add(queueKey)) {
       return const ProductionSyncResult(
         success: true,
@@ -264,13 +281,13 @@ class ProductionWorkplaceSyncService {
     }
     var lockAcquired = false;
     final lockOwner =
-        '$recordId-$syncScope-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+        '$recordId-${syncScope.storageKey}-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     Timer? lockHeartbeat;
     try {
       lockAcquired = await _repository.tryAcquireSyncLock(
         recordId,
         ownerToken: lockOwner,
-        syncScope: syncScope,
+        syncScope: syncScope.storageKey,
       );
       if (!lockAcquired) {
         return const ProductionSyncResult(
@@ -292,7 +309,7 @@ class ProductionWorkplaceSyncService {
               await _repository.renewSyncLock(
                 recordId,
                 lockOwner,
-                syncScope: syncScope,
+                syncScope: syncScope.storageKey,
               );
             } catch (_) {
               // A missed heartbeat is recovered by the lease timeout.
@@ -308,7 +325,7 @@ class ProductionWorkplaceSyncService {
           await _repository.releaseSyncLock(
             recordId,
             lockOwner,
-            syncScope: syncScope,
+            syncScope: syncScope.storageKey,
           );
         } catch (_) {}
       }
@@ -318,7 +335,7 @@ class ProductionWorkplaceSyncService {
 
   Future<ProductionSyncResult> _syncRecordInternal(
     int recordId,
-    String syncScope,
+    ProductionSyncScope syncScope,
   ) async {
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
@@ -341,14 +358,9 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final items = allItems.where((item) {
-      final isWriteoff = _text(item['item_type']) == 'writeoff';
-      return syncScope == 'writeoff'
-          ? isWriteoff
-          : syncScope == 'production'
-              ? !isWriteoff
-              : true;
-    }).toList();
+    final items = allItems
+        .where((item) => syncScope.includesItemType(item['item_type']))
+        .toList();
     if (items.isEmpty) {
       return const ProductionSyncResult(
         success: true,
@@ -793,14 +805,9 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final scopedItems = refreshedItems.where((item) {
-      final isWriteoff = _text(item['item_type']) == 'writeoff';
-      return syncScope == 'writeoff'
-          ? isWriteoff
-          : syncScope == 'production'
-              ? !isWriteoff
-              : true;
-    }).toList();
+    final scopedItems = refreshedItems
+        .where((item) => syncScope.includesItemType(item['item_type']))
+        .toList();
     final statuses = scopedItems
         .map((item) => _text(item['sync_status']))
         .toList();
