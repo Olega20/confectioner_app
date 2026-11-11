@@ -565,18 +565,22 @@ class ProductionWorkplaceNotifications {
 
   Future<void> enqueueSyncAll() async {
     await initializeBackgroundTasks();
-    await Workmanager().registerOneOffTask(
-      'production-sync-from-notification',
-      _productionSyncTaskName,
-      constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingWorkPolicy.keep,
-    );
-    await Workmanager().registerOneOffTask(
-      'writeoff-sync-from-notification',
-      _writeoffSyncTaskName,
-      constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingWorkPolicy.keep,
-    );
+    try {
+      await Workmanager().registerOneOffTask(
+        'production-sync-from-notification',
+        _productionSyncTaskName,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingWorkPolicy.keep,
+      );
+    } catch (_) {}
+    try {
+      await Workmanager().registerOneOffTask(
+        'writeoff-sync-from-notification',
+        _writeoffSyncTaskName,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingWorkPolicy.keep,
+      );
+    } catch (_) {}
   }
 }
 
