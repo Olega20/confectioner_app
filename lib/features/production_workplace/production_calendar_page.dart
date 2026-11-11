@@ -11,6 +11,8 @@ import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_record_details_dialog.dart';
 import 'production_calendar_history_list.dart';
+import 'production_calendar_day_record_card.dart';
+import 'production_calendar_deleted_operation_card.dart';
 import 'production_calendar_report_composer.dart';
 import 'production_calendar_quantity_reconciliation.dart';
 import 'production_calendar_quantity_reconciliation_service.dart';
@@ -1119,6 +1121,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         final item = Map<String, dynamic>.from(rawItem);
         if (item['sync_status']?.toString() == 'deleted') {
           hasDeletedOperations = true;
+          deletedItems.add({'record': sourceRecord, 'item': item});
         }
         activeItems.add(item);
       }
@@ -1225,244 +1228,29 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                               itemBuilder: (context, index) {
                                 if (index >= activeRecords.length) {
                                   if (index == activeRecords.length) {
-                                    return Padding(
-                                      padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
-                                      child: Text(
-                                        'Удалённые',
-                                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    );
+                                    return Padding(padding: const EdgeInsets.fromLTRB(4,18,4,4),child: Text('Удалённые операции',style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)));
                                   }
-                                  final entry = deletedItems[index - activeRecords.length - 1];
-                                  final record = Map<String, dynamic>.from(entry['record'] as Map);
-                                  final item = Map<String, dynamic>.from(entry['item'] as Map);
-                                  return Card(
-                                    child: ListTile(
-                                      leading: Icon(Icons.delete_outline, color: colors.error),
-                                      title: Text(
-                                        item['item_name']?.toString() ??
-                                            item['moysklad_plan_name']?.toString() ??
-                                            'Техоперация',
-                                        style: const TextStyle(fontWeight: FontWeight.w600),
-                                      ),
-                                      subtitle: Text(
-                                        '${_formatQuantity(item['quantity'], item['quantity_unit'])} • '
-                                        '${record['employee_role'] ?? ''} ${record['employee_name'] ?? ''}',
-                                      ),
-                                      trailing: Text(
-                                        'В корзине',
-                                        style: TextStyle(
-                                          color: colors.error,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  );
+                                  final entry=deletedItems[index-activeRecords.length-1];
+                                  return ProductionCalendarDeletedOperationCard(record:Map<String,dynamic>.from(entry['record'] as Map),item:Map<String,dynamic>.from(entry['item'] as Map));
                                 }
-                                final record = activeRecords[index];
-                                final recordId = record['id'] as int?;
-                                final items = (record['items'] as List? ?? const [])
-                                    .whereType<Map>()
-                                    .map((item) => Map<String, dynamic>.from(item))
-                                    .toList();
-                                return Card(
-                                  color: recordId == _highlightedRecordId
-                                      ? Theme.of(context).colorScheme.primaryContainer
-                                      : null,
-                                  child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                                    child: Column(
-                                      children: [
-                                        ListTile(
-                                          contentPadding: EdgeInsets.zero,
-                                          leading: CircleAvatar(
-                                            child: Icon(
-                                              record['record_type'] == 'writeoff'
-                                                  ? Icons.remove_circle_outline
-                                                  : record['record_type'] == 'manual'
-                                                      ? Icons.edit_note
-                                                      : Icons.precision_manufacturing_outlined,
-                                            ),
-                                          ),
-                                          title: Text(
-                                            record['title']?.toString() ?? 'Работа',
-                                            style: const TextStyle(fontWeight: FontWeight.w700),
-                                          ),
-                                          subtitle: Text(
-                                            '${record['employee_role']} ${record['employee_name']}\n'
-                                            '${items.length} поз. • ${_statusText(record)}',
-                                          ),
-                                          isThreeLine: true,
-                                          onTap: () => _showRecord(record),
-                                        ),
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Wrap(
-                                            spacing: 8,
-                                            children: [
-                                              for (final item in (_expandedRecordIds.contains(record['id']) ? items : items.take(3)))
-                                                Builder(
-                                                  builder: (context) {
-                                                    final documentId =
-                                                        item['moysklad_document_id']?.toString().trim() ?? '';
-                                                    final remoteProducts = documentId.isNotEmpty
-                                                        ? (_quantityReconciliation.currentProducts[documentId] ??
-                                                            const <Map<String, dynamic>>[])
-                                                        : const <Map<String, dynamic>>[];
-                                                    final config = _decodeConfig(item['config_json']);
-                                                    final appQuantity = _usesProcessingDocument(record)
-                                                        ? (item['quantity'] as num? ?? 0) *
-                                                            ((config['piecesPerWhole'] as num?) ?? 1)
-                                                        : item['quantity'];
-                                                    final appUnit = _usesProcessingDocument(record)
-                                                        ? config['outputUnit'] ?? item['quantity_unit']
-                                                        : item['quantity_unit'];
-                                                    return ActionChip(
-                                                      label: Column(
-                                                        mainAxisSize: MainAxisSize.min,
-                                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                                        children: [
-                                                          Text(
-                                                            '${item['item_name'] ?? 'Работа'}: ${_usesProcessingDocument(record) && item['sync_status']?.toString() == 'synced'
-                                                                ? (remoteProducts.isNotEmpty
-                                                                    ? _formatQuantity(
-                                                                        remoteProducts.first['quantity'],
-                                                                        ((remoteProducts.first['assortment'] as Map?)?['uom'] as Map?)?['name'] ?? item['quantity_unit'],
-                                                                      )
-                                                                    : 'количество МС недоступно')
-                                                                : '${_formatQuantity(appQuantity, appUnit)} • ${_itemSyncText(item)}'}',
-                                                          ),
-                                                          if (_usesProcessingDocument(record) &&
-                                                              item['sync_status']?.toString() == 'synced' &&
-                                                              _quantityReconciliation.errors.containsKey(item['id']))
-                                                            Text(
-                                                              'Ошибка МойСклад: ${_quantityReconciliation.errors[item['id']]}',
-                                                              style: TextStyle(
-                                                                color: Theme.of(context).colorScheme.error,
-                                                                fontSize: 11,
-                                                                fontWeight: FontWeight.w600,
-                                                              ),
-                                                            )
-                                                          else if (_usesProcessingDocument(record) &&
-                                                              item['sync_status']?.toString() == 'synced' &&
-                                                              remoteProducts.isEmpty)
-                                                            Text(
-                                                              'В МойСклад: позиции не найдены',
-                                                              style: TextStyle(
-                                                                color: Theme.of(context).colorScheme.error,
-                                                                fontSize: 11,
-                                                                fontWeight: FontWeight.w600,
-                                                              ),
-                                                            ),
-
-                                                        ],
-                                                      ),
-                                                      onPressed: () => _showRecord(record),
-                                                    );
-                                                  },
-                                                ),
-                                              if (items.length > 3)
-                                                TextButton(
-                                                  onPressed: () => setState(() {
-                                                    final id = record['id'] as int;
-                                                    if (_expandedRecordIds.contains(id)) {
-                                                      _expandedRecordIds.remove(id);
-                                                    } else {
-                                                      _expandedRecordIds.add(id);
-                                                    }
-                                                  }),
-                                                  child: Text(
-                                                    _expandedRecordIds.contains(record['id'])
-                                                        ? 'Свернуть'
-                                                        : 'Показать все (+${items.length - 3})',
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Text(
-                                                _statusText(record),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: _statusColor(context, record),
-                                                  fontWeight: FontWeight.w600,
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                            if (_syncingRecordIds.contains(record['id']))
-                                              const Padding(
-                                                padding: EdgeInsets.symmetric(horizontal: 8),
-                                                child: SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                                ),
-                                              )
-                                            else if (items.any((item) => const {
-                                              'local',
-                                              'pending',
-                                              'pending_update',
-                                              'pending_check',
-                                              'sending',
-                                              'checking',
-                                              'error',
-                                            }.contains(item['sync_status']?.toString())))
-                                              IconButton(
-                                                visualDensity: VisualDensity.compact,
-                                                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                                                tooltip: 'Синхронизировать',
-                                                onPressed: () => _syncRecord(record),
-                                                icon: const Icon(Icons.cloud_upload_outlined, size: 19),
-                                              ),
-                                            if (record['record_type'] != 'writeoff')
-                                              TextButton.icon(
-                                                style: TextButton.styleFrom(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                                  minimumSize: const Size(0, 36),
-                                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                                  visualDensity: VisualDensity.compact,
-                                                ),
-                                                onPressed: () => _sendReport(record),
-                                                icon: const Icon(Icons.send_outlined, size: 17),
-                                                label: const Text('Отчёт', style: TextStyle(fontSize: 12)),
-                                              ),
-                                            IconButton(
-                                              visualDensity: VisualDensity.compact,
-                                              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                                              tooltip: 'Редактировать запись и документы МойСклад',
-                                              onPressed: _syncingRecordIds.contains(record['id'])
-                                                  ? null
-                                                  : () async {
-                                                      final changed = await Navigator.of(context).push<bool>(
-                                                        MaterialPageRoute<bool>(
-                                                          builder: (_) => ProductionRecordEditPage(record: record),
-                                                        ),
-                                                      );
-                                                      if (changed == true && mounted) await _load();
-                                                    },
-                                              icon: const Icon(Icons.edit_outlined),
-                                            ),
-                                            IconButton(
-                                              visualDensity: VisualDensity.compact,
-                                              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                                              tooltip: 'Удалить запись и связанные документы',
-                                              onPressed: _syncingRecordIds.contains(record['id'])
-                                                  ? null
-                                                  : () => _deleteRecordLocally(record),
-                                              icon: const Icon(Icons.delete_outline),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                final record=activeRecords[index];
+                                final recordId=record['id'] as int?;
+                                return ProductionCalendarDayRecordCard(
+                                  record:record,
+                                  highlighted:recordId==_highlightedRecordId,
+                                  expanded:_expandedRecordIds.contains(recordId),
+                                  syncing:_syncingRecordIds.contains(recordId),
+                                  remoteProducts:_quantityReconciliation.currentProducts,
+                                  reconciliationErrors:_quantityReconciliation.errors,
+                                  checkingItemIds:_quantityReconciliation.checkingItemIds,
+                                  statusText:_statusText(record),
+                                  statusColor:_statusColor(context,record),
+                                  onRecordTap:()=>_showRecord(record),
+                                  onToggleExpanded:()=>setState((){if(recordId==null)return;if(_expandedRecordIds.contains(recordId)){_expandedRecordIds.remove(recordId);}else{_expandedRecordIds.add(recordId);}}),
+                                  onSync:()=>_syncRecord(record),
+                                  onSendReport:()=>_sendReport(record),
+                                  onEdit:() async {final changed=await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(builder:(_)=>ProductionRecordEditPage(record:record)));if(changed==true&&mounted)await _load();},
+                                  onDelete:()=>_deleteRecordLocally(record),
                                 );
                               },
                               ),
