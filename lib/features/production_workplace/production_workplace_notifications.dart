@@ -364,34 +364,8 @@ class ProductionWorkplaceNotifications {
     } catch (_) {}
   }
 
-  Future<int> _pendingItemCount({String syncScope = 'all'}) async {
-    final records = await ProductionWorkplaceRepository()
-        .getPendingRecords(syncScope: syncScope);
-    const pendingStatuses = {
-      'local',
-      'pending',
-      'pending_update',
-      'pending_check',
-      'sending',
-      'checking',
-      'error',
-      'deleted',
-    };
-    var count = 0;
-    for (final record in records) {
-      for (final item in (record['items'] as List? ?? const [])) {
-        if (item is Map &&
-            pendingStatuses.contains(item['sync_status']?.toString()) &&
-            (syncScope == 'all' ||
-                (syncScope == 'writeoff'
-                    ? item['item_type']?.toString() == 'writeoff'
-                    : item['item_type']?.toString() != 'writeoff'))) {
-          count++;
-        }
-      }
-    }
-    return count;
-  }
+  Future<int> _pendingItemCount({String syncScope = 'all'}) =>
+      ProductionWorkplaceRepository().getPendingItemCount(syncScope: syncScope);
 
   Future<void> refreshPendingNotification({bool alert = false}) async {
     if (!await _notificationsEnabled()) {
