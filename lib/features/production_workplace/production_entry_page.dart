@@ -181,20 +181,32 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   Future<void> _loadProfile() async {
     final profile = await _repository.loadProfile();
     final employeeKey = _repository.employeeProfileKey(profile);
+    final loadedSettings = await Future.wait<Object>([
+      _repository.loadEmployeeTechCardConfigs(employeeKey),
+      _repository.loadSettings(const [
+        'production_workplace_default_organization_id',
+        'production_workplace_default_organization_name',
+        'production_workplace_default_products_store_id',
+        'production_workplace_default_products_store_name',
+        'production_workplace_default_materials_store_id',
+        'production_workplace_default_materials_store_name',
+      ]),
+    ]);
     final employeeConfigs =
-        await _repository.loadEmployeeTechCardConfigs(employeeKey);
+        loadedSettings[0] as Map<String, dynamic>;
+    final settings = loadedSettings[1] as Map<String, String>;
     final defaultOrganizationId =
-        (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
+        (settings['production_workplace_default_organization_id'] ?? '').trim();
     final defaultOrganizationName =
-        (await _repository.loadSetting('production_workplace_default_organization_name') ?? '').trim();
+        (settings['production_workplace_default_organization_name'] ?? '').trim();
     final defaultProductsStoreId =
-        (await _repository.loadSetting('production_workplace_default_products_store_id') ?? '').trim();
+        (settings['production_workplace_default_products_store_id'] ?? '').trim();
     final defaultProductsStoreName =
-        (await _repository.loadSetting('production_workplace_default_products_store_name') ?? '').trim();
+        (settings['production_workplace_default_products_store_name'] ?? '').trim();
     final defaultMaterialsStoreId =
-        (await _repository.loadSetting('production_workplace_default_materials_store_id') ?? '').trim();
+        (settings['production_workplace_default_materials_store_id'] ?? '').trim();
     final defaultMaterialsStoreName =
-        (await _repository.loadSetting('production_workplace_default_materials_store_name') ?? '').trim();
+        (settings['production_workplace_default_materials_store_name'] ?? '').trim();
     for (final entry in _entries) {
       final saved = employeeConfigs[entry.remoteId];
       final savedConfig = saved is Map
