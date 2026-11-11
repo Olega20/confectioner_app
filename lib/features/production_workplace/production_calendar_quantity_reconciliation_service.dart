@@ -9,12 +9,10 @@ import 'production_workplace_sync_service.dart';
 /// for the calendar's background MoySklad quantity reconciliation.
 class ProductionCalendarQuantityReconciliationService {
   ProductionCalendarQuantityReconciliationService({
-    required ProductionWorkplaceSyncService syncService,
-    required ProductionWorkplaceNotifications notifications,
-    required void Function() onChanged,
-  })  : _syncService = syncService,
-        _notifications = notifications,
-        _onChanged = onChanged;
+    required this._syncService,
+    required this._notifications,
+    required this._onChanged,
+  });
 
   final ProductionWorkplaceSyncService _syncService;
   final ProductionWorkplaceNotifications _notifications;
