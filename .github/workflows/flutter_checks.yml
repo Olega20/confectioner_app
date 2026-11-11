@@ -7,10 +7,12 @@ on:
       - main
       - workplace/standalone-app
       - workplace/clean-rebuild
+      - ai/batch-development
   pull_request:
     branches:
       - main
       - workplace/clean-rebuild
+      - ai/batch-development
 
 permissions:
   contents: read
@@ -39,3 +41,5 @@ jobs:
         run: flutter test --reporter expanded --timeout 30s
       - name: Analyze Dart code
         run: flutter analyze
+      - name: Build Android debug APK
+        run: flutter build apk --debug
