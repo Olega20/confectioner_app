@@ -7,6 +7,7 @@ import 'app_navigation.dart';
 import 'app_theme.dart';
 import 'data/database_helper.dart';
 import 'features/production_workplace/production_calendar_page.dart';
+import 'features/production_workplace/production_remote_recovery_lifecycle.dart';
 import 'features/production_workplace/production_workplace_notifications.dart';
 import 'features/production_workplace/production_workplace_page.dart';
 
@@ -51,6 +52,7 @@ Future<void> _initializePostLaunchServices() async {
   // Probe the MoySklad API while the app is alive. Network presence alone
   // never switches the workplace back to online mode.
   notifications.startAutoSyncMonitoring();
+  ProductionRemoteRecoveryLifecycle().start();
 }
 
 class ConfectionerApp extends StatelessWidget {
