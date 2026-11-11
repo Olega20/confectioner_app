@@ -73,6 +73,11 @@ void main() {
     for (var frame = 0; frame < 20; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    // Let file-backed SQLite futures complete outside the fake frame clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
   }
 
   Future<void> pumpCalendar(WidgetTester tester, DateTime date) async {
