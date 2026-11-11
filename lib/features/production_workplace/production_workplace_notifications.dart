@@ -122,54 +122,11 @@ class ProductionWorkplaceNotifications {
         DateTime.now().toUtc().toIso8601String(),
       );
 
-      var sent = 0;
-      final syncService = ProductionWorkplaceSyncService(repository: repository);
-      for (final scope in const ['production', 'writeoff']) {
-        final retryAfter = _queueRetryAfter[scope];
-        if (retryAfter != null && DateTime.now().isBefore(retryAfter)) {
-          continue;
-        }
-        var retryableFailure = false;
-        var permanentFailure = false;
-        try {
-          final records = await repository.getPendingRecords(syncScope: scope);
-          for (final record in records) {
-            final recordId = record['id'] as int?;
-            if (recordId == null) continue;
-            try {
-              final result = scope == 'writeoff'
-                  ? await syncService.syncWriteoffRecord(recordId)
-                  : await syncService.syncProductionRecord(recordId);
-              sent += result.sentCount;
-              retryableFailure = retryableFailure || result.retryable ||
-                  (result.skippedCount > 0 && result.sentCount == 0);
-              permanentFailure = permanentFailure ||
-                  (result.failedCount > 0 && !result.retryable);
-            } catch (_) {
-              retryableFailure = true;
-            }
-          }
-        } catch (_) {
-          // A queue-specific database/processing failure must not stop its peer.
-          retryableFailure = true;
-        }
-        var scopePending = 0;
-        try {
-          scopePending = await _pendingItemCount(syncScope: scope);
-        } catch (_) {
-          retryableFailure = true;
-          scopePending = 1;
-        }
-        _queueRetryAfter[scope] = scopePending == 0
-            ? null
-            : DateTime.now().add(
-                retryableFailure
-                    ? const Duration(minutes: 3)
-                    : permanentFailure
-                        ? const Duration(minutes: 15)
-                        : const Duration(minutes: 5),
-              );
-      }
+      final sentCounts = await Future.wait([
+        _syncForegroundQueue(repository, 'production'),
+        _syncForegroundQueue(repository, 'writeoff'),
+      ]);
+      final sent = sentCounts.fold<int>(0, (total, count) => total + count);
       final remaining = await _pendingItemCount();
       try {
         await _initializeNotifications();
@@ -202,6 +159,61 @@ class ProductionWorkplaceNotifications {
     } finally {
       _autoSyncRunning = false;
     }
+  }
+
+  Future<int> _syncForegroundQueue(
+    ProductionWorkplaceRepository repository,
+    String scope,
+  ) async {
+    final retryAfter = _queueRetryAfter[scope];
+    if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return 0;
+
+    var sent = 0;
+    var retryableFailure = false;
+    var permanentFailure = false;
+    // Each queue gets its own API client and lease. A slow or failed request
+    // in one scope cannot hold the other scope behind the same client queue.
+    final service = ProductionWorkplaceSyncService(repository: repository);
+    try {
+      final records = await repository.getPendingRecords(syncScope: scope);
+      for (final record in records) {
+        final recordId = record['id'] as int?;
+        if (recordId == null) continue;
+        try {
+          final result = scope == 'writeoff'
+              ? await service.syncWriteoffRecord(recordId)
+              : await service.syncProductionRecord(recordId);
+          sent += result.sentCount;
+          retryableFailure = retryableFailure ||
+              result.retryable ||
+              (result.skippedCount > 0 && result.sentCount == 0);
+          permanentFailure = permanentFailure ||
+              (result.failedCount > 0 && !result.retryable);
+        } catch (_) {
+          retryableFailure = true;
+        }
+      }
+    } catch (_) {
+      retryableFailure = true;
+    }
+
+    var scopePending = 0;
+    try {
+      scopePending = await _pendingItemCount(syncScope: scope);
+    } catch (_) {
+      retryableFailure = true;
+      scopePending = 1;
+    }
+    _queueRetryAfter[scope] = scopePending == 0
+        ? null
+        : DateTime.now().add(
+            retryableFailure
+                ? const Duration(minutes: 3)
+                : permanentFailure
+                    ? const Duration(minutes: 15)
+                    : const Duration(minutes: 5),
+          );
+    return sent;
   }
 
   Future<void> _initializeNotifications() async {
