@@ -6,6 +6,7 @@ class ProductionEntryQuantityForm extends StatelessWidget {
   const ProductionEntryQuantityForm({
     super.key,
     required this.entry,
+    required this.currentIndex,
     required this.isProcessing,
     required this.sourceQuantityController,
     required this.sourceQuantityFocusNode,
@@ -18,6 +19,7 @@ class ProductionEntryQuantityForm extends StatelessWidget {
   });
 
   final ProductionEntryDraft entry;
+  final int currentIndex;
   final bool isProcessing;
   final TextEditingController sourceQuantityController;
   final FocusNode sourceQuantityFocusNode;
@@ -89,7 +91,7 @@ class ProductionEntryQuantityForm extends StatelessWidget {
                   ),
                   const SizedBox(height: 22),
                   TextField(
-                    key: ValueKey('production-quantity-$_currentIndex'),
+                    key: ValueKey('production-quantity-$currentIndex'),
                     controller: entry.quantityController,
                     focusNode: quantityFocusNode,
                     autofocus: true,
