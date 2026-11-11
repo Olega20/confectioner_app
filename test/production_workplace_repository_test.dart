@@ -171,6 +171,40 @@ void main() {
     expect((await repository.getRecordById(recordId))?['report_status'], 'prepared');
   });
 
+  test('lists durable pending record deletions for startup recovery', () async {
+    final pendingId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'writeoff',
+      title: 'Незавершённое удаление',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_name': 'Сахар',
+          'quantity': 1,
+          'quantity_unit': 'кг',
+          'moysklad_document_id': 'loss-pending',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    final activeId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'writeoff',
+      title: 'Активная запись',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Мука', 'quantity': 1, 'quantity_unit': 'кг'},
+      ],
+    );
+
+    await repository.beginRecordDeletion(pendingId);
+
+    expect(await repository.getPendingRecordDeletions(), [pendingId]);
+    expect(await repository.getPendingRecordDeletions(), isNot(contains(activeId)));
+  });
+
   test('deleting a local record also deletes its report history', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
