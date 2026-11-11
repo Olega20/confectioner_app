@@ -361,11 +361,16 @@ void main() {
 
     var record = (await repository.getRecordById(recordId))!;
     var items = (record['items'] as List).cast<Map>();
+    expect(await repository.getPendingItemCount(), 2);
+    expect(await repository.getPendingItemCount(syncScope: 'production'), 1);
+    expect(await repository.getPendingItemCount(syncScope: 'writeoff'), 1);
     await repository.updateRecordItemSyncStatus(
       itemId: items.firstWhere((item) => item['item_type'] == 'production')['id'] as int,
       status: 'synced',
     );
 
+    expect(await repository.getPendingItemCount(syncScope: 'production'), 0);
+    expect(await repository.getPendingItemCount(syncScope: 'writeoff'), 1);
     var production = await repository.getPendingRecords(syncScope: 'production');
     var writeoff = await repository.getPendingRecords(syncScope: 'writeoff');
     expect(production.map((row) => row['id']), isNot(contains(recordId)));
@@ -381,6 +386,8 @@ void main() {
     writeoff = await repository.getPendingRecords(syncScope: 'writeoff');
     expect(production.map((row) => row['id']), isNot(contains(recordId)));
     expect(writeoff.map((row) => row['id']), isNot(contains(recordId)));
+    expect(await repository.getPendingItemCount(), 0);
+    expect(await repository.getPendingItemCount(syncScope: 'unknown'), 0);
     expect(await repository.getPendingRecords(syncScope: 'unknown'), isEmpty);
   });
 
