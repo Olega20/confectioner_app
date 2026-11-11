@@ -26,6 +26,54 @@ void main() {
     await helper.close();
   });
 
+  test('item deletion treats an already missing remote write-off as complete', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Тестовое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          ...writeoffItems().first,
+          'moysklad_document_id': 'already-removed-loss',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final item = Map<String, dynamic>.from(
+      (record['items'] as List).first as Map,
+    );
+    var requestCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requestCount++;
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/loss/already-removed-loss')) {
+          return jsonResponse(404, '{"message":"Not found"}');
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).deleteRecordItemDocument(recordId: recordId, item: item);
+
+    expect(requestCount, 1);
+  });
+
   test('does not sync a record after its deletion has started', () async {
     final recordId = await createWriteoffRecord();
     await repository.beginRecordDeletion(recordId);
