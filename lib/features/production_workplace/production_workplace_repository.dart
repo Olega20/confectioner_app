@@ -747,7 +747,7 @@ class ProductionWorkplaceRepository {
         'production_records',
         {
           'sync_status': status,
-          'sync_error': errors.isEmpty ? null : errors.join('\\n'),
+          'sync_error': errors.isEmpty ? null : errors.join('\n'),
           'updated_at': _now(),
         },
         where: 'id = ?',

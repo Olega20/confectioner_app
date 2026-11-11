@@ -299,6 +299,41 @@ void main() {
     ), isFalse);
   });
 
+  test('aggregate record status retains errors from either independent queue', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Сводный статус',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+        {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    await repository.updateRecordItemSyncStatus(
+      itemId: items.firstWhere((item) => item['item_type'] == 'production')['id'] as int,
+      status: 'synced',
+    );
+    await repository.updateRecordItemSyncStatus(
+      itemId: items.firstWhere((item) => item['item_type'] == 'writeoff')['id'] as int,
+      status: 'error',
+      error: 'Ошибка loss API',
+    );
+
+    await repository.refreshRecordSyncStatus(recordId);
+    expect((await repository.getRecordById(recordId))?['sync_status'], 'error');
+
+    await repository.updateRecordItemSyncStatus(
+      itemId: items.firstWhere((item) => item['item_type'] == 'writeoff')['id'] as int,
+      status: 'synced',
+    );
+    await repository.refreshRecordSyncStatus(recordId);
+    expect((await repository.getRecordById(recordId))?['sync_status'], 'synced');
+  });
+
   test('pending record queries isolate production and write-off item types', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
