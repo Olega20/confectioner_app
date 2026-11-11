@@ -15,7 +15,7 @@
 ## Технологии
 
 - Flutter / Dart, Material 3.
-- SQLite (sqflite), схема БД версии 8.
+- SQLite (sqflite), схема БД версии 9.
 - MoySklad Remap API 1.2.
 - Flutter Secure Storage для токена.
 - Workmanager и локальные уведомления; отдельные фоновые задачи для производства и списаний.
@@ -36,12 +36,12 @@
 
 ~~~powershell
 flutter pub get
-flutter test --reporter expanded --timeout 30s
 flutter analyze
-flutter build apk --release
+flutter test --reporter expanded --timeout 30s
+flutter build apk --debug
 ~~~
 
-GitHub Actions выполняет unit/database tests и Dart Analyze. Release APK собирается локально командой `flutter build apk --release`; CI не публикует и не устанавливает APK. APK с локальным debug keystore подходит только для устройств, где установленная версия подписана тем же ключом. Для будущего постоянного ключа подготовлен `android/key.properties.example`; реальный `android/key.properties` и файл keystore игнорируются Git. Переключение подписи намеренно opt-in через `USE_PERMANENT_RELEASE_SIGNING=true` и требует предварительной проверки сертификата установленного APK.
+GitHub Actions для `ai/batch-development` выполняет `flutter pub get`, `flutter analyze`, полный `flutter test --reporter expanded --timeout 30s` и `flutter build apk --debug`. Успешность конкретного прогона подтверждается только ссылкой на завершённый workflow run. CI не публикует и не устанавливает APK. APK с локальным debug keystore подходит только для устройств, где установленная версия подписана тем же ключом. Для будущего постоянного ключа подготовлен `android/key.properties.example`; реальный `android/key.properties` и файл keystore игнорируются Git. Переключение подписи намеренно opt-in через `USE_PERMANENT_RELEASE_SIGNING=true` и требует предварительной проверки сертификата установленного APK.
 
 ## Офлайн-режим: важные ограничения
 
