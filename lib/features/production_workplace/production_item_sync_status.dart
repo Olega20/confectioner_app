@@ -43,4 +43,75 @@ enum ProductionItemSyncStatus {
   bool get isIncomplete => needsSync;
 
   bool get isTerminalFailure => this == error || this == deleted;
+
+  /// States that should be surfaced as requiring user or background attention.
+  bool get isActive =>
+      this == local ||
+      this == pending ||
+      this == pendingUpdate ||
+      this == pendingCheck ||
+      this == sending ||
+      this == checking ||
+      this == error;
+
+  /// Central transition policy for persisted item states.
+  ///
+  /// Unknown values are deliberately permissive so records remain recoverable.
+  bool canTransitionTo(ProductionItemSyncStatus next) {
+    if (this == next || this == unknown) return true;
+    return switch (this) {
+      local => true,
+      pending => next != unknown,
+      pendingUpdate => next != unknown,
+      pendingCheck =>
+        next == local ||
+        next == pending ||
+        next == checking ||
+        next == sending ||
+        next == synced ||
+        next == error ||
+        next == deleted,
+      sending =>
+        next == pending ||
+        next == checking ||
+        next == synced ||
+        next == pendingCheck ||
+        next == error ||
+        next == deleted,
+      checking =>
+        next == pending ||
+        next == synced ||
+        next == pendingCheck ||
+        next == error ||
+        next == deleted,
+      synced =>
+        next == pendingUpdate ||
+        next == local ||
+        next == notRequired ||
+        next == deleted,
+      notRequired => next == local || next == pending || next == synced,
+      error =>
+        next == local ||
+        next == pending ||
+        next == pendingUpdate ||
+        next == pendingCheck ||
+        next == sending ||
+        next == checking ||
+        next == deleted ||
+        next == notRequired,
+      deleted => next == local || next == pending || next == pendingCheck,
+      unknown => true,
+    };
+  }
+
+  ProductionItemSyncStatus transitionTo(ProductionItemSyncStatus next) {
+    if (!canTransitionTo(next)) {
+      final currentValue = storageValue.isEmpty ? 'unknown' : storageValue;
+      final nextValue = next.storageValue.isEmpty ? 'unknown' : next.storageValue;
+      throw StateError(
+        'Недопустимый переход статуса синхронизации: $currentValue -> $nextValue',
+      );
+    }
+    return next;
+  }
 }
