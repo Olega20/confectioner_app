@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class ProductionTemplateErrorState extends StatelessWidget {
-  const ProductionTemplateErrorState({required this.message, required this.onRetry});
+  const ProductionTemplateErrorState({super.key, required this.message, required this.onRetry});
 
   final String message;
   final VoidCallback onRetry;
@@ -28,6 +28,7 @@ class ProductionTemplateErrorState extends StatelessWidget {
 
 class ProductionTemplateEmptyState extends StatelessWidget {
   const ProductionTemplateEmptyState({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
