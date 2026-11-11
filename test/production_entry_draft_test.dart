@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:confectioner_app/features/production_workplace/production_entry_draft.dart';
+import 'package:confectioner_app/features/production_workplace/production_entry_draft_factory.dart';
 
 void main() {
   ProductionEntryDraft createDraft({
@@ -15,6 +16,61 @@ void main() {
       isProcessing: isProcessing,
     );
   }
+
+
+  test('factory creates drafts from a production template', () {
+    final drafts = ProductionEntryDraftFactory.build({
+      'template_type': 'production',
+      'items': [
+        {
+          'item_name': 'Круассан',
+          'moysklad_plan_id': 'plan-1',
+          'quantity_multiplier': 6,
+          'source_unit': 'заготовка',
+          'quantity_unit': 'шт',
+          'default_quantity': 2,
+        },
+      ],
+    }, isProcessing: false);
+    addTearDown(() {
+      for (final draft in drafts) {
+        draft.dispose();
+      }
+    });
+
+    expect(drafts, hasLength(1));
+    expect(drafts.single.name, 'Круассан');
+    expect(drafts.single.remoteId, 'plan-1');
+    expect(drafts.single.quantityController.text, '2');
+    expect(drafts.single.config['piecesPerWhole'], 6);
+  });
+
+  test('factory expands processing outputs into separate drafts', () {
+    final drafts = ProductionEntryDraftFactory.build({
+      'template_type': 'processing',
+      'items': [
+        {
+          'item_name': 'Тесто',
+          'config_json': '''
+            {"outputs":[
+              {"productId":"out-1","productName":"Булочка","unit":"шт","defaultQuantity":4},
+              {"productId":"out-2","productName":"Пирог","unit":"кг"}
+            ]}
+          ''',
+        },
+      ],
+    }, isProcessing: true);
+    addTearDown(() {
+      for (final draft in drafts) {
+        draft.dispose();
+      }
+    });
+
+    expect(drafts.map((draft) => draft.name), ['Булочка', 'Пирог']);
+    expect(drafts.map((draft) => draft.remoteId), ['out-1', 'out-2']);
+    expect(drafts.first.quantityController.text, '4');
+    expect(drafts.every((draft) => draft.isProcessing), isTrue);
+  });
 
   test('calculates converted MoySklad quantity from entered quantity', () {
     final draft = createDraft(config: {'piecesPerWhole': 12});
