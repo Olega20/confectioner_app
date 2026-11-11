@@ -25,6 +25,29 @@ void main() {
     await helper.close();
   });
 
+  test('typed sync scopes select only their own item types', () {
+    expect(
+      ProductionSyncScope.production.includesItemType('production'),
+      isTrue,
+    );
+    expect(
+      ProductionSyncScope.production.includesItemType('writeoff'),
+      isFalse,
+    );
+    expect(
+      ProductionSyncScope.writeoff.includesItemType('writeoff'),
+      isTrue,
+    );
+    expect(
+      ProductionSyncScope.writeoff.includesItemType('processing'),
+      isFalse,
+    );
+    expect(
+      ProductionSyncScope.all.includesItemType('writeoff'),
+      isTrue,
+    );
+  });
+
   List<Map<String, dynamic>> writeoffItems() => [
         {
           'item_type': 'writeoff',
