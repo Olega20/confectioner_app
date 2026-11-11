@@ -15,7 +15,7 @@
 ## Технологии
 
 - Flutter / Dart, Material 3.
-- SQLite (sqflite), схема БД версии 6.
+- SQLite (sqflite), схема БД версии 7.
 - MoySklad Remap API 1.2.
 - Flutter Secure Storage для токена.
 - Workmanager и локальные уведомления; отдельные фоновые задачи для производства и списаний.
@@ -24,7 +24,7 @@
 
 - Application ID: com.olega20.confectioner_app — не менять, чтобы не ломать обновления.
 - Название приложения: «Отчёты Леруа».
-- Версия ветки clean-rebuild: 1.1.0+2.
+- Версия ветки clean-rebuild: 1.1.1+3.
 
 ## Ветки
 
