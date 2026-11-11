@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,19 +13,29 @@ import 'package:confectioner_app/features/production_workplace/production_workpl
 void main() {
   late DatabaseHelper helper;
   late ProductionWorkplaceRepository repository;
+  late Directory testDirectory;
 
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });
 
-  setUp(() {
-    helper = DatabaseHelper.forTesting(databasePath: ':memory:');
+  setUp(() async {
+    // Use a real file-backed SQLite database, matching the app's storage
+    // lifecycle and avoiding an in-memory FFI connection as a test variable.
+    testDirectory =
+        await Directory.systemTemp.createTemp('confectioner_calendar_test_');
+    helper = DatabaseHelper.forTesting(
+      databasePath: '${testDirectory.path}/calendar.db',
+    );
     repository = ProductionWorkplaceRepository(databaseHelper: helper);
   });
 
   tearDown(() async {
     await helper.close();
+    if (await testDirectory.exists()) {
+      await testDirectory.delete(recursive: true);
+    }
   });
 
   Future<void> runStage(String name, Future<void> Function() action) async {
