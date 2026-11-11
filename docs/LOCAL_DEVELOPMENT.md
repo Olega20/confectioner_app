@@ -1,44 +1,49 @@
 # Локальная разработка (Windows PowerShell)
 
-Проект: D:\src\confectioner_app.
+Пакетная ветка: `ai/batch-development`. Основную рабочую копию не переключать и не перезаписывать.
 
-## Получить чистовую ветку
+## Получить отдельную копию пакета
 
-Если ветка ещё не создана локально:
+Из родительской папки:
 
 ~~~powershell
-cd D:\src\confectioner_app
+git clone --branch ai/batch-development --single-branch https://github.com/Olega20/confectioner_app.git confectioner_app_ai
+cd confectioner_app_ai
+~~~
+
+Если отдельная копия уже существует:
+
+~~~powershell
 git fetch origin
-git switch --track origin/workplace/clean-rebuild
+git switch ai/batch-development
+git pull --ff-only origin ai/batch-development
 ~~~
 
-Если локальная ветка уже существует:
+## Проверки
 
-~~~powershell
-git switch workplace/clean-rebuild
-git pull --ff-only origin workplace/clean-rebuild
-~~~
-
-## Проверка
-
-Выполнять по одной команде и проверять полный вывод каждой:
+Выполнять из `confectioner_app_ai`, по одной команде и проверять полный вывод:
 
 ~~~powershell
 flutter pub get
-flutter test --reporter expanded --timeout 30s
 flutter analyze
+flutter test --reporter expanded --timeout 30s
 ~~~
 
-После успешных тестов и анализа можно собирать APK:
+Для проверки Android-сборки:
 
 ~~~powershell
-flutter build apk --release
+flutter build apk --debug
 ~~~
 
-## Важные ограничения
+Перед установкой поверх существующего приложения проверь подпись APK и не меняй `com.olega20.confectioner_app`.
 
-- Не менять com.olega20.confectioner_app.
-- Не переключаться на main для работы над этой веткой.
-- Не использовать рабочий токен МойСклад в тестах; тесты используют подменный транспорт.
-- Release пока использует локальную debug-подпись. Перед широким распространением нужно настроить постоянный keystore и не добавлять его в Git.
-- Не считать APK собранным или установленным без фактического результата команды.
+## Ручная приёмка
+
+1. Открыть настройки и создать файл резервной копии `.db`.
+2. Создать тестовую запись, затем восстановить копию и убедиться, что запись исчезла, а данные из снимка доступны.
+3. Проверить, что импорт блокируется при активной синхронизации.
+4. Проверить импорт/экспорт конфигурации на втором устройстве; профиль и токен МойСклад не должны переноситься.
+5. Проверить календарь: выбранная дата, переход на другой день и история.
+6. Проверить офлайн-сохранение, синхронизацию и отсутствие дублей документов.
+
+Не считать анализ, тесты, сборку или приёмку завершёнными без фактического результата соответствующей команды/проверки.
