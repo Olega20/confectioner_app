@@ -39,7 +39,7 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
   final Set<int> checkingItemIds;
   final String statusText;
   final String reportStatusText;
-  final bool Function(Map<String, dynamic>) usesProcessingDocument;
+  final bool usesProcessingDocument;
   final CalendarQuantityFormatter formatQuantity;
   final CalendarConfigDecoder decodeConfig;
   final CalendarQuantityDiff quantityDiffers;
