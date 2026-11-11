@@ -39,6 +39,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _calendarExpanded = false;
   bool _listMode = false;
   final Set<int> _expandedRecordIds = <int>{};
+  static const int _historyPageSize = 50;
+  final ScrollController _historyScrollController = ScrollController();
+  int _historyLoadedCount = 0;
+  bool _historyHasMore = false;
+  bool _historyLoadingMore = false;
   int? _highlightedRecordId;
   String? _error;
   List<Map<String, dynamic>> _records = [];
@@ -61,6 +66,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
+    _historyScrollController.addListener(_onHistoryScroll);
     _statusRefreshTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _refreshSyncStatuses(),
@@ -70,6 +76,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   @override
   void dispose() {
     _statusRefreshTimer?.cancel();
+    _historyScrollController
+      ..removeListener(_onHistoryScroll)
+      ..dispose();
     super.dispose();
   }
 
@@ -336,6 +345,44 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       '${date.day.toString().padLeft(2, '0')}.'
       '${date.month.toString().padLeft(2, '0')}.${date.year}';
 
+  void _onHistoryScroll() {
+    if (!_listMode || !_historyScrollController.hasClients) return;
+    if (_historyScrollController.position.extentAfter < 600) {
+      unawaited(_loadMoreHistory());
+    }
+  }
+
+  Future<void> _loadMoreHistory() async {
+    if (!mounted || !_listMode || _historyLoadingMore || !_historyHasMore) {
+      return;
+    }
+    _historyLoadingMore = true;
+    try {
+      final page = await _repository.getRecordsPage(
+        offset: _historyLoadedCount,
+        limit: _historyPageSize,
+      );
+      if (!mounted) return;
+      final existingIds = _records.map((record) => record['id']).toSet();
+      final additions = page
+          .where((record) => !existingIds.contains(record['id']))
+          .toList();
+      setState(() {
+        _records.addAll(additions);
+        _historyLoadedCount += page.length;
+        _historyHasMore = page.length == _historyPageSize;
+      });
+      if (page.isNotEmpty) {
+        _resumeInterruptedSyncs(page);
+        unawaited(_checkSyncedQuantities(page));
+      }
+    } catch (_) {
+      // Preserve already loaded history; pull-to-refresh can retry.
+    } finally {
+      _historyLoadingMore = false;
+    }
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
     setState(() {
@@ -345,9 +392,19 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     try {
       // The repository reads records and all child rows in batched SQLite
       // queries. No MoySklad request is awaited before the calendar is shown.
-      _records = _listMode
-          ? await _repository.getAllRecords()
-          : await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      if (_listMode) {
+        final firstPage = await _repository.getRecordsPage(
+          offset: 0,
+          limit: _historyPageSize,
+        );
+        _records = firstPage;
+        _historyLoadedCount = firstPage.length;
+        _historyHasMore = firstPage.length == _historyPageSize;
+      } else {
+        _historyLoadedCount = 0;
+        _historyHasMore = false;
+        _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      }
       _resumeInterruptedSyncs(_records);
     } catch (error) {
       _error = error.toString();
@@ -1268,6 +1325,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
+        controller: _historyScrollController,
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
         children: [
           for (final dateKey in dates) ...[

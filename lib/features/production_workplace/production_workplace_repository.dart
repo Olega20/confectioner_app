@@ -389,6 +389,25 @@ class ProductionWorkplaceRepository {
     return getRecordById(recordId);
   }
 
+  /// Loads one bounded slice of history. Child rows are attached only for
+  /// the selected page, keeping calendar memory and SQLite work predictable.
+  Future<List<Map<String, dynamic>>> getRecordsPage({
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    final safeOffset = offset < 0 ? 0 : offset;
+    final safeLimit = limit.clamp(1, 200);
+    final db = await _databaseHelper.database;
+    final records = await db.query(
+      'production_records',
+      orderBy: 'work_date DESC, created_at DESC, id DESC',
+      limit: safeLimit,
+      offset: safeOffset,
+    );
+    return _attachItems(records);
+  }
+
+  /// Compatibility method for callers that explicitly require the full history.
   Future<List<Map<String, dynamic>>> getAllRecords() async {
     final db = await _databaseHelper.database;
     final records = await db.query(
