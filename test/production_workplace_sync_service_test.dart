@@ -778,6 +778,84 @@ void main() {
     expect(await repository.getRecordById(recordId), isNull);
   });
 
+  test('grouped write-off deletion refuses ambiguous duplicate product positions', () async {
+    final duplicateItems = [
+      writeoffItems().first,
+      {
+        ...writeoffItems().first,
+        'item_name': 'Сахар, вторая строка',
+        'quantity': 5,
+      },
+    ].map((item) => {
+      ...item,
+      'moysklad_document_id': 'duplicate-loss',
+      'sync_status': 'synced',
+    }).toList();
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Дублирующееся списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: duplicateItems,
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final target = Map<String, dynamic>.from(
+      (record['items'] as List).first as Map,
+    );
+    var mutationRequests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/loss/duplicate-loss')) {
+          return jsonResponse(200, jsonEncode({
+            'id': 'duplicate-loss',
+            'applicable': true,
+            'positions': [
+              {
+                'assortment': {
+                  'meta': {
+                    'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar',
+                  },
+                },
+                'quantity': 2,
+              },
+              {
+                'assortment': {
+                  'meta': {
+                    'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar',
+                  },
+                },
+                'quantity': 5,
+              },
+            ],
+          }));
+        }
+        mutationRequests++;
+        throw StateError('Ambiguous deletion must not mutate MoySklad');
+      },
+    );
+
+    await expectLater(
+      ProductionWorkplaceSyncService(
+        repository: repository,
+        api: api,
+      ).deleteRecordItemDocument(recordId: recordId, item: target),
+      throwsA(isA<FormatException>()),
+    );
+
+    expect(mutationRequests, 0);
+  });
+
   test('grouped write-off item deletion recovers after update succeeded but response failed', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
