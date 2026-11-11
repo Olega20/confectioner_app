@@ -1,6 +1,11 @@
 import java.util.Properties
 import java.io.FileInputStream
 
+plugins {
+    id("com.android.application")
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
@@ -13,11 +18,6 @@ if (usePermanentReleaseSigning && !keystorePropertiesFile.exists()) {
     throw GradleException(
         "USE_PERMANENT_RELEASE_SIGNING=true, но android/key.properties не найден"
     )
-}
-
-plugins {
-    id("com.android.application")
-    id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
