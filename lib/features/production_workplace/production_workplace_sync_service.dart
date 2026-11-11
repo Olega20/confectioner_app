@@ -97,12 +97,32 @@ class ProductionWorkplaceSyncService {
 
     final itemType = _text(item['item_type']);
     if (itemType == 'manual') return;
+    final itemId = item['id'];
+    if (itemId is! int) {
+      throw const FormatException(
+        'Не удалось определить локальную позицию для журнала восстановления.',
+      );
+    }
+    await _repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: itemId,
+      operation: {
+        'operation': 'delete_item_document',
+        'document_id': documentId,
+        'item_type': itemType,
+        'phase': 'requested',
+      },
+    );
     if (itemType != 'writeoff') {
       try {
         await _api.deleteProcessing(documentId);
       } on MoySkladApiException catch (error) {
         if (error.statusCode != 404) rethrow;
       }
+      await _repository.clearRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+      );
       return;
     }
 
@@ -114,10 +134,22 @@ class ProductionWorkplaceSyncService {
     try {
       document = await _api.getLoss(documentId);
     } on MoySkladApiException catch (error) {
-      if (error.statusCode == 404) return;
+      if (error.statusCode == 404) {
+        await _repository.clearRemoteOperationJournal(
+          recordId: recordId,
+          itemId: itemId,
+        );
+        return;
+      }
       rethrow;
     }
-    if (_isDeletedDocument(document)) return;
+    if (_isDeletedDocument(document)) {
+      await _repository.clearRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+      );
+      return;
+    }
     final positions = (document['positions'] as List? ?? const [])
         .whereType<Map>()
         .map((position) => Map<String, dynamic>.from(position))
@@ -157,19 +189,47 @@ class ProductionWorkplaceSyncService {
       if (documentIsPosted) {
         await _api.unpostLoss(documentId);
         documentIsPosted = false;
+        await _repository.saveRemoteOperationJournal(
+          recordId: recordId,
+          itemId: itemId,
+          operation: {
+            'operation': 'delete_item_document',
+            'document_id': documentId,
+            'item_type': itemType,
+            'phase': 'unposted',
+          },
+        );
       }
       if (positions.isEmpty) {
         await _api.deleteLoss(documentId);
+        await _repository.clearRemoteOperationJournal(
+          recordId: recordId,
+          itemId: itemId,
+        );
         return;
       }
       await _api.updateLoss(
         documentId: documentId,
         payload: {'positions': positions},
       );
+      await _repository.saveRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+        operation: {
+          'operation': 'delete_item_document',
+          'document_id': documentId,
+          'item_type': itemType,
+          'phase': 'positions_updated',
+        },
+      );
     } else if (positions.isEmpty) {
       // A previous attempt may have removed the final position but lost the
       // response. Treat the already-empty document as an interrupted delete.
       await _api.deleteLoss(documentId);
+      await _repository.clearRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+      );
       return;
     }
 
@@ -178,7 +238,52 @@ class ProductionWorkplaceSyncService {
     // unposted document. Posting it completes the interrupted operation.
     if (!documentIsPosted) {
       await _api.postLoss(documentId);
+      await _repository.saveRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+        operation: {
+          'operation': 'delete_item_document',
+          'document_id': documentId,
+          'item_type': itemType,
+          'phase': 'reposted',
+        },
+      );
     }
+    await _repository.clearRemoteOperationJournal(
+      recordId: recordId,
+      itemId: itemId,
+    );
+  }
+
+  /// Replays unfinished remote mutations after application startup. Each
+  /// retry re-reads the authoritative MoySklad document before mutating it.
+  Future<int> resumePendingRemoteOperations() async {
+    final pending = await _repository.getPendingRemoteOperationJournals();
+    var resumed = 0;
+    for (final operation in pending) {
+      if (operation['invalid'] == true ||
+          operation['operation'] != 'delete_item_document') {
+        continue;
+      }
+      final recordId = operation['record_id'];
+      final itemId = operation['item_id'];
+      if (recordId is! int || itemId is! int) continue;
+      final record = await _repository.getRecordById(recordId);
+      if (record == null) continue;
+      final items = (record['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value));
+      final matches = items.where((value) => value['id'] == itemId);
+      if (matches.length != 1) continue;
+      final item = matches.single;
+      if (_text(item['moysklad_document_id']) !=
+          _text(operation['document_id'])) {
+        continue;
+      }
+      await deleteRecordItemDocument(recordId: recordId, item: item);
+      resumed++;
+    }
+    return resumed;
   }
 
   Future<void> deleteRecordDocuments(int recordId) async {
