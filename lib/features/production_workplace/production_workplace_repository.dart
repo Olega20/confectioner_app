@@ -632,6 +632,26 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  Future<void> _validateItemStatusTransition(
+    DatabaseExecutor executor, {
+    required int itemId,
+    required String nextStatus,
+  }) async {
+    final rows = await executor.query(
+      'production_record_items',
+      columns: ['sync_status'],
+      where: 'id = ?',
+      whereArgs: [itemId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final current = ProductionItemSyncStatus.fromStorage(rows.single['sync_status']);
+    final next = ProductionItemSyncStatus.fromStorage(nextStatus);
+    if (!current.canTransitionTo(next)) {
+      current.transitionTo(next);
+    }
+  }
+
   Future<void> updateRecordItem({
     required int itemId,
     required double quantity,
@@ -642,6 +662,11 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final now = _now();
     await db.transaction((txn) async {
+      await _validateItemStatusTransition(
+        txn,
+        itemId: itemId,
+        nextStatus: syncStatus,
+      );
       final itemRows = await txn.query(
         'production_record_items',
         columns: ['record_id'],
@@ -840,7 +865,13 @@ class ProductionWorkplaceRepository {
     bool clearDocumentLink = false,
   }) async {
     final db = await _databaseHelper.database;
-    await db.update(
+    await db.transaction((txn) async {
+      await _validateItemStatusTransition(
+        txn,
+        itemId: itemId,
+        nextStatus: status,
+      );
+      await txn.update(
       'production_record_items',
       {
         'sync_status': status,
@@ -856,7 +887,8 @@ class ProductionWorkplaceRepository {
       },
       where: 'id = ?',
       whereArgs: [itemId],
-    );
+      );
+    });
   }
 
   Future<int> saveReport({
