@@ -79,6 +79,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
+    unawaited(_resumePendingRemoteOperations());
     _historyScrollController.addListener(_onHistoryScroll);
     _statusRefreshTimer = Timer.periodic(
       const Duration(seconds: 30),
@@ -93,6 +94,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ..removeListener(_onHistoryScroll)
       ..dispose();
     super.dispose();
+  }
+
+  Future<void> _resumePendingRemoteOperations() async {
+    try {
+      await _syncService.resumePendingRemoteOperations();
+      if (mounted) await _load();
+    } catch (_) {
+      // The durable journal remains intact; a later app launch retries it.
+    }
   }
 
   bool _hasActiveSync(Map<String, dynamic> record) {
