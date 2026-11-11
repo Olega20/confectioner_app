@@ -74,14 +74,14 @@ void main() {
     expect(find.text('Работа за предыдущий день'), findsNothing);
 
     await tester.tap(find.byTooltip('Показать список'));
-    await tester.pumpAndSettle();
+    await pumpUntilCalendarUpdates(tester);
 
     expect(find.text('История работ'), findsOneWidget);
     expect(find.text('Работа за выбранный день'), findsOneWidget);
     expect(find.text('Работа за предыдущий день'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Показать календарь'));
-    await tester.pumpAndSettle();
+    await pumpUntilCalendarUpdates(tester);
 
     expect(find.text('Календарь цеха'), findsOneWidget);
     expect(find.text('Работа за выбранный день'), findsOneWidget);
@@ -98,7 +98,7 @@ void main() {
     expect(find.text('Работа за десятое'), findsNothing);
 
     await tester.tap(find.text('10').first);
-    await tester.pumpAndSettle();
+    await pumpUntilCalendarUpdates(tester);
 
     expect(find.text('Работа за десятое'), findsOneWidget);
     expect(find.text('Работа за одиннадцатое'), findsNothing);
