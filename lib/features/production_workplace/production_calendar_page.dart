@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'production_workplace_repository.dart';
+import 'production_workplace_notifications.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_record_details_dialog.dart';
@@ -418,14 +419,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final items = (record['items'] as List? ?? const []);
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
-    if (items.any((item) => item is Map && item['id'] is int && _quantityCheckingItemIds.contains(item['id'] as int))) return 'Сверяем';
+    if (items.any((item) => item is Map && item['id'] is int && _quantityReconciliation.isChecking(item['id'] as int))) return 'Сверяем';
     if (items.any((rawItem) {
       if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
         return false;
       }
       final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
       if (documentId.isEmpty ||
-          !_currentProcessingProducts.containsKey(documentId)) {
+          !_quantityReconciliation.currentProducts.containsKey(documentId)) {
         return false;
       }
       final item = Map<String, dynamic>.from(rawItem);
@@ -1095,9 +1096,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
         if (documentId.isNotEmpty &&
             _currentProcessingProducts.containsKey(documentId)) {
-          currentProducts[itemId] = _currentProcessingProducts[documentId]!;
+          currentProducts[itemId] = _quantityReconciliation.currentProducts[documentId]!;
         }
-        final error = _processingQuantityErrors[itemId];
+        final error = _quantityReconciliation.errors[itemId];
         if (error != null) quantityErrors[itemId] = error;
       }
     }
@@ -1109,7 +1110,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         reports: reports,
         currentProducts: currentProducts,
         quantityErrors: quantityErrors,
-        checkingItemIds: _quantityCheckingItemIds,
+        checkingItemIds: _quantityReconciliation.checkingItemIds,
         statusText: _statusText(record),
         reportStatusText: _reportStatusText(record),
         usesProcessingDocument: _usesProcessingDocument(record),

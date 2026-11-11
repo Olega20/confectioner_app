@@ -31,6 +31,11 @@ class ProductionCalendarQuantityReconciliationService {
   final Set<int> _notifiedMismatchItemIds = <int>{};
   DateTime? _apiUnavailableUntil;
 
+  Set<int> get checkingItemIds => _checkingItemIds;
+
+  bool isChecking(int? itemId) =>
+      itemId != null && _checkingItemIds.contains(itemId);
+
   bool _usesProcessingDocument(Map<String, dynamic> record) =>
       record['record_type'] == 'processing' ||
       record['record_type'] == 'production';
