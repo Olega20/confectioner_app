@@ -712,7 +712,7 @@ class ProductionWorkplaceSyncService {
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
             );
           }
-          if (document == null && itemStatus == 'deleted') {
+          if (document == null && itemStatus == ProductionItemSyncStatus.deleted) {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
