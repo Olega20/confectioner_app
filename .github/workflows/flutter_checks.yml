@@ -37,9 +37,9 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
-      - name: Run unit and database tests
-        run: flutter test --reporter expanded --timeout 30s
       - name: Analyze Dart code
         run: flutter analyze
+      - name: Run unit and database tests
+        run: flutter test --reporter expanded --timeout 30s
       - name: Build Android debug APK
         run: flutter build apk --debug
