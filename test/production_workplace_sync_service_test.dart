@@ -875,6 +875,9 @@ void main() {
     final target = Map<String, dynamic>.from(
       (record['items'] as List).first as Map,
     );
+    final other = Map<String, dynamic>.from(
+      (record['items'] as List).last as Map,
+    );
     var applicable = true;
     var positions = <Map<String, dynamic>>[
       {
@@ -957,7 +960,7 @@ void main() {
     final remainingRecord = (await repository.getRecordById(recordId))!;
     expect(
       (remainingRecord['items'] as List).cast<Map>().map((row) => row['id']),
-      [target['id'] == null ? null : (remainingRecord['items'] as List).first['id']],
+      [other['id']],
     );
 
     expect(unpostCount, 1);
