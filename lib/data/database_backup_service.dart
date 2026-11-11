@@ -130,7 +130,7 @@ class DatabaseBackupService {
           if (sql.isEmpty) continue;
           if (type == 'table') {
             final statement = sql.replaceFirst(
-              RegExp(r'^CREATE TABLE\\s+', caseSensitive: false),
+              RegExp(r'^CREATE TABLE\s+', caseSensitive: false),
               'CREATE TABLE backup_snapshot.',
             );
             if (statement == sql) {
@@ -141,7 +141,7 @@ class DatabaseBackupService {
             tableStatements.add(statement);
           } else if (type == 'index') {
             final statement = sql.replaceFirstMapped(
-              RegExp(r'^CREATE (UNIQUE )?INDEX\\s+', caseSensitive: false),
+              RegExp(r'^CREATE (UNIQUE )?INDEX\s+', caseSensitive: false),
               (match) => 'CREATE ${match.group(1) ?? ''}INDEX backup_snapshot.',
             );
             if (statement == sql) {
