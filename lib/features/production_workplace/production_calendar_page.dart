@@ -1227,7 +1227,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         onEdit: () async {
           Navigator.of(dialogContext).pop();
           if (!mounted) return;
-          final changed = await Navigator.of(this.context).push<bool>(
+          final changed = await Navigator.of(context).push<bool>(
             MaterialPageRoute<bool>(
               builder: (_) => ProductionRecordEditPage(record: record),
             ),
