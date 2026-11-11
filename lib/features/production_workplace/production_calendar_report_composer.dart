@@ -76,7 +76,7 @@ class ProductionCalendarReportComposer {
         : (first['employee_name']?.toString().trim() ?? '');
     if (role.isNotEmpty) {
       final prefix = RegExp(
-        '^\\${RegExp.escape(role)}(?:\\s*[:：]?\\s*)',
+        '^${RegExp.escape(role)}(?:\\s*[:：]?\\s*)',
         caseSensitive: false,
       );
       name = name.replaceFirst(prefix, '').trim();

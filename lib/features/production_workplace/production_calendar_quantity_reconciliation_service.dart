@@ -76,6 +76,7 @@ class ProductionCalendarQuantityReconciliationService {
           continue;
         }
         checkedThisPass++;
+        var transientFailure = false;
         try {
           final remoteProducts =
               await _syncService.getCurrentProcessingProducts(item);
@@ -140,14 +141,18 @@ class ProductionCalendarQuantityReconciliationService {
                       error.statusCode == 429 ||
                       error.statusCode! >= 500));
           if (transient) {
+            transientFailure = true;
             _apiUnavailableUntil =
                 DateTime.now().add(transientFailureBackoff);
-            _lastCheckedAt.remove(documentId);
             _onChanged();
             return;
           }
         } finally {
-          _lastCheckedAt[documentId] = DateTime.now();
+          if (transientFailure) {
+            _lastCheckedAt.remove(documentId);
+          } else {
+            _lastCheckedAt[documentId] = DateTime.now();
+          }
           _checkingItemIds.remove(itemId);
           _onChanged();
         }
