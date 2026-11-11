@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -91,6 +91,11 @@ class DatabaseHelper {
           await db.execute('DROP TABLE production_sync_locks_v5');
           await db.execute(
             'CREATE INDEX idx_production_sync_locks_scope ON production_sync_locks(sync_scope, acquired_at)',
+          );
+        }
+        if (oldVersion < 7) {
+          await db.execute(
+            'CREATE INDEX idx_production_record_items_scope_sync ON production_record_items(sync_status, item_type, record_id)',
           );
         }
       },
@@ -219,6 +224,10 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_production_record_items_sync_status
       ON production_record_items(sync_status, record_id)
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_production_record_items_scope_sync
+      ON production_record_items(sync_status, item_type, record_id)
     ''');
 
     await db.execute('''
