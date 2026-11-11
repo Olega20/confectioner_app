@@ -1031,13 +1031,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                               ),
                               FilledButton.icon(
                                 onPressed: _createList,
-                                icon: false
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
-                                      )
-                                    : const Icon(Icons.playlist_add),
+                                icon: const Icon(Icons.playlist_add),
                                 label: const Text('Создать список'),
                               ),
                             ],

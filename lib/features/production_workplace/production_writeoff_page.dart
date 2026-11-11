@@ -362,8 +362,9 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     final chosen = onlyId == null
         ? _selected.entries.toList()
         : _selected.entries.where((entry) => entry.key == onlyId).toList();
-    if (chosen.isEmpty) return;
-
+    if (chosen.isEmpty || _startingWriteoff) return;
+    setState(() => _startingWriteoff = true);
+    try {
     // A saved store ID is enough to create a local write-off while offline.
     // Fetch dictionaries only when at least one selected product has no
     // configured store; do not make every offline operation wait for HTTP.
