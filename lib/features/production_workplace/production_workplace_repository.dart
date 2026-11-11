@@ -1162,7 +1162,7 @@ class ProductionWorkplaceRepository {
     final rows = await db.query(
       'app_settings',
       columns: ['setting_key', 'setting_value'],
-      where: "setting_key LIKE 'production_remote_operation_%'",
+      where: "setting_key GLOB 'production_remote_operation_*'",
       orderBy: 'setting_key',
     );
     final operations = <Map<String, dynamic>>[];
