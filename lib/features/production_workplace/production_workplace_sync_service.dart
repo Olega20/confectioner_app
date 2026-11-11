@@ -358,11 +358,11 @@ class ProductionWorkplaceSyncService {
         failedCount: 0,
       );
     }
-    await _repository.updateRecordSyncStatus(
-      recordId: recordId,
-      status: 'sending',
-      error: null,
-    );
+    // Parent status is an aggregate of every item in both queues. Do not set
+    // it to `sending` for one scope: that would temporarily erase an error
+    // from the other queue while production and write-off workers run in
+    // parallel. Item statuses are updated by the scoped handlers below.
+    await _repository.refreshRecordSyncStatus(recordId);
     final defaultOrganizationId = _text(
       await _repository.loadSetting('production_workplace_default_organization_id'),
     );
