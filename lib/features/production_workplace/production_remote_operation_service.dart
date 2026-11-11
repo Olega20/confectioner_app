@@ -49,7 +49,7 @@ class ProductionRemoteOperationService {
         },
       );
 
-  final Set<String> _activeOperationKeys = <String>{};
+  static final Set<String> _activeOperationKeys = <String>{};
 
   /// Serializes duplicate attempts for the same local item in this process.
   Future<void> deleteRecordItemDocument({
@@ -249,8 +249,38 @@ class ProductionRemoteOperationService {
   /// Replays unfinished remote mutations after application startup. Each
   /// retry re-reads the authoritative MoySklad document before mutating it.
   Future<int> resumePendingRemoteOperations() async {
-    final pending = await _repository.getPendingRemoteOperationJournals();
     var resumed = 0;
+
+    // Record deletion has its own durable state marker. Recover it before
+    // individual item journals so a partially deleted record is completed as
+    // one operation and cannot leave orphan journal entries behind.
+    final pendingRecordIds = await _repository.getPendingRecordDeletions();
+    for (final recordId in pendingRecordIds) {
+      final record = await _repository.getRecordById(recordId);
+      if (record == null) continue;
+      final items = (record['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((value) => Map<String, dynamic>.from(value))
+          .toList();
+      try {
+        await deleteRecordDocuments(recordId);
+        for (final item in items) {
+          final itemId = item['id'];
+          if (itemId is int) {
+            await _repository.clearRemoteOperationJournal(
+              recordId: recordId,
+              itemId: itemId,
+            );
+          }
+        }
+        await _repository.deleteRecordLocally(recordId);
+        resumed++;
+      } catch (_) {
+        // Keep deletion_state=pending; the next retry re-reads MoySklad.
+      }
+    }
+
+    final pending = await _repository.getPendingRemoteOperationJournals();
     for (final operation in pending) {
       if (operation['invalid'] == true ||
           operation['operation'] != 'delete_item_document') {
