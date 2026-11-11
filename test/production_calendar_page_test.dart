@@ -89,16 +89,14 @@ void main() {
   testWidgets(
     'selected date filters calendar records while history shows all dates',
     (tester) async {
-      await runStage('create selected-date record', () async {
-        await tester.runAsync(
-          () => addRecord('2026-11-11', 'Работа за выбранный день'),
-        );
-      });
-      await runStage('create previous-date record', () async {
-        await tester.runAsync(
-          () => addRecord('2026-11-10', 'Работа за предыдущий день'),
-        );
-      });
+      await tester.runAsync(() => runStage(
+        'create selected-date record',
+        () => addRecord('2026-11-11', 'Работа за выбранный день'),
+      ));
+      await tester.runAsync(() => runStage(
+        'create previous-date record',
+        () => addRecord('2026-11-10', 'Работа за предыдущий день'),
+      ));
 
       await pumpCalendar(tester, DateTime(2026, 11, 11));
 
@@ -129,16 +127,14 @@ void main() {
   testWidgets(
     'selecting a different day updates the calendar filter',
     (tester) async {
-      await runStage('create eleventh-date record', () async {
-        await tester.runAsync(
-          () => addRecord('2026-11-11', 'Работа за одиннадцатое'),
-        );
-      });
-      await runStage('create tenth-date record', () async {
-        await tester.runAsync(
-          () => addRecord('2026-11-10', 'Работа за десятое'),
-        );
-      });
+      await tester.runAsync(() => runStage(
+        'create eleventh-date record',
+        () => addRecord('2026-11-11', 'Работа за одиннадцатое'),
+      ));
+      await tester.runAsync(() => runStage(
+        'create tenth-date record',
+        () => addRecord('2026-11-10', 'Работа за десятое'),
+      ));
 
       await pumpCalendar(tester, DateTime(2026, 11, 11));
 
