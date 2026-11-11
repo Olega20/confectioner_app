@@ -7,7 +7,6 @@ import 'production_calendar_page.dart';
 import 'production_entry_draft.dart';
 import 'production_entry_draft_factory.dart';
 import 'production_entry_quantity_validator.dart';
-import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
 import 'production_entry_sync_scheduler.dart';
 import '../../widgets/quantity_keyboard.dart';
