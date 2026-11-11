@@ -750,11 +750,11 @@ void main() {
     var applicable = true;
     var positions = <Map<String, dynamic>>[
       {
-        'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-one'}},
+        'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar'}},
         'quantity': 2,
       },
       {
-        'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-two'}},
+        'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour'}},
         'quantity': 3,
       },
     ];
@@ -827,7 +827,7 @@ void main() {
     expect(unpostCount, 1);
     expect(updateCount, 1);
     expect(postCount, 1);
-    expect(positions.single['assortment']['meta']['href'], contains('product-two'));
+    expect(positions.single['assortment']['meta']['href'], contains('product-flour'));
     expect(other['moysklad_plan_id'], isNotEmpty);
   });
 
