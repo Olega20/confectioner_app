@@ -425,6 +425,64 @@ class _ProductionWorkplaceSettingsPageState
     }
   }
 
+  Future<void> _importDatabaseBackup() async {
+    if (_saving) return;
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['db'],
+      withData: true,
+    );
+    if (picked == null || picked.files.isEmpty || !mounted) return;
+    final bytes = picked.files.single.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось прочитать файл резервной копии.')),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Восстановить резервную копию?'),
+        content: const Text(
+          'Текущая локальная история, списки, отчёты и настройки будут заменены данными из файла. Токен МойСклад хранится отдельно и не изменится. Если синхронизация или удаление записи выполняется сейчас, восстановление будет отклонено.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Восстановить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      await _databaseBackup.restoreBackupBytes(bytes);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Резервная копия восстановлена. Перезапусти рабочее место для обновления открытых экранов.'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось восстановить резервную копию: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _exportConfiguration() async {
     if (!widget.developerMode || _saving) return;
     setState(() => _saving = true);
@@ -729,6 +787,14 @@ class _ProductionWorkplaceSettingsPageState
                     subtitle: const Text('Согласованный снимок SQLite в формате DB'),
                     enabled: !_saving,
                     onTap: _saving ? null : _exportDatabaseBackup,
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.restore_page_outlined),
+                    title: const Text('Восстановить из резервной копии'),
+                    subtitle: const Text('Заменить локальные данные из файла DB'),
+                    enabled: !_saving,
+                    onTap: _saving ? null : _importDatabaseBackup,
                   ),
                 ),
                 const SizedBox(height: 20),

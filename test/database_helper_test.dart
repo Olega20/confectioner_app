@@ -198,6 +198,131 @@ void main() {
       isEmpty,
     );
   });
+  test('restores a valid backup and replaces local tables atomically', () async {
+    final sourceDirectory =
+        await Directory.systemTemp.createTemp('confectioner_restore_source_');
+    final sourceHelper = DatabaseHelper.forTesting(
+      databasePath: '${sourceDirectory.path}/source.db',
+    );
+    try {
+      final sourceDb = await sourceHelper.database;
+      await sourceDb.insert('app_settings', {
+        'setting_key': 'restored_setting',
+        'setting_value': 'from-backup',
+      });
+      final backupBytes = await DatabaseBackupService(
+        databaseHelper: sourceHelper,
+      ).createBackupBytes();
+
+      await db.insert('app_settings', {
+        'setting_key': 'local_only',
+        'setting_value': 'must-be-replaced',
+      });
+      await DatabaseBackupService(
+        databaseHelper: helper,
+      ).restoreBackupBytes(backupBytes);
+
+      final restoredRows = await db.query(
+        'app_settings',
+        where: 'setting_key = ?',
+        whereArgs: ['restored_setting'],
+      );
+      expect(restoredRows.single['setting_value'], 'from-backup');
+      expect(
+        await db.query(
+          'app_settings',
+          where: 'setting_key = ?',
+          whereArgs: ['local_only'],
+        ),
+        isEmpty,
+      );
+      final integrity = await db.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+    } finally {
+      await sourceHelper.close();
+      await sourceDirectory.delete(recursive: true);
+    }
+  });
+
+  test('rolls back a failed restore and preserves current local data', () async {
+    final sourceDirectory =
+        await Directory.systemTemp.createTemp('confectioner_restore_invalid_');
+    final sourceHelper = DatabaseHelper.forTesting(
+      databasePath: '${sourceDirectory.path}/invalid.db',
+    );
+    try {
+      final sourceDb = await sourceHelper.database;
+      await sourceDb.execute('PRAGMA foreign_keys = OFF');
+      await sourceDb.insert('production_template_items', {
+        'template_id': 987654,
+        'sort_order': 0,
+      });
+      final invalidBackup = await DatabaseBackupService(
+        databaseHelper: sourceHelper,
+      ).createBackupBytes();
+
+      await db.insert('app_settings', {
+        'setting_key': 'rollback_probe',
+        'setting_value': 'keep-this-value',
+      });
+      await expectLater(
+        DatabaseBackupService(databaseHelper: helper)
+            .restoreBackupBytes(invalidBackup),
+        throwsA(isA<Exception>()),
+      );
+
+      final preserved = await db.query(
+        'app_settings',
+        where: 'setting_key = ?',
+        whereArgs: ['rollback_probe'],
+      );
+      expect(preserved.single['setting_value'], 'keep-this-value');
+      final integrity = await db.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+    } finally {
+      await sourceHelper.close();
+      await sourceDirectory.delete(recursive: true);
+    }
+  });
+
+  test('refuses restore while a synchronization lease is active', () async {
+    final sourceDirectory =
+        await Directory.systemTemp.createTemp('confectioner_restore_locked_');
+    final sourceHelper = DatabaseHelper.forTesting(
+      databasePath: '${sourceDirectory.path}/source.db',
+    );
+    try {
+      final sourceBytes = await DatabaseBackupService(
+        databaseHelper: sourceHelper,
+      ).createBackupBytes();
+      await db.insert('production_records', {
+        'work_date': '2026-11-12',
+        'original_work_date': '2026-11-12',
+        'record_type': 'production',
+        'title': 'Активная запись',
+        'created_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+      await db.insert('production_sync_locks', {
+        'record_id': 1,
+        'sync_scope': 'production',
+        'acquired_at': DateTime.now().toUtc().toIso8601String(),
+        'owner_token': 'restore-test',
+      });
+
+      await expectLater(
+        DatabaseBackupService(databaseHelper: helper)
+            .restoreBackupBytes(sourceBytes),
+        throwsA(isA<StateError>()),
+      );
+      final rows = await db.query('production_records');
+      expect(rows.single['title'], 'Активная запись');
+    } finally {
+      await sourceHelper.close();
+      await sourceDirectory.delete(recursive: true);
+    }
+  });
+
   test('creates a consistent SQLite backup that can be reopened', () async {
     await db.insert('app_settings', {
       'setting_key': 'backup_probe',
