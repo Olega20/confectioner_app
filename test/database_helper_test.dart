@@ -77,13 +77,13 @@ void main() {
         version: 4,
         onCreate: (database, version) async {
           await database.execute(
-            'CREATE TABLE production_record_items (id INTEGER PRIMARY KEY, sync_status TEXT, item_type TEXT, record_id INTEGER)',
+            'CREATE TABLE production_record_items (id INTEGER PRIMARY KEY, sync_status TEXT, item_type TEXT, record_id INTEGER, moysklad_plan_id TEXT)',
           );
           await database.execute(
             'CREATE TABLE production_reports (id INTEGER PRIMARY KEY, status TEXT, record_id INTEGER)',
           );
           await database.execute(
-            'CREATE TABLE production_records (id INTEGER PRIMARY KEY)',
+            'CREATE TABLE production_records (id INTEGER PRIMARY KEY, work_date TEXT, created_at TEXT)',
           );
           await database.execute('''
             CREATE TABLE production_sync_locks (
@@ -119,6 +119,8 @@ void main() {
         'idx_production_record_items_scope_sync',
         'idx_production_reports_status',
         'idx_production_sync_locks_scope',
+        'idx_production_records_calendar_order',
+        'idx_production_record_items_plan_lookup',
       ]),
     );
     final lockColumns = await migrated.rawQuery(
