@@ -99,7 +99,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _resumePendingRemoteOperations() async {
     try {
-      await _syncService.resumePendingRemoteOperations();
+      final resumed = await _syncService.resumePendingRemoteOperations();
+      if (resumed > 0 && mounted) await _load();
     } catch (_) {
       // The durable journal remains intact; a later app launch retries it.
     }
