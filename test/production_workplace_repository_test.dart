@@ -313,21 +313,33 @@ void main() {
     );
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
+    final productionId =
+        items.firstWhere((item) => item['item_type'] == 'production')['id'] as int;
+    final writeoffId =
+        items.firstWhere((item) => item['item_type'] == 'writeoff')['id'] as int;
+
     await repository.updateRecordItemSyncStatus(
-      itemId: items.firstWhere((item) => item['item_type'] == 'production')['id'] as int,
+      itemId: productionId,
+      status: 'error',
+      error: 'Ошибка production API',
+    );
+    await repository.updateRecordItemSyncStatus(
+      itemId: writeoffId,
+      status: 'sending',
+    );
+    await repository.refreshRecordSyncStatus(recordId);
+    expect((await repository.getRecordById(recordId))?['sync_status'], 'error');
+
+    // Completing or starting the other queue must not hide the existing error.
+    await repository.updateRecordItemSyncStatus(
+      itemId: writeoffId,
       status: 'synced',
     );
-    await repository.updateRecordItemSyncStatus(
-      itemId: items.firstWhere((item) => item['item_type'] == 'writeoff')['id'] as int,
-      status: 'error',
-      error: 'Ошибка loss API',
-    );
-
     await repository.refreshRecordSyncStatus(recordId);
     expect((await repository.getRecordById(recordId))?['sync_status'], 'error');
 
     await repository.updateRecordItemSyncStatus(
-      itemId: items.firstWhere((item) => item['item_type'] == 'writeoff')['id'] as int,
+      itemId: productionId,
       status: 'synced',
     );
     await repository.refreshRecordSyncStatus(recordId);
