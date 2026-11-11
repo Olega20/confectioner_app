@@ -516,7 +516,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     }
     setState(() {
       _activeTemplate = updatedTemplate;
-      _entries = _buildEntries(updatedTemplate);
+      _entries = ProductionEntryDraftFactory.build(
+        updatedTemplate,
+        isProcessing: updatedTemplate['template_type'] == 'processing',
+      );
       final newSourceProductId = _entries.isNotEmpty
           ? _entries.first.config['sourceProductId']?.toString()
           : null;
