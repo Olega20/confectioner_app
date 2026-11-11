@@ -28,7 +28,7 @@ class ProductionEntryDraftFactory {
       return config;
     }
 
-    if (_isProcessing && rows.isNotEmpty) {
+    if (isProcessing && rows.isNotEmpty) {
       final item = rows.first;
       final config = decodeConfig(item);
       final outputs = (config['outputs'] as List? ?? const [])
@@ -70,7 +70,7 @@ class ProductionEntryDraftFactory {
             : (item['moysklad_plan_name']?.toString() ?? 'Без названия'),
         remoteId: item['moysklad_plan_id']?.toString() ?? '',
         config: config,
-        isProcessing: _isProcessing,
+        isProcessing: isProcessing,
       );
       final defaultQuantity = item['default_quantity'];
       if (defaultQuantity is num && defaultQuantity > 0) {
@@ -78,6 +78,5 @@ class ProductionEntryDraftFactory {
       }
       return draft;
     }).toList();
-  
   }
 }
