@@ -137,7 +137,7 @@ class ProductionEntryQuantityForm extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   Text(
-                    'Сотрудник: employeeLabel',
+                    'Сотрудник: $employeeLabel',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ],
