@@ -105,11 +105,29 @@ class MoySkladApiClient {
     }
   }
 
-  // Serialize and pace requests across client instances. A queue without a
-  // minimum interval can still exceed MoySklad's rate limit during batch work.
+  // Pace request starts globally to respect MoySklad's shared rate limit,
+  // but do not serialize network responses. A slow request in one sync scope
+  // must not hold the other scope behind a global future.
   static Future<void> _requestTail = Future<void>.value();
   static DateTime? _lastRequestStartedAt;
   static const _minimumRequestInterval = Duration(milliseconds: 350);
+
+  static Future<void> _reserveRequestSlot() {
+    final completer = Completer<void>();
+    _requestTail = _requestTail.then((_) async {
+      final lastStartedAt = _lastRequestStartedAt;
+      if (lastStartedAt != null) {
+        final remaining = _minimumRequestInterval -
+            DateTime.now().difference(lastStartedAt);
+        if (remaining > Duration.zero) {
+          await Future<void>.delayed(remaining);
+        }
+      }
+      _lastRequestStartedAt = DateTime.now();
+      completer.complete();
+    });
+    return completer.future;
+  }
 
   final Map<String, Future<void>> _catalogRefreshes = <String, Future<void>>{};
 
@@ -186,46 +204,31 @@ class MoySkladApiClient {
     String path, {
     String method = 'GET',
     Map<String, dynamic>? requestBody,
-  }) {
-    final completer = Completer<Map<String, dynamic>>();
-    _requestTail = _requestTail.then((_) async {
+  }) async {
+    for (var attempt = 0; ; attempt++) {
+      // Reserve only the request start. The HTTP call runs outside the global
+      // scheduler, so another queue can progress while this response is slow.
+      await _reserveRequestSlot();
       try {
-        for (var attempt = 0; ; attempt++) {
-          try {
-            final lastStartedAt = _lastRequestStartedAt;
-            if (lastStartedAt != null) {
-              final remaining = _minimumRequestInterval -
-                  DateTime.now().difference(lastStartedAt);
-              if (remaining > Duration.zero) {
-                await Future<void>.delayed(remaining);
-              }
-            }
-            _lastRequestStartedAt = DateTime.now();
-            completer.complete(await _performRequest(
-              path,
-              method: method,
-              requestBody: requestBody,
-            ));
-            return;
-          } on MoySkladApiException catch (error) {
-            // HTTP 429 explicitly rejects the request due to rate limiting,
-            // so it is safe to retry both reads and writes after the requested
-            // delay. A 503 on a write is ambiguous: the server may have applied
-            // it before failing, so only GET requests retry on 503.
-            final canRetry = error.statusCode == 429 ||
-                (method == 'GET' && error.statusCode == 503);
-            if (!canRetry || attempt >= 3) rethrow;
-            final seconds = error.retryAfterSeconds ?? (1 << attempt);
-            await Future<void>.delayed(
-              Duration(seconds: seconds.clamp(1, 60).toInt()),
-            );
-          }
-        }
-      } catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
+        return await _performRequest(
+          path,
+          method: method,
+          requestBody: requestBody,
+        );
+      } on MoySkladApiException catch (error) {
+        // HTTP 429 explicitly rejects the request due to rate limiting,
+        // so it is safe to retry both reads and writes after the requested
+        // delay. A 503 on a write is ambiguous: the server may have applied
+        // it before failing, so only GET requests retry on 503.
+        final canRetry = error.statusCode == 429 ||
+            (method == 'GET' && error.statusCode == 503);
+        if (!canRetry || attempt >= 3) rethrow;
+        final seconds = error.retryAfterSeconds ?? (1 << attempt);
+        await Future<void>.delayed(
+          Duration(seconds: seconds.clamp(1, 60).toInt()),
+        );
       }
-    });
-    return completer.future;
+    }
   }
 
   String _diagnosticPreview(String? value, {int limit = 8000}) {
