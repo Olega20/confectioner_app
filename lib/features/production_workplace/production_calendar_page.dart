@@ -11,6 +11,7 @@ import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_record_details_dialog.dart';
 import 'production_calendar_history_list.dart';
+import 'production_calendar_report_composer.dart';
 import 'production_calendar_quantity_reconciliation_service.dart';
 import 'production_workplace_sync_service.dart';
 
@@ -530,88 +531,20 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
-  String _reportText(Map<String, dynamic> record) {
-    final items = (record['items'] as List? ?? const [])
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-    final lines = <String>[
-      '${record['employeeRole'] ?? record['employee_role'] ?? 'Сотрудник'} '
-          '${record['employeeName'] ?? record['employee_name'] ?? ''}'.trim(),
-      'Дата: ${_displayDate(_selectedDate)}',
-      '',
-    ];
-    if (record['record_type'] == 'processing' && items.isNotEmpty) {
-      final config = _decodeConfig(items.first['config_json']);
-      final sourceQuantity = (config['sourceQuantity'] as num?)?.toDouble() ?? 0;      lines.add(        'Исходный продукт: ${config['sourceProductName'] ?? 'Не указан'} — '
-        '${_formatQuantity(sourceQuantity, config['sourceUnit'] ?? '')}',
+  String _reportText(Map<String, dynamic> record) =>
+      ProductionCalendarReportComposer.recordText(
+        record,
+        selectedDate: _selectedDate,
       );
-      lines.add('');
-    }
-    lines.add('Выполнено:');
-    for (final item in items) {
-      lines.add(
-        '• ${item['item_name'] ?? item['moysklad_plan_name'] ?? 'Работа'} — '
-        '${_formatQuantity(item['quantity'], item['quantity_unit'])}',
-      );
-      final config = _decodeConfig(item['config_json']);
-      final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-      if ((multiplier - 1).abs() > 0.000001) {
-        final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
-        lines.add(
-          '  В МойСклад: ${_formatQuantity(quantity * multiplier, config['outputUnit'] ?? '')}',
-        );
-      }
-    }
-    return lines.join('\n');
-  }
 
-  Future<String> _dayReportText(List<Map<String, dynamic>> records) async {
-    final first = records.first;
+  Future<String> _dayReportText(
+    List<Map<String, dynamic>> records,
+  ) async {
     final profile = await _repository.loadProfile();
-    final role = (profile['role'] ?? first['employee_role'] ?? '')
-        .toString()
-        .trim();
-    final profileName = [
-      profile['firstName']?.toString().trim() ?? '',
-      profile['lastName']?.toString().trim() ?? '',
-    ].where((part) => part.isNotEmpty).join(' ');
-    var name = profileName.isNotEmpty
-        ? profileName
-        : (first['employee_name']?.toString().trim() ?? '');
-    if (role.isNotEmpty) {
-      final prefix = RegExp('^${RegExp.escape(role)}(?:\\s*[:：]?\\s*)',
-          caseSensitive: false);
-      name = name.replaceFirst(prefix, '').trim();
-    }
-    final employee = role.isEmpty ? name : '$role: $name';
-    final rawDate = first['work_date']?.toString().trim() ?? '';
-    final parsedDate = DateTime.tryParse(rawDate);
-    final date = parsedDate == null ? rawDate : _displayDate(parsedDate);
-    final lines = <String>[
-      employee.isEmpty ? 'Не указан' : employee,
-      'Дата: $date',
-      '',
-      'Выполнено:',
-    ];
-    for (final record in records) {
-      final items = (record['items'] as List? ?? const [])
-          .whereType<Map>();
-      for (final raw in items) {
-        final item = Map<String, dynamic>.from(raw);
-        final name = item['item_name']?.toString().trim().isNotEmpty == true
-            ? item['item_name'].toString()
-            : item['moysklad_plan_name']?.toString() ?? record['title']?.toString() ?? 'Работа';
-        lines.add('• $name — ${_formatQuantity(item['quantity'], item['quantity_unit'])}');
-        final config = _decodeConfig(item['config_json']);
-        final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-        if ((multiplier - 1).abs() > 0.000001) {
-          final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
-          lines.add('  В МойСклад: ${_formatQuantity(quantity * multiplier, config['outputUnit'] ?? '')}');
-        }
-      }
-    }
-    return lines.join('\n');
+    return ProductionCalendarReportComposer.dayText(
+      records,
+      profile: profile,
+    );
   }
 
   Future<void> _sendDayReport() async {
