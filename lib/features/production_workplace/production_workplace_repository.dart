@@ -407,6 +407,32 @@ class ProductionWorkplaceRepository {
     return _attachItems(records);
   }
 
+  /// Loads the next history page strictly after the last displayed row.
+  ///
+  /// The complete sort key is used so rows inserted at the beginning of the
+  /// history cannot shift the boundary and cause older rows to be skipped.
+  Future<List<Map<String, dynamic>>> getRecordsPageAfter({
+    required String workDate,
+    required String createdAt,
+    required int id,
+    int limit = 50,
+  }) async {
+    final safeLimit = limit.clamp(1, 200);
+    final db = await _databaseHelper.database;
+    final records = await db.query(
+      'production_records',
+      where: '''
+        work_date < ? OR
+        (work_date = ? AND created_at < ?) OR
+        (work_date = ? AND created_at = ? AND id < ?)
+      ''',
+      whereArgs: [workDate, workDate, createdAt, workDate, createdAt, id],
+      orderBy: 'work_date DESC, created_at DESC, id DESC',
+      limit: safeLimit,
+    );
+    return _attachItems(records);
+  }
+
   /// Compatibility method for callers that explicitly require the full history.
   Future<List<Map<String, dynamic>>> getAllRecords() async {
     final db = await _databaseHelper.database;
