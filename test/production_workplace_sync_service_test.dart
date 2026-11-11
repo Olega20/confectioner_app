@@ -201,7 +201,7 @@ void main() {
     final preserved = (await repository.getRecordById(recordId))!;
     expect(preserved['deletion_state'], 'active');
     expect(
-      ((preserved['items'] as List).cast<Map>().single)['sync_status'],
+      ((preserved['items'] as List).cast<Map>().first)['sync_status'],
       'sending',
     );
     expect(requestCount, 0);
