@@ -9,9 +9,16 @@ import 'database_helper.dart';
 /// Creates a transactionally consistent SQLite snapshot for export.
 class DatabaseBackupService {
   DatabaseBackupService({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
+        _forcePortableSnapshot = false;
+
+  /// Exercises the compatibility snapshot path in SQLite FFI tests.
+  DatabaseBackupService.forTesting({required DatabaseHelper databaseHelper})
+      : _databaseHelper = databaseHelper,
+        _forcePortableSnapshot = true;
 
   final DatabaseHelper _databaseHelper;
+  final bool _forcePortableSnapshot;
 
   static const _tableOrder = <String>[
     'app_settings',
@@ -35,7 +42,7 @@ class DatabaseBackupService {
           await database.rawQuery('SELECT sqlite_version() AS version');
       final sqliteVersion =
           sqliteVersionRows.single['version']?.toString() ?? '0.0.0';
-      if (_supportsVacuumInto(sqliteVersion)) {
+      if (!_forcePortableSnapshot && _supportsVacuumInto(sqliteVersion)) {
         final escapedPath = snapshot.path.replaceAll("'", "''");
         await database.execute("VACUUM INTO '$escapedPath'");
       } else {

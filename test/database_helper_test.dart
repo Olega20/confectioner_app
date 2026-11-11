@@ -375,6 +375,39 @@ void main() {
     }
   });
 
+  test('creates a portable SQLite snapshot for older Android engines', () async {
+    await db.insert('app_settings', {
+      'setting_key': 'portable_backup_probe',
+      'setting_value': 'portable-snapshot',
+    });
+    final backupBytes = await DatabaseBackupService.forTesting(
+      databaseHelper: helper,
+    ).createBackupBytes();
+    final directory =
+        await Directory.systemTemp.createTemp('confectioner_portable_backup_');
+    final backupFile = File('${directory.path}/portable.db');
+    await backupFile.writeAsBytes(backupBytes, flush: true);
+    final portable = await databaseFactory.openDatabase(
+      backupFile.path,
+      options: OpenDatabaseOptions(readOnly: true),
+    );
+    try {
+      final rows = await portable.query(
+        'app_settings',
+        where: 'setting_key = ?',
+        whereArgs: ['portable_backup_probe'],
+      );
+      expect(rows.single['setting_value'], 'portable-snapshot');
+      final integrity = await portable.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+      final version = await portable.rawQuery('PRAGMA user_version');
+      expect(version.single.values.single, 9);
+    } finally {
+      await portable.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('creates a consistent SQLite backup that can be reopened', () async {
     await db.insert('app_settings', {
       'setting_key': 'backup_probe',
