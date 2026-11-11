@@ -127,6 +127,7 @@ void main() {
       repository: repository,
       api: api,
     ).deleteRecordItemDocument(recordId: recordId, item: item);
+    await repository.deleteRecordItemLocally(item['id'] as int, recordId);
 
     expect(requestCount, 1);
   });
@@ -936,6 +937,28 @@ void main() {
       repository: repository,
       api: api,
     ).deleteRecordItemDocument(recordId: recordId, item: target);
+    final completedJournal =
+        await repository.getPendingRemoteOperationJournals();
+    expect(completedJournal.single['phase'], 'remote_complete');
+
+    // Simulate a process crash after MoySklad completed the mutation but
+    // before the edit page removed the local item.
+    expect(
+      await ProductionWorkplaceSyncService(
+        repository: repository,
+        api: api,
+      ).resumePendingRemoteOperations(),
+      1,
+    );
+    expect(
+      await repository.getPendingRemoteOperationJournals(),
+      isEmpty,
+    );
+    final remainingRecord = (await repository.getRecordById(recordId))!;
+    expect(
+      (remainingRecord['items'] as List).cast<Map>().map((row) => row['id']),
+      [target['id'] == null ? null : (remainingRecord['items'] as List).first['id']],
+    );
 
     expect(unpostCount, 1);
     expect(updateCount, 1);
