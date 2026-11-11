@@ -623,7 +623,7 @@ class ProductionWorkplaceSyncService {
           (itemStatus == 'pending' ||
               itemStatus == 'pending_update' ||
               itemStatus == 'error' ||
-              itemStatus == 'deleted' ||
+              itemStatus == ProductionItemSyncStatus.deleted ||
               itemStatus == 'pending_check' ||
               itemStatus == 'sending' ||
               itemStatus == 'checking');
@@ -702,7 +702,7 @@ class ProductionWorkplaceSyncService {
               ? await _api.findLossByExternalCode(externalCode)
               : await _api.findProcessingByExternalCode(externalCode);
           if (document == null &&
-              ['pending_check', 'sending', 'checking'].contains(itemStatus)) {
+              itemStatus.isInFlight) {
             throw const FormatException(
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
             );
