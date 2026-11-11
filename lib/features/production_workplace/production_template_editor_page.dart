@@ -7,6 +7,8 @@ import '../../utils/smart_search.dart';
 import 'production_entry_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_template_catalog_item_tile.dart';
+import 'production_template_position_config_dialog.dart';
+import 'production_template_processing_source_section.dart';
 
 class ProductionTemplateEditorPage extends StatefulWidget {
   const ProductionTemplateEditorPage({
@@ -314,283 +316,37 @@ class _ProductionTemplateEditorPageState
     });
   }
   Future<void> _configureItem(String id) async {
-    final selected = _selected[id];
-    if (selected == null) return;
-    final config = Map<String, dynamic>.from(
-      selected['config'] as Map? ?? const {},
+    final selected=_selected[id];
+    if(selected==null)return;
+    final config=Map<String,dynamic>.from(selected['config'] as Map? ?? const {});
+    final result=await ProductionTemplatePositionConfigDialog.show(
+      context:context,itemName:selected['name']?.toString()??'Позиция',
+      config:config,organizations:_organizations,stores:_stores,
+      isProcessing:_isProcessing,isWriteoff:_isWriteoff,
+      defaultOrganizationId:_defaultOrganizationId,
     );
-    final multiplierController = TextEditingController(
-      text: (config['piecesPerWhole'] ?? 1).toString(),
-    );
-    final entryUnitController = TextEditingController(
-      text: config['entryUnit']?.toString() ?? 'шт',
-    );
-    final outputUnitController = TextEditingController(
-      text: config['outputUnit']?.toString() ?? 'шт',
-    );
-    final defaultQuantityController = TextEditingController(
-      text: (config['defaultQuantity'] ?? 0).toString(),
-    );
-    String? organizationId = config['organizationId']?.toString();
-    if (organizationId == null || organizationId.isEmpty) {
-      organizationId = _defaultOrganizationId.isNotEmpty ? _defaultOrganizationId : null;
-    }
-    String? productsStoreId = config['productsStoreId']?.toString();
-    if (productsStoreId == null || productsStoreId.isEmpty) {
-      productsStoreId = null; // The "По умолчанию" option resolves in the workplace.
-    }
-    String? materialsStoreId = config['materialsStoreId']?.toString();
-    if (materialsStoreId == null || materialsStoreId.isEmpty) {
-      materialsStoreId = null; // The "По умолчанию" option resolves in the workplace.
-    }
-    var needsMoySklad = config['needsMoySklad'] != false;
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text('Настройка: ${selected['name']}'),
-          content: SizedBox(
-            width: 440,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!_isProcessing) ...[
-                    TextField(
-                      controller: multiplierController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textInputAction: TextInputAction.next,
-              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                      decoration: InputDecoration(
-                        labelText: _isWriteoff
-                            ? 'Коэффициент списания'
-                            : 'Кусочков / порций на одно целое изделие',
-                        helperText: _isWriteoff
-                            ? 'Оставь 1, если количество списывается без пересчёта.'
-                            : 'Например, для Наполеона укажи 12.',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: entryUnitController,
-                      decoration: const InputDecoration(
-                        labelText: 'Единица ввода сотрудником',
-                        hintText: 'шт',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: outputUnitController,
-                      decoration: const InputDecoration(
-                        labelText: 'Единица в МойСклад',
-                        hintText: 'кус.',
-                      ),
-                    ),
-                  ] else
-                    const Text('Выходные товары и единицы берутся из раздела «Продукция» выбранной техкарты. Количества будут введены фактически.'),
-                  if (_isWriteoff) ...[
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: defaultQuantityController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textInputAction: TextInputAction.next,
-              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                      decoration: const InputDecoration(
-                        labelText: 'Количество по умолчанию',
-                        helperText: '0 — спрашивать количество при каждом списании',
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String?>(
-                    initialValue: organizationId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Организация'),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Не выбрана'),
-                      ),
-                      if (organizationId != null &&
-                          !_organizations.any((row) => _remoteId(row) == organizationId))
-                        DropdownMenuItem<String?>(
-                          value: organizationId,
-                          child: Text(
-                            config['organizationName']?.toString().isNotEmpty == true
-                                ? config['organizationName'].toString()
-                                : 'Сохранённая организация',
-                          ),
-                        ),
-                      for (final organization in _organizations)
-                        DropdownMenuItem<String?>(
-                          value: _remoteId(organization),
-                          child: Text(organization['name']?.toString() ?? 'Организация'),
-                        ),
-                    ],
-                    onChanged: (value) =>
-                        setDialogState(() => organizationId = value),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String?>(
-                    initialValue: productsStoreId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Склад готовой продукции',
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Не выбран'),
-                      ),
-                      if (productsStoreId != null &&
-                          !_stores.any((store) => _remoteId(store) == productsStoreId))
-                        DropdownMenuItem<String?>(
-                          value: productsStoreId,
-                          child: Text(config['productsStoreName']?.toString().isNotEmpty == true
-                              ? config['productsStoreName'].toString()
-                              : 'Сохранённый склад'),
-                        ),
-                      for (final store in _stores)
-                        DropdownMenuItem<String?>(
-                          value: _remoteId(store),
-                          child: Text(store['name']?.toString() ?? 'Без названия'),
-                        ),
-                    ],
-                    onChanged: (value) =>
-                        setDialogState(() => productsStoreId = value),
-                  ),
-                  if (!_isWriteoff) ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String?>(
-                      initialValue: materialsStoreId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Склад материалов',
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Не выбран'),
-                        ),
-                        if (materialsStoreId != null &&
-                            !_stores.any((store) => _remoteId(store) == materialsStoreId))
-                          DropdownMenuItem<String?>(
-                            value: materialsStoreId,
-                            child: Text(config['materialsStoreName']?.toString().isNotEmpty == true
-                                ? config['materialsStoreName'].toString()
-                                : 'Сохранённый склад'),
-                          ),
-                        for (final store in _stores)
-                          DropdownMenuItem<String?>(
-                            value: _remoteId(store),
-                            child: Text(store['name']?.toString() ?? 'Без названия'),
-                          ),
-                      ],
-                      onChanged: (value) =>
-                          setDialogState(() => materialsStoreId = value),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  if (!_isProcessing) SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Создавать документ в МойСклад'),
-                    subtitle: Text(
-                      _isWriteoff
-                          ? 'Если выключено, позиция останется только в календаре.'
-                          : 'Если выключено, работу можно записать только в календарь.',
-                    ),
-                    value: needsMoySklad,
-                    onChanged: (value) =>
-                        setDialogState(() => needsMoySklad = value),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Сохранить'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (result == true && mounted) {
-      final multiplier = double.tryParse(
-            multiplierController.text.trim().replaceAll(',', '.'),
-          ) ??
-          0;
-      final defaultQuantity = double.tryParse(
-            defaultQuantityController.text.trim().replaceAll(',', '.'),
-          ) ??
-          -1;
-      if (defaultQuantity < 0 || !defaultQuantity.isFinite) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Количество по умолчанию не может быть отрицательным.')),
-          );
-        }
-      } else if (multiplier <= 0 || !multiplier.isFinite) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Коэффициент должен быть больше нуля.')),
-          );
-        }
-      } else {
-        final productsStoreMatches = _stores.where(
-          (store) => _remoteId(store) == productsStoreId,
-        );
-        final materialsStoreMatches = _stores.where(
-          (store) => _remoteId(store) == materialsStoreId,
-        );
-        final productsStore = productsStoreMatches.isEmpty
-            ? null
-            : productsStoreMatches.first;
-        final materialsStore = materialsStoreMatches.isEmpty
-            ? null
-            : materialsStoreMatches.first;
-        final organizationMatches = _organizations.where(
-          (row) => _remoteId(row) == organizationId,
-        );
-        final organizationName = organizationMatches.isEmpty
-            ? config['organizationName']?.toString() ?? ''
-            : organizationMatches.first['name']?.toString() ?? '';
-        setState(() {
-          _selected[id] = {
-            ...selected,
-            'config': {
-              ...config,
-              'piecesPerWhole': multiplier,
-              'defaultQuantity': defaultQuantity,
-              'entryUnit': entryUnitController.text.trim().isEmpty
-                  ? 'шт'
-                  : entryUnitController.text.trim(),
-              'outputUnit': outputUnitController.text.trim().isEmpty
-                  ? 'шт'
-                  : outputUnitController.text.trim(),
-              'organizationId': organizationId,
-              'organizationName': organizationName,
-              'productsStoreId': productsStoreId,
-              'productsStoreName': productsStore?['name']?.toString() ?? '',
-              'materialsStoreId': materialsStoreId,
-              'materialsStoreName': materialsStore?['name']?.toString() ?? '',
-              'needsMoySklad': needsMoySklad,
-            },
-          };
-        });
-      }
-    }
-    multiplierController.dispose();
-    entryUnitController.dispose();
-    outputUnitController.dispose();
-    defaultQuantityController.dispose();
+    if(result==null||!mounted)return;
+    final multiplier=double.tryParse((result['piecesPerWhole']??'').toString().trim().replaceAll(',','.'))??0;
+    final defaultQuantity=double.tryParse((result['defaultQuantity']??'').toString().trim().replaceAll(',','.'))??-1;
+    if(defaultQuantity<0||!defaultQuantity.isFinite){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Количество по умолчанию не может быть отрицательным.')));return;}
+    if(multiplier<=0||!multiplier.isFinite){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Коэффициент должен быть больше нуля.')));return;}
+    final products=_stores.where((row)=>_remoteId(row)==result['productsStoreId']).toList();
+    final materials=_stores.where((row)=>_remoteId(row)==result['materialsStoreId']).toList();
+    final organizations=_organizations.where((row)=>_remoteId(row)==result['organizationId']).toList();
+    setState(()=>_selected[id]={
+      ...selected,'config':{
+        ...config,'piecesPerWhole':multiplier,'defaultQuantity':defaultQuantity,
+        'entryUnit':(result['entryUnit']?.toString().trim().isNotEmpty??false)?result['entryUnit'].toString().trim():'шт',
+        'outputUnit':(result['outputUnit']?.toString().trim().isNotEmpty??false)?result['outputUnit'].toString().trim():'шт',
+        'organizationId':result['organizationId'],
+        'organizationName':organizations.isEmpty?config['organizationName']?.toString()??'':organizations.first['name']?.toString()??'',
+        'productsStoreId':result['productsStoreId'],
+        'productsStoreName':products.isEmpty?'':products.first['name']?.toString()??'',
+        'materialsStoreId':result['materialsStoreId'],
+        'materialsStoreName':materials.isEmpty?'':materials.first['name']?.toString()??'',
+        'needsMoySklad':result['needsMoySklad'],
+      },
+    });
   }
 
   Future<void> _startSelectedWriteoff({String? onlyId}) async {
@@ -794,96 +550,22 @@ class _ProductionTemplateEditorPageState
                     child: Text('Отметь техкарты, которые должны быть в твоём личном перечне. Это не создаёт подборку.'),
                   ),
                 if (_isProcessing && !_isPersonalSelection)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Исходный продукт переработки',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            DropdownButtonFormField<String?>(
-                              initialValue: _sourceProductId,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Что перерабатываем',
-                              ),
-                              items: [
-                                if (_sourceProductId != null &&
-                                    _sourceProductId!.isNotEmpty &&
-                                    !_assortments.any((row) => _remoteId(row) == _sourceProductId))
-                                  DropdownMenuItem<String?>(
-                                    value: _sourceProductId,
-                                    child: Text(_sourceProductName),
-                                  ),
-                                const DropdownMenuItem<String?>(
-                                  value: null,
-                                  child: Text('Выбрать продукт'),
-                                ),
-                                for (final product in _assortments)
-                                  DropdownMenuItem<String?>(
-                                    value: _remoteId(product),
-                                    child: Text(product['name']?.toString() ?? 'Без названия'),
-                                  ),
-                              ],
-                              onChanged: (value) {
-                                final matches = _assortments.where(
-                                  (product) => _remoteId(product) == value,
-                                );
-                                final product = matches.isEmpty ? null : matches.first;
-                                final meta = product?['meta'];
-                                setState(() {
-                                  _sourceProductId = value;
-                                  _sourceProductName = product?['name']?.toString() ?? '';
-                                  _sourceProductMeta = meta is Map
-                                      ? Map<String, dynamic>.from(meta)
-                                      : null;
-                                  final uom = product?['uom'];
-                                  if (uom is Map && uom['name'] != null) {
-                                    _sourceUnitController.text = uom['name'].toString();
-                                  }
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _sourceUnitController,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Единица входа',
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _maxYieldController,
-                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textInputAction: TextInputAction.next,
-              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                                    decoration: const InputDecoration(
-                                      labelText: 'Макс. выход / вход',
-                                      helperText: 'Напр. 1.0',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Для совместимых единиц приложение сравнит общий выход с входом автоматически. Для кг → шт нужен явный коэффициент.',
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  ProductionTemplateProcessingSourceSection(
+                    sourceProductId:_sourceProductId,
+                    sourceProductName:_sourceProductName,
+                    assortments:_assortments,
+                    sourceUnitController:_sourceUnitController,
+                    maxYieldController:_maxYieldController,
+                    onProductChanged:(product){
+                      final meta=product?['meta'];
+                      final uom=product?['uom'];
+                      setState((){
+                        _sourceProductId=product==null?null:_remoteId(product);
+                        _sourceProductName=product?['name']?.toString()??'';
+                        _sourceProductMeta=meta is Map?Map<String,dynamic>.from(meta):null;
+                        if(uom is Map&&uom['name']!=null)_sourceUnitController.text=uom['name'].toString();
+                      });
+                    },
                   ),
                 if (_loadError != null)
                   Padding(
