@@ -50,6 +50,7 @@ class ProductionRemoteOperationService {
       );
 
   static final Set<String> _activeOperationKeys = <String>{};
+  static final Set<int> _activeRecordDeletionIds = <int>{};
 
   /// Serializes duplicate attempts for the same local item in this process.
   Future<void> deleteRecordItemDocument({
@@ -317,6 +318,15 @@ class ProductionRemoteOperationService {
   }
 
   Future<void> deleteRecordDocuments(int recordId) async {
+    if (!_activeRecordDeletionIds.add(recordId)) return;
+    try {
+      await _deleteRecordDocuments(recordId);
+    } finally {
+      _activeRecordDeletionIds.remove(recordId);
+    }
+  }
+
+  Future<void> _deleteRecordDocuments(int recordId) async {
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
       throw const FormatException('Локальная запись не найдена.');
