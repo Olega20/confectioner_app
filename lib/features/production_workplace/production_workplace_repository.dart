@@ -62,6 +62,23 @@ class ProductionWorkplaceRepository {
     return rows.isEmpty ? null : rows.single['setting_value']?.toString();
   }
 
+  Future<Map<String, String>> loadSettings(Iterable<String> keys) async {
+    final requestedKeys = keys.toSet().toList();
+    if (requestedKeys.isEmpty) return <String, String>{};
+    final db = await _databaseHelper.database;
+    final placeholders = List.filled(requestedKeys.length, '?').join(', ');
+    final rows = await db.query(
+      'app_settings',
+      columns: ['setting_key', 'setting_value'],
+      where: 'setting_key IN ($placeholders)',
+      whereArgs: requestedKeys,
+    );
+    return {
+      for (final row in rows)
+        row['setting_key'].toString(): row['setting_value']?.toString() ?? '',
+    };
+  }
+
   Future<void> saveSetting(String key, String value) async {
     final db = await _databaseHelper.database;
     await db.insert(
