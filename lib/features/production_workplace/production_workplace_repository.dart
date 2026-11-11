@@ -580,14 +580,22 @@ class ProductionWorkplaceRepository {
     await db.transaction((txn) async {
       final itemRows = await txn.query(
         'production_record_items',
-        columns: ['moysklad_document_id'],
+        columns: ['moysklad_document_id', 'sync_status'],
         where: 'id = ? AND record_id = ?',
         whereArgs: [itemId, recordId],
         limit: 1,
       );
       if (itemRows.isEmpty) return;
+      final item = itemRows.single;
       final linkedDocumentId =
-          itemRows.single['moysklad_document_id']?.toString().trim() ?? '';
+          item['moysklad_document_id']?.toString().trim() ?? '';
+      final itemStatus =
+          ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      if (itemStatus.isInFlight) {
+        throw StateError(
+          'Нельзя удалить локальную позицию, пока её синхронизация не завершена.',
+        );
+      }
       if (linkedDocumentId.isNotEmpty) {
         final recordRows = await txn.query(
           'production_records',

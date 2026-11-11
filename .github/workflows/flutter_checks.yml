@@ -1,7 +1,6 @@
 name: Flutter checks
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
@@ -15,10 +14,8 @@ on:
 permissions:
   contents: read
 
-# Recovery namespace: isolate new runs from stale runs in the previous
-# concurrency group without changing their history or cancelling other workflows.
 concurrency:
-  group: flutter-checks-recovery-${{ github.workflow }}-${{ github.ref }}
+  group: flutter-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -234,6 +234,34 @@ void main() {
     expect(await repository.getRecordById(recordId), isNull);
   });
 
+  test('items in an in-flight sync state cannot be deleted locally', () async {
+    for (final status in ['sending', 'checking', 'pending_check']) {
+      final recordId = await repository.createRecord(
+        workDate: '2026-10-27',
+        recordType: 'production',
+        title: 'Синхронизация $status',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: [
+          {
+            'item_name': 'Коржи',
+            'quantity': 1,
+            'quantity_unit': 'работа',
+            'sync_status': status,
+          },
+        ],
+      );
+      final record = (await repository.getRecordById(recordId))!;
+      final itemId = ((record['items'] as List).single['id'] as int);
+
+      await expectLater(
+        repository.deleteRecordItemLocally(itemId, recordId),
+        throwsStateError,
+      );
+      expect(await repository.getRecordById(recordId), isNotNull);
+    }
+  });
+
   test('local-only records can still be deleted without a remote marker', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
