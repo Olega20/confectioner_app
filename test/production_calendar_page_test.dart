@@ -127,10 +127,6 @@ void main() {
           'create selected-date record',
           () => addRecord('2026-11-11', 'Работа за выбранный день'),
         );
-        await runStage(
-          'create previous-date record',
-          () => addRecord('2026-11-10', 'Работа за предыдущий день'),
-        );
       });
 
       await pumpCalendar(
@@ -141,6 +137,13 @@ void main() {
 
       expect(find.text('Работа за выбранный день'), findsOneWidget);
       expect(find.text('Работа за предыдущий день'), findsNothing);
+
+      await tester.runAsync(() async {
+        await runStage(
+          'create previous-date record',
+          () => addRecord('2026-11-10', 'Работа за предыдущий день'),
+        );
+      });
 
       await runStage('open history view', () async {
         await tester.tap(find.byTooltip('Показать список'));
