@@ -137,16 +137,23 @@ class ProductionWorkplaceSyncService {
         'Не удалось определить товар удаляемой позиции в документе МойСклад. Документ не изменён.',
       );
     }
-    final matchingIndex = positions.indexWhere((position) {
-      final assortment = position['assortment'];
-      if (assortment is! Map) return false;
+    final matchingIndexes = <int>[];
+    for (var index = 0; index < positions.length; index++) {
+      final assortment = positions[index]['assortment'];
+      if (assortment is! Map) continue;
       final meta = assortment['meta'];
-      if (meta is! Map) return false;
+      if (meta is! Map) continue;
       final href = _text(meta['href']);
       final hrefParts = href.split('/').where((part) => part.isNotEmpty).toList();
       final id = hrefParts.isEmpty ? '' : hrefParts.last;
-      return id == targetId;
-    });
+      if (id == targetId) matchingIndexes.add(index);
+    }
+    if (matchingIndexes.length > 1) {
+      throw const FormatException(
+        'В документе несколько позиций одного товара. Без уникального идентификатора нельзя безопасно удалить одну из них; документ не изменён.',
+      );
+    }
+    final matchingIndex = matchingIndexes.isEmpty ? -1 : matchingIndexes.single;
     final positionWasPresent = matchingIndex >= 0;
     if (positionWasPresent) {
       positions.removeAt(matchingIndex);
