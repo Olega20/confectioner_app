@@ -6,7 +6,7 @@
 
 - Репозиторий: Olega20/confectioner_app.
 - Отдельная ветка: workplace/clean-rebuild.
-- База ветки: 6c286f450ff92c20bdb742629b473bab7b751e47.
+- База ветки (merge-base с исходной рабочей веткой): e151f94eac5ecbb5e5a71bbc600ebebe2e7ccf86.
 - Ветки workplace/standalone-app и main не изменялись.
 - Android applicationId и namespace: com.olega20.confectioner_app.
 - Версия приложения в pubspec.yaml: 1.1.1+3 (versionCode 3). Перед установкой поверх старого APK нужно отдельно подтвердить совпадение ключа подписи. Перед установкой поверх старого APK нужно отдельно проверить versionCode и ключ подписи.
