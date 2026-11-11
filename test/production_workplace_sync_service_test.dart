@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
 import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/features/production_workplace/production_item_sync_status.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 
 void main() {
@@ -45,6 +46,25 @@ void main() {
     expect(
       ProductionSyncScope.all.includesItemType('writeoff'),
       isTrue,
+    );
+  });
+
+  test('typed item sync statuses preserve persisted values and semantics', () {
+    expect(
+      ProductionItemSyncStatus.fromStorage('pending_update'),
+      ProductionItemSyncStatus.pendingUpdate,
+    );
+    expect(
+      ProductionItemSyncStatus.pendingCheck.storageValue,
+      'pending_check',
+    );
+    expect(ProductionItemSyncStatus.pendingCheck.isInFlight, isTrue);
+    expect(ProductionItemSyncStatus.sending.isInFlight, isTrue);
+    expect(ProductionItemSyncStatus.synced.needsSync, isFalse);
+    expect(ProductionItemSyncStatus.error.isTerminalFailure, isTrue);
+    expect(
+      ProductionItemSyncStatus.fromStorage('future_status'),
+      ProductionItemSyncStatus.unknown,
     );
   });
 
