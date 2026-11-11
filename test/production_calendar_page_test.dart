@@ -147,7 +147,10 @@ void main() {
 
       await runStage('open history view', () async {
         await tester.tap(find.byTooltip('Показать список'));
-        await pumpUntilCalendarUpdates(tester);
+        await pumpUntilCalendarUpdates(
+          tester,
+          expectedText: 'Работа за выбранный день',
+        );
       });
 
       expect(find.text('История работ'), findsOneWidget);
@@ -156,7 +159,10 @@ void main() {
 
       await runStage('return to calendar view', () async {
         await tester.tap(find.byTooltip('Показать календарь'));
-        await pumpUntilCalendarUpdates(tester);
+        await pumpUntilCalendarUpdates(
+          tester,
+          expectedText: 'Работа за выбранный день',
+        );
       });
 
       expect(find.text('Календарь цеха'), findsOneWidget);
