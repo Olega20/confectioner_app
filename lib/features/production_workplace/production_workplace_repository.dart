@@ -492,6 +492,24 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  Future<int> getPendingItemCount({String syncScope = 'all'}) async {
+    final db = await _databaseHelper.database;
+    const statuses =
+        "'local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted'";
+    final typeClause = switch (syncScope) {
+      'production' => "AND item_type != 'writeoff'",
+      'writeoff' => "AND item_type = 'writeoff'",
+      'all' => '',
+      _ => null,
+    };
+    if (typeClause == null) return 0;
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS item_count FROM production_record_items '
+      'WHERE sync_status IN ($statuses) $typeClause',
+    );
+    return (rows.single['item_count'] as num?)?.toInt() ?? 0;
+  }
+
   Future<List<Map<String, dynamic>>> getPendingRecords({
     String syncScope = 'all',
   }) async {
