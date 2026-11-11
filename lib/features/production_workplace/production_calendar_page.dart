@@ -464,7 +464,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   String _itemSyncText(Map<String, dynamic> item) {
     final itemId = item['id'] as int?;
-    if (itemId != null && _quantityCheckingItemIds.contains(itemId)) {
+    if (itemId != null && _quantityReconciliation.isChecking(itemId)) {
       return 'Сверяем';
     }
     switch (item['sync_status']?.toString()) {
@@ -1095,7 +1095,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         if (itemId == null) continue;
         final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
         if (documentId.isNotEmpty &&
-            _currentProcessingProducts.containsKey(documentId)) {
+            _quantityReconciliation.currentProducts.containsKey(documentId)) {
           currentProducts[itemId] = _quantityReconciliation.currentProducts[documentId]!;
         }
         final error = _quantityReconciliation.errors[itemId];
@@ -1372,7 +1372,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                     final documentId =
                                                         item['moysklad_document_id']?.toString().trim() ?? '';
                                                     final remoteProducts = documentId.isNotEmpty
-                                                        ? (_currentProcessingProducts[documentId] ??
+                                                        ? (_quantityReconciliation.currentProducts[documentId] ??
                                                             const <Map<String, dynamic>>[])
                                                         : const <Map<String, dynamic>>[];
                                                     final config = _decodeConfig(item['config_json']);
