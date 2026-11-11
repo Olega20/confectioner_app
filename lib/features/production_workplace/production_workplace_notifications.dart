@@ -236,7 +236,7 @@ class ProductionWorkplaceNotifications {
       // Android did not package the dedicated status-bar drawable.
       await _notifications.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('ic_launcher'),
+          android: AndroidInitializationSettings('ic_stat_notification_fallback'),
         ),
         onDidReceiveNotificationResponse: _onNotificationResponse,
         onDidReceiveBackgroundNotificationResponse:
