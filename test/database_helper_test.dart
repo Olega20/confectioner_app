@@ -154,6 +154,58 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('migrates a version 8 database to version 9 without losing records', () async {
+    final directory =
+        await Directory.systemTemp.createTemp('confectioner_migration_v8_');
+    final path = '${directory.path}/confectioner.db';
+    final oldDatabase = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 8,
+        onCreate: (database, version) async {
+          await database.execute('''
+            CREATE TABLE production_records (
+              id INTEGER PRIMARY KEY,
+              work_date TEXT NOT NULL,
+              original_work_date TEXT NOT NULL,
+              record_type TEXT NOT NULL,
+              title TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await database.insert('production_records', {
+            'id': 42,
+            'work_date': '2026-11-11',
+            'original_work_date': '2026-11-11',
+            'record_type': 'production',
+            'title': 'Сохранённая запись',
+            'created_at': '2026-11-11T08:00:00.000Z',
+            'updated_at': '2026-11-11T08:00:00.000Z',
+          });
+        },
+      ),
+    );
+    await oldDatabase.close();
+
+    final migratedHelper = DatabaseHelper.forTesting(databasePath: path);
+    try {
+      final migrated = await migratedHelper.database;
+      final rows = await migrated.query(
+        'production_records',
+        where: 'id = ?',
+        whereArgs: [42],
+      );
+      expect(rows.single['title'], 'Сохранённая запись');
+      expect(rows.single['deletion_state'], 'active');
+      final version = await migrated.rawQuery('PRAGMA user_version');
+      expect(version.single.values.single, 9);
+    } finally {
+      await migratedHelper.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('production templates support default quantities', () async {
     final columns = await db.rawQuery(
       'PRAGMA table_info(production_template_items)',
