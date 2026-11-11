@@ -443,4 +443,59 @@ void main() {
     expect(await repository.getPendingRecords(syncScope: 'unknown'), isEmpty);
   });
 
+  test('cursor pagination uses id as a stable tie-breaker for identical timestamps', () async {
+    final ids = <int>[];
+    for (var index = 0; index < 4; index++) {
+      ids.add(await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Одинаковое время $index',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [
+          {'item_name': 'Позиция', 'quantity': 1, 'quantity_unit': 'шт'},
+        ],
+      ));
+    }
+
+    final db = await helper.database;
+    await db.update(
+      'production_records',
+      {'created_at': '2026-11-10T12:00:00.000000Z'},
+    );
+
+    final first = await repository.getRecordsPage(limit: 2);
+    expect(first.map((row) => row['id']).toList(), [ids[3], ids[2]]);
+    final cursor = first.last;
+    final second = await repository.getRecordsPageAfter(
+      workDate: cursor['work_date'].toString(),
+      createdAt: cursor['created_at'].toString(),
+      id: cursor['id'] as int,
+      limit: 2,
+    );
+    expect(second.map((row) => row['id']).toList(), [ids[1], ids[0]]);
+    expect(
+      first.map((row) => row['id']).toSet().intersection(
+            second.map((row) => row['id']).toSet(),
+          ),
+      isEmpty,
+    );
+  });
+
+  test('cursor page limits are clamped to a safe non-empty range', () async {
+    for (var index = 0; index < 3; index++) {
+      await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Запись $index',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [],
+      );
+    }
+
+    expect(await repository.getRecordsPage(limit: 0), hasLength(1));
+    expect(await repository.getRecordsPage(limit: 999), hasLength(3));
+  });
+
 }
