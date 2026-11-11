@@ -21,7 +21,7 @@
 - Производственные записи и списания остаются в общих таблицах production_records / production_record_items, но синхронизация разделена на независимые logical scopes:
   - production — производство и переработка;
   - writeoff — списания.
-- Репозиторий выбирает ожидающие записи по item_type; каждый scope имеет отдельные методы синхронизации, независимый lock lease, foreground retry timer, periodic WorkManager worker и one-off worker.
+- Репозиторий выбирает ожидающие записи по item_type; каждый scope имеет отдельные методы синхронизации, независимый lock lease, foreground retry timer, periodic WorkManager worker и one-off worker. В сервисе scope представлен enum `ProductionSyncScope` (`all`, `production`, `writeoff`), а преобразование в строковый ключ выполняется только на границе SQLite/lock API.
 - Блокировки хранятся в production_sync_locks с составным ключом (record_id, sync_scope). Общий scope=all блокирует оба scoped worker; старые блокировки после миграции сохраняются как all до освобождения/истечения lease.
 - Ошибка loss endpoint/валидации списания не останавливает production/processing queue, и наоборот. Статусы и ошибки операций сохраняются на уровне позиций. Родительский статус записи пересчитывается в SQLite-транзакции по всем позициям, чтобы завершение одной очереди не затёрло состояние другой.
 - При глобальной недоступности самого API МойСклад обе очереди ожидают восстановления API; это общая внешняя зависимость.
@@ -47,7 +47,7 @@ GitHub Actions workflow выполняет:
 2. flutter test --reporter expanded --timeout 30s;
 3. flutter analyze.
 
-В наборе 50 автоматических тестов. GitHub Actions на commit 0d9d656389713d957a6ee54b6e12343d9baa48be успешно выполнил все 50 тестов и `flutter analyze` (No issues found). После следующих изменений (calendar/API refresh deduplication и регрессионный тест) требуется новый CI результат. Release APK не входит в CI. Перед установкой его нужно собрать локально командой flutter build apk --release; сборка использует локальный debug keystore.
+В наборе 51 автоматический тест (включая проверку typed queue scopes). GitHub Actions на commit b32455d8f4f78f9688de7cc909540cd7912eef0e успешно выполнил unit/database tests и `flutter analyze` (run 42982470488). После следующего рефакторинга typed queue scopes запущен новый CI run 42982868420; на момент обновления документации он ожидает выполнения. Release APK не входит в CI. Перед установкой его нужно собрать локально командой flutter build apk --release; сборка использует локальный debug keystore.
 
 Тесты используют подменённый HTTP transport и SQLite FFI; они не обращаются к реальному аккаунту МойСклад.
 
