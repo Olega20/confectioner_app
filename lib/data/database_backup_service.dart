@@ -15,10 +15,9 @@ class DatabaseBackupService {
 
   Future<Uint8List> createBackupBytes() async {
     final database = await _databaseHelper.database;
-    final stamp = DateTime.now().microsecondsSinceEpoch;
-    final snapshot = File(
-      p.join(Directory.systemTemp.path, 'confectioner_backup_$stamp.db'),
-    );
+    final temporaryDirectory =
+        await Directory.systemTemp.createTemp('confectioner_backup_');
+    final snapshot = File(p.join(temporaryDirectory.path, 'snapshot.db'));
 
     try {
       final escapedPath = snapshot.path.replaceAll("'", "''");
@@ -47,8 +46,8 @@ class DatabaseBackupService {
 
       return await snapshot.readAsBytes();
     } finally {
-      if (await snapshot.exists()) {
-        await snapshot.delete();
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
       }
     }
   }
