@@ -480,12 +480,13 @@ class ProductionWorkplaceNotifications {
   Future<void> showSyncFinished({
     required int sent,
     required int pending,
+    int? totalPending,
     String? scope,
   }) async {
     if (!await _notificationsEnabled()) return;
     await _initializeNotifications();
     if (pending > 0) {
-      await showPendingNotification(pending, alert: true);
+      await showPendingNotification(totalPending ?? pending, alert: true);
       return;
     }
     await _cancelReminders();
@@ -523,6 +524,9 @@ class ProductionWorkplaceNotifications {
         ),
       ),
     );
+    if (totalPending != null && totalPending > 0) {
+      await showPendingNotification(totalPending, alert: true);
+    }
   }
 
   Future<void> showMismatchNotification({
@@ -706,13 +710,21 @@ void productionWorkmanagerDispatcher() {
         }
       }
 
-      final remaining = await notifications._pendingItemCount();
+      final notificationScope =
+          syncScopes.length == 1 ? syncScopes.single : null;
+      final remaining = await notifications._pendingItemCount(
+        syncScope: notificationScope ?? 'all',
+      );
+      final totalPending = notificationScope == null
+          ? remaining
+          : await notifications._pendingItemCount();
       try {
         await notifications._initializeNotifications();
         await notifications.showSyncFinished(
           sent: sent,
           pending: remaining,
-          scope: syncScopes.length == 1 ? syncScopes.single : null,
+          totalPending: totalPending,
+          scope: notificationScope,
         );
       } catch (_) {
         // Keep the successful sync result even if Android cannot show it.
