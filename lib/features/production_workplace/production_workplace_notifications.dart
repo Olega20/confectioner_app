@@ -21,6 +21,8 @@ const String _productionPeriodicTaskUniqueName = 'production-auto-sync-productio
 const String _writeoffPeriodicTaskUniqueName = 'production-auto-sync-writeoff';
 const int _pendingNotificationId = 7101;
 const int _mismatchNotificationId = 7102;
+const int _productionSyncNotificationId = 7103;
+const int _writeoffSyncNotificationId = 7104;
 
 class ProductionWorkplaceNotifications {
   ProductionWorkplaceNotifications._();
@@ -478,6 +480,7 @@ class ProductionWorkplaceNotifications {
   Future<void> showSyncFinished({
     required int sent,
     required int pending,
+    String? scope,
   }) async {
     if (!await _notificationsEnabled()) return;
     await _initializeNotifications();
@@ -486,12 +489,29 @@ class ProductionWorkplaceNotifications {
       return;
     }
     await _cancelReminders();
+    final notificationId = switch (scope) {
+      'production' => _productionSyncNotificationId,
+      'writeoff' => _writeoffSyncNotificationId,
+      _ => _pendingNotificationId,
+    };
+    final title = switch (scope) {
+      'production' => 'Производство синхронизировано',
+      'writeoff' => 'Списания синхронизированы',
+      _ => 'Отчёты Леруа',
+    };
+    final subject = switch (scope) {
+      'production' => 'производственных документов',
+      'writeoff' => 'документов списания',
+      _ => 'документов',
+    };
     await _notifications.show(
-      id: _pendingNotificationId,
-      title: 'Отчёты Леруа',
+      id: notificationId,
+      title: title,
       body: sent > 0
-          ? 'Отправка завершена. Документов передано: $sent. Откройте календарь для сверки количеств.'
-          : 'Новых работ для отправки нет. Откройте календарь для проверки статусов.',
+          ? 'Отправка завершена. Передано $subject: $sent. Откройте календарь для сверки.'
+          : scope == null
+              ? 'Новых работ для отправки нет. Откройте календарь для проверки статусов.'
+              : 'В этой очереди нет новых документов для отправки.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync',
@@ -689,7 +709,11 @@ void productionWorkmanagerDispatcher() {
       final remaining = await notifications._pendingItemCount();
       try {
         await notifications._initializeNotifications();
-        await notifications.showSyncFinished(sent: sent, pending: remaining);
+        await notifications.showSyncFinished(
+          sent: sent,
+          pending: remaining,
+          scope: syncScopes.length == 1 ? syncScopes.single : null,
+        );
       } catch (_) {
         // Keep the successful sync result even if Android cannot show it.
       }
