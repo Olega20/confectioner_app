@@ -15,10 +15,10 @@
 ## Технологии
 
 - Flutter / Dart, Material 3.
-- SQLite (sqflite), схема БД версии 5.
+- SQLite (sqflite), схема БД версии 6.
 - MoySklad Remap API 1.2.
 - Flutter Secure Storage для токена.
-- Workmanager и локальные уведомления для фоновых задач.
+- Workmanager и локальные уведомления; отдельные фоновые задачи для производства и списаний.
 
 ## Android
 
