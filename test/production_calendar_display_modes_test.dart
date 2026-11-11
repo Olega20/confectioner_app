@@ -100,7 +100,7 @@ void main() {
             scrollController: ScrollController(),
             onRefresh: () async {},
             statusText: (_) => '',
-            formatQuantity: (_, __) => '',
+            formatQuantity: (_, _) => '',
             displayDate: (_) => '',
             onRecordTap: (_) {},
             loadingMore: false,
