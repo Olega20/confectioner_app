@@ -1,0 +1,4 @@
+storeFile=../release-key.jks
+storePassword=REPLACE_WITH_LOCAL_SECRET
+keyAlias=release
+keyPassword=REPLACE_WITH_LOCAL_SECRET
