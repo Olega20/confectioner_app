@@ -10,6 +10,7 @@ import 'production_workplace_notifications.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_record_filter.dart';
+import 'production_calendar_status_presenter.dart';
 import 'production_calendar_record_details_dialog.dart';
 import 'production_calendar_history_list.dart';
 import 'production_calendar_day_record_card.dart';
@@ -427,129 +428,28 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         remoteProduct,
       );
 
-  String _statusText(Map<String, dynamic> record) {
-    final hasDeletedOperations = record['has_deleted_operations'] == true ||
-        (record['items'] as List? ?? const []).any(
-          (item) => item is Map && item['sync_status']?.toString() == 'deleted',
-        );
-    if (hasDeletedOperations) return 'Ошибка синхронизации';
-    final hasPendingCheck = (record['items'] as List? ?? const []).any(
-      (item) => item is Map && item['sync_status']?.toString() == 'pending_check',
-    );
-    if (hasPendingCheck) return 'Сверяем';
-    final items = (record['items'] as List? ?? const []);
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
-    if (items.any((item) => item is Map && item['id'] is int && _quantityReconciliation.isChecking(item['id'] as int))) return 'Сверяем';
-    if (items.any((rawItem) {
-      if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
-        return false;
-      }
-      final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
-      if (documentId.isEmpty ||
-          !_quantityReconciliation.currentProducts.containsKey(documentId)) {
-        return false;
-      }
-      final item = Map<String, dynamic>.from(rawItem);
-      final remoteProducts = _quantityReconciliation.currentProducts[documentId]!;
-      if (remoteProducts.isEmpty) return true;
-      final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
-      final expectedOutputs = (config['outputs'] as List? ?? const []);
-      if (item['item_type']?.toString() == 'processing' &&
-          expectedOutputs.length != remoteProducts.length) {
-        return true;
-      }
-      return remoteProducts.any(
-        (product) => _processingQuantityDiffers(item, product),
+  String _statusText(Map<String, dynamic> record) =>
+      ProductionCalendarStatusPresenter.statusText(
+        record,
+        isQuantityChecking: _quantityReconciliation.isChecking,
+        currentProducts: _quantityReconciliation.currentProducts,
       );
-    })) {
-      return 'Не совпадает';
-    }
 
-    if (record['sync_status']?.toString() == 'checking') return 'Сверяем';
-    if (record['sync_status']?.toString() == 'sending') return 'Отправляем';
-    switch (record['sync_status']?.toString()) {
-      case 'synced':
-        return 'Синхронизировано';
-      case 'error':
-        return 'Ошибка синхронизации';
-      case 'pending':
-      case 'local':
-        return 'Не синхронизировано';
-      case 'not_required':
-        return 'Без документа МойСклад';
-      default:
-        return 'Локальная запись';
-    }
-  }
+  String _itemSyncText(Map<String, dynamic> item) =>
+      ProductionCalendarStatusPresenter.itemSyncText(
+        item,
+        isQuantityChecking: _quantityReconciliation.isChecking,
+      );
 
-  String _itemSyncText(Map<String, dynamic> item) {
-    final itemId = item['id'] as int?;
-    if (itemId != null && _quantityReconciliation.isChecking(itemId)) {
-      return 'Сверяем';
-    }
-    switch (item['sync_status']?.toString()) {
-      case 'synced':
-        return 'Проведено в МойСклад';
-      case 'error':
-        return 'Ошибка отправки';
-      case 'deleted':
-        return 'Ошибка синхронизации: документ удалён в МойСклад';
-      case 'pending_check':
-      case 'checking':
-        return 'Сверяем';
-      case 'sending':
-        return 'Отправляем';
-      case 'pending':
-      case 'pending_update':
-      case 'local':
-        return 'Ожидает отправки';
-      case 'not_required':
-        return 'Без документа МойСклад';
-      default:
-        return 'Ещё не отправлено';
-    }
-  }
+  Color _itemSyncColor(BuildContext context, Map<String, dynamic> item) =>
+      ProductionCalendarStatusPresenter.itemSyncColor(context, item);
 
-  Color _itemSyncColor(BuildContext context, Map<String, dynamic> item) {
-    final colors = Theme.of(context).colorScheme;
-    switch (item['sync_status']?.toString()) {
-      case 'synced':
-        return colors.primary;
-      case 'error':
-      case 'deleted':
-        return colors.error;
-      case 'pending_check':
-      case 'checking':
-      case 'sending':
-        return colors.tertiary;
-      default:
-        return colors.onSurfaceVariant;
-    }
-  }
-
-  Color _statusColor(BuildContext context, Map<String, dynamic> record) {
-    final colors = Theme.of(context).colorScheme;
-    if (_statusText(record) == 'Не совпадает') return colors.error;
-    final hasDeletedOperations = record['has_deleted_operations'] == true ||
-        (record['items'] as List? ?? const []).any(
-          (item) => item is Map && item['sync_status']?.toString() == 'deleted',
-        );
-    if (hasDeletedOperations) return colors.error;
-    switch (record['sync_status']?.toString()) {
-      case 'error':
-        return colors.error;
-      case 'pending':
-      case 'local':
-      case 'sending':
-      case 'checking':
-        return colors.tertiary;
-      case 'synced':
-        return Colors.green;
-      default:
-        return colors.primary;
-    }
-  }
+  Color _statusColor(BuildContext context, Map<String, dynamic> record) =>
+      ProductionCalendarStatusPresenter.statusColor(
+        context,
+        record,
+        status: _statusText(record),
+      );
 
   String _reportText(Map<String, dynamic> record) =>
       ProductionCalendarReportComposer.recordText(
