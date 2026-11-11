@@ -48,7 +48,7 @@ GitHub Actions workflow выполняет:
 2. flutter test --reporter expanded --timeout 30s;
 3. flutter analyze.
 
-В наборе 51 автоматический тест (включая проверку typed queue scopes). GitHub Actions на commit b32455d8f4f78f9688de7cc909540cd7912eef0e успешно выполнил unit/database tests и `flutter analyze` (run 42982470488). После следующего рефакторинга typed queue scopes запущен новый CI run 42982868420; на момент обновления документации он ожидает выполнения. Release APK не входит в CI. Перед установкой его нужно собрать локально командой flutter build apk --release; сборка использует локальный debug keystore.
+В наборе 52 автоматических теста (включая typed queue scopes и mapping `ProductionItemSyncStatus`). GitHub Actions на commit 822b4f5d46ccc1c862fd53a1d243c8ba3c418992 успешно выполнил unit/database tests и `flutter analyze` (run 42982937926). После введения типизированных статусов и их использования в sync service/repository запущен новый CI; проверка последнего commit ожидает выполнения. Release APK не входит в CI. Перед установкой его нужно собрать локально командой flutter build apk --release; сборка использует локальный debug keystore.
 
 Тесты используют подменённый HTTP transport и SQLite FFI; они не обращаются к реальному аккаунту МойСклад.
 
