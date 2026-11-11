@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
-import 'production_templates_page.dart';
 import 'production_template_editor_page.dart';
 import 'production_card_defaults.dart';
 import 'production_personal_works_page.dart';

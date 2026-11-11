@@ -8,7 +8,6 @@ import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
 import '../../widgets/quantity_keyboard.dart';
 import 'production_catalog_browser_page.dart';
-import 'production_templates_page.dart';
 import 'production_template_editor_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
