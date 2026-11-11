@@ -1039,7 +1039,12 @@ void main() {
     expect(updateCount, 1);
     expect(postCount, 0);
 
-    await service.deleteRecordItemDocument(recordId: recordId, item: target);
+    // Recreate the service to model an application restart. Recovery must
+    // derive its next step from the persisted MoySklad document, not memory.
+    await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).deleteRecordItemDocument(recordId: recordId, item: target);
     expect(applicable, isTrue);
     expect(positions, hasLength(1));
     expect(unpostCount, 1);
