@@ -606,6 +606,19 @@ class ProductionWorkplaceRepository {
         limit: 1,
       );
       if (itemRows.isEmpty) return;
+      final recordRows = await txn.query(
+        'production_records',
+        columns: ['deletion_state'],
+        where: 'id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      if (recordRows.isEmpty) return;
+      if (recordRows.single['deletion_state'] != 'active') {
+        throw StateError(
+          'Нельзя изменять позиции записи, для которой уже начато удаление.',
+        );
+      }
       final item = itemRows.single;
       final linkedDocumentId =
           item['moysklad_document_id']?.toString().trim() ?? '';
@@ -617,19 +630,9 @@ class ProductionWorkplaceRepository {
         );
       }
       if (linkedDocumentId.isNotEmpty) {
-        final recordRows = await txn.query(
-          'production_records',
-          columns: ['deletion_state'],
-          where: 'id = ?',
-          whereArgs: [recordId],
-          limit: 1,
+        throw StateError(
+          'Нельзя удалить локальную позицию до подтверждения удаления документа МойСклад.',
         );
-        if (recordRows.isEmpty ||
-            recordRows.single['deletion_state'] != 'remote_deleted') {
-          throw StateError(
-            'Нельзя удалить локальную позицию до подтверждения удаления документа МойСклад.',
-          );
-        }
       }
       await txn.delete(
         'production_record_items',

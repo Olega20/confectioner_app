@@ -271,6 +271,31 @@ void main() {
     expect(await repository.getRecordById(recordId), isNull);
   });
 
+  test('items cannot be changed after record deletion has started', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'production',
+      title: 'Запись на удалении',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Коржи', 'quantity': 1, 'quantity_unit': 'работа'},
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final itemId = ((record['items'] as List).single['id'] as int);
+    await repository.beginRecordDeletion(recordId);
+
+    await expectLater(
+      repository.deleteRecordItemLocally(itemId, recordId),
+      throwsStateError,
+    );
+    expect(
+      ((await repository.getRecordById(recordId))!['items'] as List),
+      hasLength(1),
+    );
+  });
+
   test('items in an in-flight sync state cannot be deleted locally', () async {
     for (final status in ['sending', 'checking', 'pending_check']) {
       final recordId = await repository.createRecord(
