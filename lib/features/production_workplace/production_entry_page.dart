@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'production_calendar_page.dart';
 import 'production_entry_draft.dart';
 import 'production_entry_draft_factory.dart';
+import 'production_entry_quantity_validator.dart';
 import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
 import 'production_entry_sync_scheduler.dart';
@@ -234,85 +235,22 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   }
 
   bool _validateQuantities() {
-    final activeEntries = <ProductionEntryDraft>[];
-    for (var index = 0; index < _entries.length; index++) {
-      final entry = _entries[index];
-      final raw = entry.quantityController.text.trim().replaceAll(',', '.');
-      if (raw.isEmpty) continue;
-
-      final quantity = double.tryParse(raw);
-      if (quantity == null || !quantity.isFinite || quantity < 0) {
-        _setCurrentIndex(index);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Проверь количество для «${entry.name}». Используй 0 или пустое поле для пропуска.'),
-          ),
-        );
-        return false;
-      }
-      // An empty quantity or zero means this tech card is intentionally skipped.
-      if (quantity == 0) continue;
-
-      activeEntries.add(entry);
-      if (entry.hasConversion &&
-          (entry.moySkladQuantity - entry.moySkladQuantity.roundToDouble())
-                  .abs() >
-              0.000001) {
-        _setCurrentIndex(index);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Пересчёт «${entry.name}» даёт дробное количество порций. Проверь коэффициент.',
-            ),
-          ),
-        );
-        return false;
-      }
-    }
-
-    if (activeEntries.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Укажи количество больше нуля хотя бы для одной техкарты. Остальные можно оставить пустыми или указать 0.'),
-        ),
-      );
-      return false;
-    }
-
-    if (_isProcessing) {
-      final sourceQuantity = double.tryParse(
-            _sourceQuantityController.text.trim().replaceAll(',', '.'),
-          ) ??
-          0;
-      if (!sourceQuantity.isFinite || sourceQuantity <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Для переработки укажи положительное количество исходного продукта.')),
-        );
-        return false;
-      }
-      final config = activeEntries.first.config;
-      final validation = ProductionQuantityRules.validateProcessingOutputs(
-        inputQuantity: sourceQuantity,
-        inputUnit: config['sourceUnit']?.toString() ?? 'кг',
-        maxTotalOutputPerInput:
-            (config['maxTotalOutputPerInput'] as num?)?.toDouble(),
-        outputs: [
-          for (final entry in activeEntries)
-            ProcessingOutputQuantity(
-              name: entry.name,
-              quantity: entry.moySkladQuantity,
-              unit: entry.outputUnit,
-            ),
-        ],
-      );
-      if (!validation.isValid) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(validation.message)),
-        );
-        return false;
-      }
-    }
-    return true;
+    final sourceQuantity = double.tryParse(
+      _sourceQuantityController.text.trim().replaceAll(',', '.'),
+    );
+    const validator = ProductionEntryQuantityValidator();
+    final result = validator.validate(
+      entries: _entries,
+      isProcessing: _isProcessing,
+      sourceQuantity: sourceQuantity,
+    );
+    if (result.isValid) return true;
+    final invalidIndex = result.invalidEntryIndex;
+    if (invalidIndex != null) _setCurrentIndex(invalidIndex);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(result.message ?? 'Проверь введённые количества.')),
+    );
+    return false;
   }
 
   Future<bool> _showPreview() async {
