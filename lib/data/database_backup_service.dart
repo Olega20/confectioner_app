@@ -85,19 +85,30 @@ class DatabaseBackupService {
   /// into a separate attached database, preserving a consistent read view.
   Future<void> _createPortableSnapshot(Database database, File snapshot) async {
     final schemaRows = await database.rawQuery(
-      "SELECT type, sql FROM sqlite_master "
+      "SELECT type, name, sql FROM sqlite_master "
       "WHERE type IN ('table', 'index') AND sql IS NOT NULL "
+      "AND name NOT LIKE 'sqlite_%' "
       "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name",
     );
     final tableStatements = <String>[];
     final indexStatements = <String>[];
+    final tableNames = schemaRows
+        .where((row) => row['type'] == 'table')
+        .map((row) => row['name'].toString())
+        .toSet();
+    if (tableNames.length != _tableOrder.length ||
+        !_tableOrder.every(tableNames.contains)) {
+      throw const FormatException(
+        'Состав таблиц базы не поддерживается переносимым экспортом SQLite.',
+      );
+    }
     for (final row in schemaRows) {
       final type = row['type']?.toString();
       final sql = row['sql']?.toString().trim() ?? '';
       if (sql.isEmpty) continue;
       if (type == 'table') {
         final statement = sql.replaceFirst(
-          RegExp(r'^CREATE TABLE\\s+', caseSensitive: false),
+          RegExp(r'^CREATE TABLE\s+', caseSensitive: false),
           'CREATE TABLE backup_snapshot.',
         );
         if (statement == sql) {
@@ -106,7 +117,7 @@ class DatabaseBackupService {
         tableStatements.add(statement);
       } else if (type == 'index') {
         final statement = sql.replaceFirstMapped(
-          RegExp(r'^CREATE (UNIQUE )?INDEX\\s+', caseSensitive: false),
+          RegExp(r'^CREATE (UNIQUE )?INDEX\s+', caseSensitive: false),
           (match) => 'CREATE ${match.group(1) ?? ''}INDEX backup_snapshot.',
         );
         if (statement == sql) {
