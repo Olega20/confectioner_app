@@ -10,7 +10,7 @@
 - Ветки workplace/standalone-app и main не изменялись.
 - Android applicationId и namespace: com.olega20.confectioner_app.
 - Версия приложения в pubspec.yaml: 1.1.2+4 (versionCode 4). Перед установкой поверх старого APK нужно отдельно проверить versionCode и совпадение ключа подписи.
-- Push/pull_request workflow не включает ai/batch-development; в workflow есть workflow_dispatch для ручного запуска. До такого запуска проверки пакета локально не подтверждены.
+- Workflow включает push и pull_request для ai/batch-development, а также workflow_dispatch. В job последовательно выполняются flutter pub get, flutter analyze, flutter test --reporter expanded --timeout 30s и flutter build apk --debug. Конфигурация workflow закоммичена; успешный run на актуальном HEAD ещё должен быть подтверждён.
 
 ## Архитектура и реализованные изменения
 
