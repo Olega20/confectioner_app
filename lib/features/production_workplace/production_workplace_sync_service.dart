@@ -112,7 +112,11 @@ class ProductionWorkplaceSyncService {
     final itemType = _text(item['item_type']);
     if (itemType == 'manual') return;
     if (itemType != 'writeoff') {
-      await _api.deleteProcessing(documentId);
+      try {
+        await _api.deleteProcessing(documentId);
+      } on MoySkladApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
+      }
       return;
     }
 
@@ -120,7 +124,13 @@ class ProductionWorkplaceSyncService {
     if (record == null) {
       throw const FormatException('Локальная запись не найдена.');
     }
-    final document = await _api.getLoss(documentId);
+    late final Map<String, dynamic> document;
+    try {
+      document = await _api.getLoss(documentId);
+    } on MoySkladApiException catch (error) {
+      if (error.statusCode == 404) return;
+      rethrow;
+    }
     if (_isDeletedDocument(document)) return;
     final positions = (document['positions'] as List? ?? const [])
         .whereType<Map>()
