@@ -24,23 +24,24 @@ class ProductionCalendarPage extends StatefulWidget {
     super.key,
     this.initialDate,
     this.initialRecordId,
-    ProductionWorkplaceRepository? repository,
-    ProductionWorkplaceSyncService? syncService,
-  }) : repository = repository ?? ProductionWorkplaceRepository(),
-       syncService = syncService ?? ProductionWorkplaceSyncService();
+    this.repository,
+    this.syncService,
+  });
 
   final DateTime? initialDate;
   final int? initialRecordId;
-  final ProductionWorkplaceRepository repository;
-  final ProductionWorkplaceSyncService syncService;
+  final ProductionWorkplaceRepository? repository;
+  final ProductionWorkplaceSyncService? syncService;
 
   @override
   State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
 }
 
 class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
-  ProductionWorkplaceRepository get _repository => widget.repository;
-  ProductionWorkplaceSyncService get _syncService => widget.syncService;
+  late final ProductionWorkplaceRepository _repository =
+      widget.repository ?? ProductionWorkplaceRepository();
+  late final ProductionWorkplaceSyncService _syncService =
+      widget.syncService ?? ProductionWorkplaceSyncService();
   late final ProductionCalendarQuantityReconciliationService
       _quantityReconciliation =
       ProductionCalendarQuantityReconciliationService(

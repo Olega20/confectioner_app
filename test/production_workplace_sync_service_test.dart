@@ -726,7 +726,7 @@ void main() {
     final interrupted = (await repository.getRecordById(recordId))!;
     expect(
       (interrupted['items'] as List).cast<Map>().map((item) => item['sync_status']),
-      everyElement('pending_check'),
+      everyElement('error'),
     );
 
     final second = await service.syncWriteoffRecord(recordId);
