@@ -365,68 +365,68 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     if (chosen.isEmpty || _startingWriteoff) return;
     setState(() => _startingWriteoff = true);
     try {
-    // A saved store ID is enough to create a local write-off while offline.
-    // Fetch dictionaries only when at least one selected product has no
-    // configured store; do not make every offline operation wait for HTTP.
-    final needsStoreLookup = chosen.any((entry) {
-      final rawConfig = entry.value['config'];
-      final config = rawConfig is Map ? rawConfig : const <String, dynamic>{};
-      return (config['productsStoreId']?.toString().trim() ?? '').isEmpty;
-    });
-    if (needsStoreLookup) await _ensureStoresAndOrganizations();
-    if (!mounted) return;
-    if (needsStoreLookup && _stores.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Не задан склад для списания. Выбери склад в настройках товара, пока доступен МойСклад.',
+      // A saved store ID is enough to create a local write-off while offline.
+      // Fetch dictionaries only when at least one selected product has no
+      // configured store; do not make every offline operation wait for HTTP.
+      final needsStoreLookup = chosen.any((entry) {
+        final rawConfig = entry.value['config'];
+        final config = rawConfig is Map ? rawConfig : const <String, dynamic>{};
+        return (config['productsStoreId']?.toString().trim() ?? '').isEmpty;
+      });
+      if (needsStoreLookup) await _ensureStoresAndOrganizations();
+      if (!mounted) return;
+      if (needsStoreLookup && _stores.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Не задан склад для списания. Выбери склад в настройках товара, пока доступен МойСклад.',
+            ),
+          ),
+        );
+        return;
+      }
+      final items = chosen.map((entry) {
+        final selected = entry.value;
+        final config = Map<String, dynamic>.from(
+          selected['config'] as Map? ?? const {},
+        );
+        return <String, dynamic>{
+          'item_type': 'writeoff',
+          'moysklad_plan_id': selected['id']?.toString() ?? entry.key,
+          'moysklad_plan_name': selected['name']?.toString() ?? 'Товар',
+          'item_name': selected['name']?.toString() ?? 'Товар',
+          'source_unit': config['entryUnit']?.toString() ?? 'шт',
+          'quantity_unit': config['outputUnit']?.toString() ?? 'шт',
+          'quantity_multiplier': config['piecesPerWhole'] ?? 1,
+          'default_quantity': config['defaultQuantity'] ?? 0,
+          'config_json': jsonEncode(config),
+        };
+      }).toList();
+      if (saveAsList) {
+        await _createList(chosen);
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ProductionEntryPage(
+            template: <String, dynamic>{
+              'template_type': 'writeoff',
+              'name': chosen.length == 1
+                  ? 'Списание: ${chosen.first.value['name']}'
+                  : 'Списание выбранных товаров',
+              'items': items,
+            },
           ),
         ),
       );
-      return;
-    }
-    final items = chosen.map((entry) {
-      final selected = entry.value;
-      final config = Map<String, dynamic>.from(
-        selected['config'] as Map? ?? const {},
-      );
-      return <String, dynamic>{
-        'item_type': 'writeoff',
-        'moysklad_plan_id': selected['id']?.toString() ?? entry.key,
-        'moysklad_plan_name': selected['name']?.toString() ?? 'Товар',
-        'item_name': selected['name']?.toString() ?? 'Товар',
-        'source_unit': config['entryUnit']?.toString() ?? 'шт',
-        'quantity_unit': config['outputUnit']?.toString() ?? 'шт',
-        'quantity_multiplier': config['piecesPerWhole'] ?? 1,
-        'default_quantity': config['defaultQuantity'] ?? 0,
-        'config_json': jsonEncode(config),
-      };
-    }).toList();
-    if (saveAsList) {
-      await _createList(chosen);
-      return;
-    }
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ProductionEntryPage(
-          template: <String, dynamic>{
-            'template_type': 'writeoff',
-            'name': chosen.length == 1
-                ? 'Списание: ${chosen.first.value['name']}'
-                : 'Списание выбранных товаров',
-            'items': items,
-          },
-        ),
-      ),
-    );
-    if (mounted) {
-      setState(() {
-        for (final entry in chosen) {
-          _selected.remove(entry.key);
-        }
-      });
-      await _load();
-    }
+      if (mounted) {
+        setState(() {
+          for (final entry in chosen) {
+            _selected.remove(entry.key);
+          }
+        });
+        await _load();
+      }
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
