@@ -9,6 +9,7 @@ import 'production_workplace_repository.dart';
 import 'production_workplace_notifications.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
+import 'production_calendar_record_filter.dart';
 import 'production_calendar_record_details_dialog.dart';
 import 'production_calendar_history_list.dart';
 import 'production_calendar_day_record_card.dart';
@@ -1121,28 +1122,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final activeRecords = <Map<String, dynamic>>[];
-    final deletedItems = <Map<String, dynamic>>[];
-    for (final sourceRecord in _records) {
-      final activeItems = <Map<String, dynamic>>[];
-      var hasDeletedOperations = false;
-      for (final rawItem in (sourceRecord['items'] as List? ?? const [])) {
-        if (rawItem is! Map) continue;
-        final item = Map<String, dynamic>.from(rawItem);
-        if (item['sync_status']?.toString() == 'deleted') {
-          hasDeletedOperations = true;
-          deletedItems.add({'record': sourceRecord, 'item': item});
-        }
-        activeItems.add(item);
-      }
-      if (activeItems.isNotEmpty) {
-        activeRecords.add({
-          ...sourceRecord,
-          'items': activeItems,
-          'has_deleted_operations': hasDeletedOperations,
-        });
-      }
-    }
+    final filteredRecords =
+        ProductionCalendarRecordFilter.apply(_records);
+    final activeRecords = filteredRecords.activeRecords;
+    final deletedItems = filteredRecords.deletedItems;
     return Scaffold(
       appBar: AppBar(
         title: Text(_listMode ? 'История работ' : 'Календарь цеха'),
