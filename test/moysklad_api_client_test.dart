@@ -405,4 +405,63 @@ void main() {
     });
   });
 
+
+  test('a slow response from one API client does not block another client request', () async {
+    final firstResponse = Completer<MoySkladTransportResponse>();
+    final firstStarted = Completer<void>();
+    final secondStarted = Completer<void>();
+    var firstFinished = false;
+
+    final firstApi = MoySkladApiClient(
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (!firstStarted.isCompleted) firstStarted.complete();
+        final response = await firstResponse.future;
+        firstFinished = true;
+        return response;
+      },
+    );
+    final secondApi = MoySkladApiClient(
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (!secondStarted.isCompleted) secondStarted.complete();
+        return const MoySkladTransportResponse(
+          statusCode: 200,
+          headers: {'content-type': 'application/json'},
+          body: '{"rows":[]}',
+        );
+      },
+    );
+
+    final firstRequest = firstApi.checkConnection();
+    await firstStarted.future.timeout(const Duration(seconds: 2));
+    final secondRequest = secondApi.checkConnection();
+
+    await secondStarted.future.timeout(const Duration(seconds: 3));
+    expect(firstFinished, isFalse);
+
+    firstResponse.complete(
+      const MoySkladTransportResponse(
+        statusCode: 200,
+        headers: {'content-type': 'application/json'},
+        body: '{"rows":[]}',
+      ),
+    );
+    await Future.wait([firstRequest, secondRequest]);
+    expect(firstFinished, isTrue);
+  });
 }
