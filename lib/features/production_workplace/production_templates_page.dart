@@ -3,9 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
-import '../../utils/smart_search.dart';
 import 'production_entry_page.dart';
-import 'production_personal_works_page.dart';
 import 'production_template_state_widgets.dart';
 import 'production_template_editor_page.dart';
 import 'production_workplace_repository.dart';
