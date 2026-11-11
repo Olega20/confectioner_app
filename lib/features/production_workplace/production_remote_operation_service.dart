@@ -32,6 +32,23 @@ class ProductionRemoteOperationService {
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
 
+  Future<void> _markRemoteOperationComplete({
+    required int recordId,
+    required int itemId,
+    required String documentId,
+    required String itemType,
+  }) =>
+      _repository.saveRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+        operation: {
+          'operation': 'delete_item_document',
+          'document_id': documentId,
+          'item_type': itemType,
+          'phase': 'remote_complete',
+        },
+      );
+
   final Set<String> _activeOperationKeys = <String>{};
 
   /// Serializes duplicate attempts for the same local item in this process.
@@ -81,9 +98,11 @@ class ProductionRemoteOperationService {
       } on MoySkladApiException catch (error) {
         if (error.statusCode != 404) rethrow;
       }
-      await _repository.clearRemoteOperationJournal(
+      await _markRemoteOperationComplete(
         recordId: recordId,
         itemId: itemId,
+        documentId: documentId,
+        itemType: itemType,
       );
       return;
     }
@@ -97,18 +116,22 @@ class ProductionRemoteOperationService {
       document = await _api.getLoss(documentId);
     } on MoySkladApiException catch (error) {
       if (error.statusCode == 404) {
-        await _repository.clearRemoteOperationJournal(
+        await _markRemoteOperationComplete(
           recordId: recordId,
           itemId: itemId,
+          documentId: documentId,
+          itemType: itemType,
         );
         return;
       }
       rethrow;
     }
     if (_isDeletedDocument(document)) {
-      await _repository.clearRemoteOperationJournal(
+      await _markRemoteOperationComplete(
         recordId: recordId,
         itemId: itemId,
+        documentId: documentId,
+        itemType: itemType,
       );
       return;
     }
@@ -164,9 +187,11 @@ class ProductionRemoteOperationService {
       }
       if (positions.isEmpty) {
         await _api.deleteLoss(documentId);
-        await _repository.clearRemoteOperationJournal(
+        await _markRemoteOperationComplete(
           recordId: recordId,
           itemId: itemId,
+          documentId: documentId,
+          itemType: itemType,
         );
         return;
       }
@@ -188,9 +213,11 @@ class ProductionRemoteOperationService {
       // A previous attempt may have removed the final position but lost the
       // response. Treat the already-empty document as an interrupted delete.
       await _api.deleteLoss(documentId);
-      await _repository.clearRemoteOperationJournal(
+      await _markRemoteOperationComplete(
         recordId: recordId,
         itemId: itemId,
+        documentId: documentId,
+        itemType: itemType,
       );
       return;
     }
@@ -211,9 +238,11 @@ class ProductionRemoteOperationService {
         },
       );
     }
-    await _repository.clearRemoteOperationJournal(
+    await _markRemoteOperationComplete(
       recordId: recordId,
       itemId: itemId,
+      documentId: documentId,
+      itemType: itemType,
     );
   }
 
@@ -243,7 +272,12 @@ class ProductionRemoteOperationService {
         continue;
       }
       try {
-        await deleteRecordItemDocument(recordId: recordId, item: item);
+        if (_text(operation['phase']) != 'remote_complete') {
+          await deleteRecordItemDocument(recordId: recordId, item: item);
+        }
+        // The local item and journal are removed atomically. A crash after
+        // the remote delete but before this transaction is replayed here.
+        await _repository.deleteRecordItemLocally(itemId, recordId);
         resumed++;
       } catch (_) {
         // Preserve this entry and continue recovering independent operations.
