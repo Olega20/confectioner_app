@@ -7,6 +7,7 @@ import 'production_calendar_page.dart';
 import 'production_entry_draft.dart';
 import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
+import 'production_entry_sync_scheduler.dart';
 import '../../widgets/quantity_keyboard.dart';
 import 'production_catalog_browser_page.dart';
 import 'production_template_editor_page.dart';
@@ -1053,49 +1054,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   }
 
   Future<void> _enqueueBackgroundSync(List<int> recordIds) async {
-    // Persist a WorkManager task first so Android can resume the queue if the
-    // process is killed. Also start the same DB-locked queue immediately while
-    // the app is alive; WorkManager is the recovery path, not a reason to wait.
-    unawaited(() async {
-      try {
-        await ProductionWorkplaceNotifications.instance.initializeBackgroundTasks();
-        await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
-      } catch (_) {
-        // Continue with foreground synchronization if WorkManager is unavailable.
-      }
-    }());
-
-    // Do not make the user wait through connection timeouts when the API is
-    // known to be offline (or its last health check is stale). The queued
-    // WorkManager task will run when the network is connected and will probe
-    // MoySklad before sending anything.
-    final apiStatus =
-        await _repository.loadSetting('production_moysklad_api_status');
-    final lastCheckedRaw =
-        await _repository.loadSetting('production_moysklad_api_checked_at');
-    final lastChecked = DateTime.tryParse(lastCheckedRaw ?? '');
-    final apiWasRecentlyReachable = apiStatus == 'online' &&
-        lastChecked != null &&
-        DateTime.now().toUtc().difference(lastChecked.toUtc()) <=
-            const Duration(minutes: 1);
-    if (apiWasRecentlyReachable) {
-      for (final recordId in recordIds) {
-        try {
-          if (_isWriteoff) {
-        await _syncService.syncWriteoffRecord(recordId);
-      } else {
-        await _syncService.syncProductionRecord(recordId);
-      }
-        } catch (_) {
-          // The service persists item-level errors for the calendar to display.
-        }
-      }
-    }
-    try {
-      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
-    } catch (_) {
-      // Notification rendering must not affect the saved records or sync queue.
-    }
+    await ProductionEntrySyncScheduler(
+      repository: _repository,
+      syncService: _syncService,
+    ).enqueue(recordIds: recordIds, isWriteoff: _isWriteoff);
   }
 
   @override
