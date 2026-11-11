@@ -41,7 +41,7 @@ flutter analyze
 flutter build apk --release
 ~~~
 
-GitHub Actions выполняет unit/database tests и Dart Analyze. Release APK собирается локально командой `flutter build apk --release`: так используется локальный debug keystore, которым подписывается обновление установленного приложения. CI не публикует и не устанавливает APK.
+GitHub Actions выполняет unit/database tests и Dart Analyze. Release APK собирается локально командой `flutter build apk --release`; CI не публикует и не устанавливает APK. APK с локальным debug keystore подходит только для устройств, где установленная версия подписана тем же ключом.
 
 ## Офлайн-режим: важные ограничения
 
