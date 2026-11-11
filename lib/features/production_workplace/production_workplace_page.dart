@@ -38,6 +38,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   String _apiStatus = 'unknown';
   DateTime? _apiCheckedAt;
   Timer? _statusRefreshTimer;
+  bool _statusRefreshInProgress = false;
   bool _developerMode = false;
   int _developerTapCount = 0;
 
@@ -52,7 +53,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     _loadProfile();
     _loadStatusCounts();
     _statusRefreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
+      const Duration(seconds: 30),
       (_) => _loadStatusCounts(),
     );
   }
@@ -237,6 +238,8 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 
   Future<void> _loadStatusCounts() async {
+    if (_statusRefreshInProgress) return;
+    _statusRefreshInProgress = true;
     try {
       final values = await Future.wait<Object?>([
         _repository.getStatusCounts(),
@@ -253,6 +256,8 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
       });
     } catch (_) {
       // Status indicators should not prevent access to the workplace.
+    } finally {
+      _statusRefreshInProgress = false;
     }
   }
 
