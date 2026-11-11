@@ -626,8 +626,8 @@ class ProductionWorkplaceRepository {
       final rows = await txn.query(
         'production_sync_locks',
         columns: ['sync_scope', 'acquired_at'],
-        where: "record_id = ? AND (sync_scope = 'all' OR sync_scope = ?)",
-        whereArgs: [recordId, syncScope],
+        where: "record_id = ? AND (sync_scope = 'all' OR ? = 'all' OR sync_scope = ?)",
+        whereArgs: [recordId, syncScope, syncScope],
       );
       final now = DateTime.now().toUtc();
       for (final row in rows) {
@@ -639,8 +639,8 @@ class ProductionWorkplaceRepository {
       if (rows.isNotEmpty) {
         await txn.delete(
           'production_sync_locks',
-          where: "record_id = ? AND (sync_scope = 'all' OR sync_scope = ?)",
-          whereArgs: [recordId, syncScope],
+          where: "record_id = ? AND (sync_scope = 'all' OR ? = 'all' OR sync_scope = ?)",
+          whereArgs: [recordId, syncScope, syncScope],
         );
       }
       await txn.insert('production_sync_locks', {

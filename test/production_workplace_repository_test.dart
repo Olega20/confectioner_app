@@ -278,6 +278,9 @@ void main() {
     expect(await repository.tryAcquireSyncLock(
       recordId, ownerToken: 'second-production-worker', syncScope: 'production',
     ), isFalse);
+    expect(await repository.tryAcquireSyncLock(
+      recordId, ownerToken: 'all-worker',
+    ), isFalse);
 
     await repository.releaseSyncLock(
       recordId, 'production-worker', syncScope: 'production',
