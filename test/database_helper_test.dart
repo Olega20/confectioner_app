@@ -75,7 +75,7 @@ void main() {
         version: 4,
         onCreate: (database, version) async {
           await database.execute(
-            'CREATE TABLE production_record_items (id INTEGER PRIMARY KEY, sync_status TEXT, record_id INTEGER)',
+            'CREATE TABLE production_record_items (id INTEGER PRIMARY KEY, sync_status TEXT, item_type TEXT, record_id INTEGER)',
           );
           await database.execute(
             'CREATE TABLE production_reports (id INTEGER PRIMARY KEY, status TEXT, record_id INTEGER)',
