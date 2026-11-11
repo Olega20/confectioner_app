@@ -1,0 +1,425 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import 'production_quantity_rules.dart';
+import 'production_workplace_notifications.dart';
+import 'production_workplace_repository.dart';
+import 'production_workplace_sync_service.dart';
+
+class ProductionRecordEditPage extends StatefulWidget {
+  const ProductionRecordEditPage({super.key, required this.record});
+
+  final Map<String, dynamic> record;
+
+  @override
+  State<ProductionRecordEditPage> createState() =>
+      _ProductionRecordEditPageState();
+}
+
+class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
+  final ProductionWorkplaceRepository _repository =
+      ProductionWorkplaceRepository();
+  final ProductionWorkplaceSyncService _syncService =
+      ProductionWorkplaceSyncService();
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _sourceQuantityController = TextEditingController();  final List<TextEditingController> _quantityControllers = [];
+  final List<Map<String, dynamic>> _items = [];
+  DateTime _workDate = DateTime.now();
+  bool _saving = false;
+
+  @override
+  void initState() {    super.initState();
+    _titleController.text = widget.record['title']?.toString() ?? '';
+    _workDate = DateTime.tryParse(
+          widget.record['work_date']?.toString() ?? '',
+        ) ??
+        DateTime.now();
+    for (final raw in (widget.record['items'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final item = Map<String, dynamic>.from(raw);
+      _items.add(item);
+      final quantity = item['quantity'] is num
+          ? (item['quantity'] as num).toString()
+          : item['quantity']?.toString() ?? '';
+      _quantityControllers.add(TextEditingController(text: quantity));
+    }
+    if (widget.record['record_type'] == 'processing' && _items.isNotEmpty) {
+      final config = _decodeConfig(_items.first['config_json']);
+      _sourceQuantityController.text = config['sourceQuantity']?.toString() ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _sourceQuantityController.dispose();
+    for (final controller in _quantityControllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _chooseDate() async {
+    final now = DateTime.now();
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _workDate,
+      firstDate: DateTime(now.year - 3),
+      lastDate: DateTime(now.year + 3),
+      helpText: 'Дата работ',
+    );
+    if (selected != null && mounted) setState(() => _workDate = selected);
+  }
+
+  Map<String, dynamic> _decodeConfig(Object? value) {
+    try {
+      final decoded = jsonDecode(value?.toString() ?? '{}');
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  Future<void> _deleteItem(int index) async {
+    if (_saving || index < 0 || index >= _items.length) return;
+    final item = _items[index];
+    final name = item['item_name']?.toString() ??
+        item['moysklad_plan_name']?.toString() ?? 'позицию';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить позицию?'),
+        content: Text(
+          'Будет удалена только «$name». Остальные позиции записи сохранятся. '
+          'Если позиция уже отправлена в МойСклад, соответствующая позиция документа также будет удалена.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final recordId = widget.record['id'] as int;
+      await _syncService.deleteRecordItemDocument(recordId: recordId, item: item);
+      await _repository.deleteRecordItemLocally(
+        item['id'] as int,
+        recordId,
+      );
+      _quantityControllers[index].dispose();
+      if (!mounted) return;
+      setState(() {
+        _items.removeAt(index);
+        _quantityControllers.removeAt(index);
+      });
+      if (_items.isEmpty) {
+        Navigator.pop(context, true);
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Позиция удалена.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось удалить позицию: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _syncSavedRecord(int recordId) async {
+    try {
+      await _syncService.syncRecord(recordId);
+    } catch (_) {
+      // The record remains queued and can be retried from the calendar.
+    }
+    try {
+      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+    } catch (_) {}
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    if (_items.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('В записи должна остаться хотя бы одна позиция.')),
+      );
+      return;
+    }
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Укажи название записи.')),
+      );
+      return;
+    }
+    final quantities = <double>[];
+    for (var index = 0; index < _items.length; index++) {
+      final quantity = double.tryParse(
+            _quantityControllers[index].text.trim().replaceAll(',', '.'),
+          ) ??
+          0;
+      if (!quantity.isFinite || quantity <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Количество в позиции «${_items[index]['item_name']}» должно быть больше нуля.',
+            ),
+          ),
+        );
+        return;
+      }
+      quantities.add(quantity);
+    }
+
+    final isProcessing = widget.record['record_type'] == 'processing';
+    final sourceQuantity = isProcessing
+        ? (double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)
+        : 0.0;
+    final firstConfig = _items.isEmpty
+        ? <String, dynamic>{}
+        : _decodeConfig(_items.first['config_json']);
+    if (isProcessing) {
+      final validation = ProductionQuantityRules.validateProcessingOutputs(
+        inputQuantity: sourceQuantity,
+        inputUnit: firstConfig['sourceUnit']?.toString() ?? 'кг',
+        maxTotalOutputPerInput:
+            (firstConfig['maxTotalOutputPerInput'] as num?)?.toDouble(),
+        outputs: [
+          for (var index = 0; index < _items.length; index++)
+            ProcessingOutputQuantity(
+              name: _items[index]['item_name']?.toString() ?? 'Выход',
+              quantity: quantities[index] *
+                  (((_decodeConfig(_items[index]['config_json'])['piecesPerWhole']) as num?)?.toDouble() ?? 1),
+              unit: _decodeConfig(_items[index]['config_json'])['outputUnit']?.toString() ??
+                  _items[index]['quantity_unit']?.toString() ??
+                  '',
+            ),
+        ],
+      );
+      if (!validation.isValid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(validation.message)),
+        );
+        return;
+      }
+    }
+
+    setState(() => _saving = true);
+    try {
+      final recordId = widget.record['id'] as int;
+      await _repository.updateRecord(
+        recordId: recordId,
+        workDate: _dateKey(_workDate),
+        title: title,
+      );
+      var hasMoySkladItems = false;
+      for (var index = 0; index < _items.length; index++) {
+        final item = _items[index];
+        final config = _decodeConfig(item['config_json']);
+        if (isProcessing) config['sourceQuantity'] = sourceQuantity;
+        final needsMoySklad = config['needsMoySklad'] != false &&
+            item['item_type'] != 'manual';
+        final hasLinkedDocument =
+            (item['moysklad_document_id']?.toString() ?? '').isNotEmpty;
+        final status = !needsMoySklad
+            ? 'not_required'
+            : hasLinkedDocument
+                ? 'pending_update'
+                : 'local';
+        if (needsMoySklad) hasMoySkladItems = true;
+        await _repository.updateRecordItem(
+          itemId: item['id'] as int,
+          quantity: quantities[index],
+          quantityUnit: item['quantity_unit']?.toString() ?? '',
+          config: config,
+          syncStatus: status,
+        );
+      }
+      await _repository.updateRecordSyncStatus(
+        recordId: recordId,
+        status: hasMoySkladItems ? 'pending' : 'not_required',
+      );
+
+      if (!mounted) return;
+      if (hasMoySkladItems) {
+        final send = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text('Обновить МойСклад?'),
+            content: const Text(
+              'Изменения сохранены в календаре. После подтверждения приложение обновит связанные документы, а для позиций без документа создаст новые проведённые документы. Повторных документов для уже связанных позиций создавать не будет.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Позже'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Обновить документы'),
+              ),
+            ],
+          ),
+        );
+        if (send == true && mounted) {
+          // Save first, return to the calendar immediately, and perform the
+          // network operation independently from the editor route lifecycle.
+          try {
+            await ProductionWorkplaceNotifications.instance
+                .initializeBackgroundTasks();
+            await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+          } catch (_) {
+            // Foreground sync below remains available without WorkManager.
+          }
+          unawaited(_syncSavedRecord(recordId));
+        }
+      }
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось изменить запись: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Редактирование записи')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _titleController,
+            decoration: const InputDecoration(
+              labelText: 'Название записи',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: Text(_dateKey(_workDate)),
+              subtitle: const Text('Дата работ'),
+              trailing: const Icon(Icons.edit_calendar_outlined),
+              onTap: _chooseDate,
+            ),
+          ),
+          if (widget.record['record_type'] == 'processing') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _sourceQuantityController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+              decoration: InputDecoration(
+                labelText: 'Количество исходного продукта',
+                suffixText: _items.isEmpty
+                    ? ''
+                    : _decodeConfig(_items.first['config_json'])['sourceUnit']?.toString() ?? 'кг',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Text(
+            'Позиции',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          for (var index = 0; index < _items.length; index++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _items[index]['item_name']?.toString() ??
+                                _items[index]['moysklad_plan_name']?.toString() ??
+                                'Работа',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Удалить эту позицию',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: _saving ? null : () => _deleteItem(index),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _quantityControllers[index],
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                      decoration: InputDecoration(
+                        labelText: 'Количество',
+                        suffixText:
+                            _items[index]['quantity_unit']?.toString() ?? '',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    if ((_items[index]['moysklad_document_id']?.toString() ?? '')
+                        .isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Связанный документ МойСклад будет обновлён после подтверждения.',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _saving ? null : _save,
+            icon: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.save_outlined),
+            label: Text(_saving ? 'Сохранение…' : 'Сохранить изменения'),
+          ),
+        ],
+      ),
+    );
+  }
+}
