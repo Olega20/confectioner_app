@@ -304,11 +304,11 @@ void main() {
       final recentKey = 'moysklad_catalog_cache_${base64Url.encode(utf8.encode('/recent'))}';
       await db.insert('app_settings', {
         'setting_key': oldestKey,
-        'setting_value': jsonEncode({'data': {'payload': 'я' * (2 * 1024 * 1024 + 100)}}),
+        'setting_value': jsonEncode({'data': {'payload': 'я' * (3 * 1024 * 1024 + 100)}}),
       });
       await db.insert('app_settings', {
         'setting_key': recentKey,
-        'setting_value': jsonEncode({'data': {'payload': 'я' * (2 * 1024 * 1024 + 100)}}),
+        'setting_value': jsonEncode({'data': {'payload': 'я' * (3 * 1024 * 1024 + 100)}}),
       });
 
       final api = MoySkladApiClient(
