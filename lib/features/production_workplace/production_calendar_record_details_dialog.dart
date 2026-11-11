@@ -116,7 +116,7 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
               for (final item in items)
                 _CalendarRecordDetailItem(
                   item: item,
-                  usesProcessingDocument: usesProcessingDocument(record),
+                  usesProcessingDocument: usesProcessingDocument,
                   currentProducts: currentProducts[item['id']] ?? const [],
                   quantityError: quantityErrors[item['id']],
                   isChecking: checkingItemIds.contains(item['id']),
