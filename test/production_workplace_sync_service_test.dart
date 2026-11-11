@@ -61,6 +61,47 @@ void main() {
     );
   });
 
+  test('record deletion is blocked when a create result is unresolved', () async {
+    final recordId = await createWriteoffRecord();
+    final record = (await repository.getRecordById(recordId))!;
+    final item = (record['items'] as List).cast<Map>().single;
+    await repository.updateRecordItemSyncStatus(
+      itemId: item['id'] as int,
+      status: ProductionItemSyncStatus.sending.storageValue,
+    );
+
+    var requestCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requestCount++;
+        throw StateError('No remote request is expected');
+      },
+    );
+
+    await expectLater(
+      ProductionWorkplaceSyncService(repository: repository, api: api)
+          .deleteRecordDocuments(recordId),
+      throwsStateError,
+    );
+
+    final preserved = (await repository.getRecordById(recordId))!;
+    expect(preserved['deletion_state'], 'active');
+    expect(
+      ((preserved['items'] as List).cast<Map>().single)['sync_status'],
+      'sending',
+    );
+    expect(requestCount, 0);
+  });
+
   test('typed sync scopes select only their own item types', () {
     expect(
       ProductionSyncScope.production.includesItemType('production'),

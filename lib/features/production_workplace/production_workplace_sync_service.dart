@@ -176,6 +176,27 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    // A create request may have reached MoySklad even when the local
+    // document ID was never persisted. Do not mark the whole record deleted
+    // while such an operation is unresolved: doing so would discard the only
+    // local recovery state and could leave an orphaned remote document.
+    final unresolvedItems = items.where((item) {
+      final documentId = _text(item['moysklad_document_id']);
+      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      return documentId.isEmpty && status.isInFlight;
+    }).toList();
+    if (unresolvedItems.isNotEmpty) {
+      final names = unresolvedItems
+          .map((item) => _text(item['item_name']))
+          .where((name) => name.isNotEmpty)
+          .toSet()
+          .join(', ');
+      throw StateError(
+        'Нельзя завершить удаление: результат отправки ещё не подтверждён'
+        '${names.isEmpty ? '.' : ' для позиций: $names.'}',
+      );
+    }
+
     // Persist intent before touching remote state. If the app stops after
     // deleting only some documents, retry resumes safely: 404 means the
     // remote document is already absent and is treated as completed.
