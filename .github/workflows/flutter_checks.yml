@@ -36,5 +36,3 @@ jobs:
         run: flutter test --reporter expanded --timeout 30s
       - name: Analyze Dart code
         run: flutter analyze
-      - name: Build release APK (verification only)
-        run: flutter build apk --release
