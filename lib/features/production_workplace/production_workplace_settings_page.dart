@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../data/database_backup_service.dart';
+
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
@@ -31,6 +33,7 @@ class ProductionWorkplaceSettingsPage extends StatefulWidget {
 
 class _ProductionWorkplaceSettingsPageState
     extends State<ProductionWorkplaceSettingsPage> {
+  final DatabaseBackupService _databaseBackup = DatabaseBackupService();
   final ProductionWorkplaceRepository _repository =
       ProductionWorkplaceRepository();
   final MoySkladApiClient _api = MoySkladApiClient();
@@ -389,6 +392,39 @@ class _ProductionWorkplaceSettingsPageState
   final ProductionConfigurationTransfer _configurationTransfer =
       ProductionConfigurationTransfer();
 
+  Future<void> _exportDatabaseBackup() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final bytes = await _databaseBackup.createBackupBytes();
+      final date = DateTime.now();
+      final stamp = '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}_${date.hour.toString().padLeft(2, '0')}${date.minute.toString().padLeft(2, '0')}';
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Сохранить резервную копию базы данных',
+        fileName: 'confectioner_backup_$stamp.db',
+        type: FileType.custom,
+        allowedExtensions: ['db'],
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Резервная копия создана (${(bytes.length / (1024 * 1024)).toStringAsFixed(1)} МБ).',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось создать резервную копию: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _exportConfiguration() async {
     if (!widget.developerMode || _saving) return;
     setState(() => _saving = true);
@@ -672,6 +708,27 @@ class _ProductionWorkplaceSettingsPageState
                         ),
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Резервная копия данных',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Сохранить полную копию локальной базы: историю производства, списки, настройки и статусы синхронизации. Токен МойСклад хранится отдельно и в файл не включается.',
+                ),
+                const SizedBox(height: 10),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.backup_outlined),
+                    title: const Text('Создать резервную копию базы'),
+                    subtitle: const Text('Согласованный снимок SQLite в формате DB'),
+                    enabled: !_saving,
+                    onTap: _saving ? null : _exportDatabaseBackup,
                   ),
                 ),
                 const SizedBox(height: 20),

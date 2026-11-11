@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:confectioner_app/data/database_backup_service.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
@@ -196,4 +198,40 @@ void main() {
       isEmpty,
     );
   });
+  test('creates a consistent SQLite backup that can be reopened', () async {
+    await db.insert('app_settings', {
+      'setting_key': 'backup_probe',
+      'setting_value': 'saved-before-snapshot',
+    });
+
+    final backupBytes = await DatabaseBackupService(
+      databaseHelper: helper,
+    ).createBackupBytes();
+    expect(backupBytes, isNotEmpty);
+    expect(String.fromCharCodes(backupBytes.take(16)), 'SQLite format 3\\u0000');
+
+    final directory = await Directory.systemTemp.createTemp('confectioner_backup_test_');
+    final backupFile = File('${directory.path}/restored.db');
+    await backupFile.writeAsBytes(backupBytes, flush: true);
+    final restored = await databaseFactory.openDatabase(
+      backupFile.path,
+      options: OpenDatabaseOptions(readOnly: true),
+    );
+    try {
+      final rows = await restored.query(
+        'app_settings',
+        where: 'setting_key = ?',
+        whereArgs: ['backup_probe'],
+      );
+      expect(rows.single['setting_value'], 'saved-before-snapshot');
+      final integrity = await restored.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+      final version = await restored.rawQuery('PRAGMA user_version');
+      expect(version.single.values.single, 9);
+    } finally {
+      await restored.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
 }
