@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
+import 'production_item_sync_status.dart';
 
 enum ProductionSyncScope {
   all,
@@ -400,16 +401,8 @@ class ProductionWorkplaceSyncService {
         .where((id) => id.isNotEmpty)
         .toSet();
     final hasWriteoffChanges = allWriteoffItems.any((item) {
-      final status = _text(item['sync_status']);
-      return _text(item['moysklad_document_id']).isEmpty ||
-          status == 'local' ||
-          status == 'pending' ||
-          status == 'pending_update' ||
-          status == 'pending_check' ||
-          status == 'sending' ||
-          status == 'checking' ||
-          status == 'error' ||
-          status == 'deleted';
+      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      return _text(item['moysklad_document_id']).isEmpty || status.needsSync;
     });
     final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
         linkedWriteoffIds.length <= 1 &&
@@ -500,13 +493,13 @@ class ProductionWorkplaceSyncService {
           }
         } else {
           document = await _api.findLossByExternalCode(groupedExternalCode);
-          if (document == null && allWriteoffItems.any((item) => ['pending_check', 'sending', 'checking'].contains(_text(item['sync_status'])))) {
+          if (document == null && allWriteoffItems.any((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight)) {
             throw const FormatException(
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
             );
           }
           if (document == null &&
-              allWriteoffItems.any((item) => _text(item['sync_status']) == 'deleted')) {
+              allWriteoffItems.any((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) == ProductionItemSyncStatus.deleted)) {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
@@ -578,11 +571,11 @@ class ProductionWorkplaceSyncService {
         final needsResultCheck = groupedResolvedDocumentId == null &&
             (isAmbiguousCreate ||
                 allWriteoffItems.any(
-                  (item) => ['pending_check', 'sending', 'checking'].contains(_text(item['sync_status'])),
+                  (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
                 ));
         if (needsResultCheck) retryableFailure = true;
         final remoteWriteoffWasDeleted =
-            allWriteoffItems.any((item) => _text(item['sync_status']) == 'deleted') ||
+            allWriteoffItems.any((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) == ProductionItemSyncStatus.deleted) ||
                 (linkedWriteoffIds.isNotEmpty &&
                     error is MoySkladApiException &&
                     error.statusCode == 404);
@@ -618,15 +611,8 @@ class ProductionWorkplaceSyncService {
       }
 
       final linkedDocumentId = _text(item['moysklad_document_id']);
-      final itemStatus = _text(item['sync_status']);
-      final shouldUpdate = linkedDocumentId.isNotEmpty &&
-          (itemStatus == 'pending' ||
-              itemStatus == 'pending_update' ||
-              itemStatus == 'error' ||
-              itemStatus == ProductionItemSyncStatus.deleted ||
-              itemStatus == 'pending_check' ||
-              itemStatus == 'sending' ||
-              itemStatus == 'checking');
+      final itemStatus = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      final shouldUpdate = linkedDocumentId.isNotEmpty && itemStatus.needsSync;
       if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
         skippedCount++;
         continue;
@@ -662,7 +648,7 @@ class ProductionWorkplaceSyncService {
               statusCode: 404,
             );
           }
-          if (itemStatus == 'pending' && existing['applicable'] == true) {
+          if (itemStatus == ProductionItemSyncStatus.pending && existing['applicable'] == true) {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
@@ -707,7 +693,7 @@ class ProductionWorkplaceSyncService {
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
             );
           }
-          if (document == null && itemStatus == 'pending_check') {
+          if (document == null && itemStatus == ProductionItemSyncStatus.pendingCheck) {
             throw const FormatException(
               'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
             );
@@ -780,10 +766,10 @@ class ProductionWorkplaceSyncService {
             _isAmbiguousCreateFailure(error);
         final needsResultCheck = resolvedDocumentId == null &&
             (isAmbiguousCreate ||
-                ['pending_check', 'sending', 'checking'].contains(itemStatus));
+                itemStatus.isInFlight);
         if (needsResultCheck) retryableFailure = true;
         final remoteDocumentWasDeleted =
-            itemStatus == 'deleted' ||
+            itemStatus == ProductionItemSyncStatus.deleted ||
                 (linkedDocumentId.isNotEmpty &&
                     error is MoySkladApiException &&
                     error.statusCode == 404);
@@ -809,30 +795,12 @@ class ProductionWorkplaceSyncService {
         .where((item) => syncScope.includesItemType(item['item_type']))
         .toList();
     final statuses = scopedItems
-        .map((item) => _text(item['sync_status']))
+        .map((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']))
         .toList();
-    final hasErrors = statuses.contains('error');
-    final hasDeleted = statuses.contains('deleted');
-    final hasPending = statuses.any(
-      (status) =>
-          status == 'local' ||
-          status == 'sending' ||
-          status == 'checking' ||
-          status == 'pending' ||
-          status == 'pending_update' ||
-          status == 'pending_check',
-    );
-    final incompleteCount = statuses
-        .where((status) =>
-            status == 'error' ||
-            status == 'deleted' ||
-            status == 'local' ||
-            status == 'sending' ||
-            status == 'checking' ||
-            status == 'pending' ||
-            status == 'pending_update' ||
-            status == 'pending_check')
-        .length;
+    final hasErrors = statuses.contains(ProductionItemSyncStatus.error);
+    final hasDeleted = statuses.contains(ProductionItemSyncStatus.deleted);
+    final hasPending = statuses.any((status) => status.isIncomplete);
+    final incompleteCount = statuses.where((status) => status.isIncomplete).length;
     await _repository.refreshRecordSyncStatus(recordId);
 
     return ProductionSyncResult(
