@@ -667,14 +667,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     return lines.join('\n');
   }
 
-  Map<String, dynamic> _decodeConfig(Object? value) {
-    try {
-      final decoded = jsonDecode(value?.toString() ?? '{}');
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {}
-    return <String, dynamic>{};
-  }
-
   Future<String> _dayReportText(List<Map<String, dynamic>> records) async {
     final first = records.first;
     final profile = await _repository.loadProfile();
