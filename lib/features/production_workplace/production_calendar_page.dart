@@ -492,6 +492,21 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
+  String _formatQuantity(Object? quantity, Object? unit) =>
+      ProductionCalendarQuantityReconciliation.formatQuantity(quantity, unit);
+
+  Map<String, dynamic> _decodeConfig(Object? value) =>
+      ProductionCalendarQuantityReconciliation.decodeConfig(value);
+
+  bool _processingQuantityDiffers(
+    Map<String, dynamic> item,
+    Map<String, dynamic> remoteProduct,
+  ) =>
+      ProductionCalendarQuantityReconciliation.quantityDiffers(
+        item,
+        remoteProduct,
+      );
+
   String _statusText(Map<String, dynamic> record) {
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         (record['items'] as List? ?? const []).any(
