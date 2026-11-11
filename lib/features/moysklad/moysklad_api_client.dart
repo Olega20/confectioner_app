@@ -453,26 +453,55 @@ class MoySkladApiClient {
   String _catalogCacheKey(String path) =>
       'moysklad_catalog_cache_${base64Url.encode(utf8.encode(path))}';
 
+  static const _catalogCacheMaxEntries = 100;
+  static const _catalogCacheMaxBytes = 10 * 1024 * 1024;
+
   Future<void> _saveCatalogCache(String path, Object value) async {
     final db = await _databaseHelper.database;
-    await db.insert(
-      'app_settings',
-      {
-        'setting_key': _catalogCacheKey(path),
-        'setting_value': jsonEncode({
-          'cached_at': DateTime.now().toUtc().toIso8601String(),
-          'data': value,
-        }),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    // Keep search-result caches bounded while retaining the most recently
-    // used catalogs and queries.
-    await db.rawDelete(
-      "DELETE FROM app_settings WHERE setting_key LIKE 'moysklad_catalog_cache_%' "
-      "AND setting_key NOT IN (SELECT setting_key FROM app_settings "
-      "WHERE setting_key LIKE 'moysklad_catalog_cache_%' ORDER BY rowid DESC LIMIT 100)",
-    );
+    await db.transaction((txn) async {
+      await txn.insert(
+        'app_settings',
+        {
+          'setting_key': _catalogCacheKey(path),
+          'setting_value': jsonEncode({
+            'cached_at': DateTime.now().toUtc().toIso8601String(),
+            'data': value,
+          }),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+
+      // Bound both entry count and aggregate UTF-8 storage. Keep the newest
+      // snapshot even when it alone exceeds the byte budget: it is more useful
+      // offline than an empty cache. Older snapshots are retained only while
+      // both limits are respected; no age-based expiry is applied.
+      final rows = await txn.rawQuery(
+        "SELECT setting_key, length(setting_value) AS value_bytes "
+        "FROM app_settings WHERE setting_key LIKE 'moysklad_catalog_cache_%' "
+        "ORDER BY rowid DESC",
+      );
+      final keepKeys = <String>[];
+      var retainedBytes = 0;
+      for (final row in rows) {
+        if (keepKeys.length >= _catalogCacheMaxEntries) break;
+        final key = row['setting_key']?.toString();
+        final bytes = (row['value_bytes'] as num?)?.toInt() ?? 0;
+        if (keepKeys.isNotEmpty &&
+            retainedBytes + bytes > _catalogCacheMaxBytes) {
+          continue;
+        }
+        if (key == null) continue;
+        keepKeys.add(key);
+        retainedBytes += bytes;
+      }
+      if (keepKeys.isEmpty) return;
+      final placeholders = List.filled(keepKeys.length, '?').join(', ');
+      await txn.rawDelete(
+        "DELETE FROM app_settings WHERE setting_key LIKE 'moysklad_catalog_cache_%' "
+        "AND setting_key NOT IN ($placeholders)",
+        keepKeys,
+      );
+    });
   }
 
   Future<Object?> _readCatalogCache(String path) async {
