@@ -55,7 +55,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   final Set<int> _expandedRecordIds = <int>{};
   static const int _historyPageSize = 50;
   final ScrollController _historyScrollController = ScrollController();
-  int _historyLoadedCount = 0;
+  Map<String, dynamic>? _historyCursor;
   bool _historyHasMore = false;
   bool _historyLoadingMore = false;
   int? _highlightedRecordId;
@@ -263,8 +263,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
     _historyLoadingMore = true;
     try {
-      final page = await _repository.getRecordsPage(
-        offset: _historyLoadedCount,
+      final cursor = _historyCursor;
+      if (cursor == null) return;
+      final page = await _repository.getRecordsPageAfter(
+        workDate: cursor['work_date']?.toString() ?? '',
+        createdAt: cursor['created_at']?.toString() ?? '',
+        id: cursor['id'] as int,
         limit: _historyPageSize,
       );
       if (!mounted) return;
@@ -274,7 +278,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           .toList();
       setState(() {
         _records.addAll(additions);
-        _historyLoadedCount += page.length;
+        if (page.isNotEmpty) _historyCursor = page.last;
         _historyHasMore = page.length == _historyPageSize;
       });
       if (page.isNotEmpty) {
@@ -303,10 +307,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           limit: _historyPageSize,
         );
         _records = firstPage;
-        _historyLoadedCount = firstPage.length;
+        _historyCursor = firstPage.isEmpty ? null : firstPage.last;
         _historyHasMore = firstPage.length == _historyPageSize;
       } else {
-        _historyLoadedCount = 0;
+        _historyCursor = null;
         _historyHasMore = false;
         _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
       }
