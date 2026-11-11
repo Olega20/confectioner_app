@@ -31,8 +31,16 @@ class DatabaseBackupService {
     final snapshot = File(p.join(temporaryDirectory.path, 'snapshot.db'));
 
     try {
-      final escapedPath = snapshot.path.replaceAll("'", "''");
-      await database.execute("VACUUM INTO '$escapedPath'");
+      final sqliteVersionRows =
+          await database.rawQuery('SELECT sqlite_version() AS version');
+      final sqliteVersion =
+          sqliteVersionRows.single['version']?.toString() ?? '0.0.0';
+      if (_supportsVacuumInto(sqliteVersion)) {
+        final escapedPath = snapshot.path.replaceAll("'", "''");
+        await database.execute("VACUUM INTO '$escapedPath'");
+      } else {
+        await _createPortableSnapshot(database, snapshot);
+      }
 
       if (!await snapshot.exists() || await snapshot.length() == 0) {
         throw const FileSystemException('SQLite did not create a backup file.');
@@ -60,6 +68,75 @@ class DatabaseBackupService {
       if (await temporaryDirectory.exists()) {
         await temporaryDirectory.delete(recursive: true);
       }
+    }
+  }
+
+  bool _supportsVacuumInto(String version) {
+    final parts = version
+        .split('.')
+        .map((part) => int.tryParse(part) ?? 0)
+        .toList(growable: false);
+    if (parts.length < 2) return false;
+    return parts[0] > 3 || (parts[0] == 3 && parts[1] >= 27);
+  }
+
+  /// Portable snapshot path for Android SQLite versions before 3.27.
+  /// Reads the source schema and all rows in one transaction while writing
+  /// into a separate attached database, preserving a consistent read view.
+  Future<void> _createPortableSnapshot(Database database, File snapshot) async {
+    final schemaRows = await database.rawQuery(
+      "SELECT type, sql FROM sqlite_master "
+      "WHERE type IN ('table', 'index') AND sql IS NOT NULL "
+      "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name",
+    );
+    final tableStatements = <String>[];
+    final indexStatements = <String>[];
+    for (final row in schemaRows) {
+      final type = row['type']?.toString();
+      final sql = row['sql']?.toString().trim() ?? '';
+      if (sql.isEmpty) continue;
+      if (type == 'table') {
+        final statement = sql.replaceFirst(
+          RegExp(r'^CREATE TABLE\\s+', caseSensitive: false),
+          'CREATE TABLE backup_snapshot.',
+        );
+        if (statement == sql) {
+          throw const FormatException('Не удалось прочитать структуру таблицы SQLite.');
+        }
+        tableStatements.add(statement);
+      } else if (type == 'index') {
+        final statement = sql.replaceFirstMapped(
+          RegExp(r'^CREATE (UNIQUE )?INDEX\\s+', caseSensitive: false),
+          (match) => 'CREATE ${match.group(1) ?? ''}INDEX backup_snapshot.',
+        );
+        if (statement == sql) {
+          throw const FormatException('Не удалось прочитать индекс SQLite.');
+        }
+        indexStatements.add(statement);
+      }
+    }
+
+    await database.execute(
+      'ATTACH DATABASE ? AS backup_snapshot',
+      [snapshot.path],
+    );
+    try {
+      await database.transaction((transaction) async {
+        for (final statement in tableStatements) {
+          await transaction.execute(statement);
+        }
+        for (final table in _tableOrder) {
+          await transaction.execute(
+            'INSERT INTO backup_snapshot.$table SELECT * FROM main.$table',
+          );
+        }
+        for (final statement in indexStatements) {
+          await transaction.execute(statement);
+        }
+        await transaction.execute('PRAGMA backup_snapshot.user_version = 9');
+      });
+    } finally {
+      await database.execute('DETACH DATABASE backup_snapshot');
     }
   }
 
