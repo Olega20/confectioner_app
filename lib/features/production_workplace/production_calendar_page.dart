@@ -74,13 +74,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
   bool _statusRefreshInProgress = false;
+  bool _remoteRecoveryStarted = false;
 
   @override
   void initState() {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
-    unawaited(_resumePendingRemoteOperations());
     _historyScrollController.addListener(_onHistoryScroll);
     _statusRefreshTimer = Timer.periodic(
       const Duration(seconds: 30),
@@ -347,6 +347,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         // Quantity reconciliation starts only after cached records are on
         // screen. It is deliberately independent from the initial load.
         unawaited(_checkSyncedQuantities(_records));
+        if (!_remoteRecoveryStarted) {
+          _remoteRecoveryStarted = true;
+          unawaited(_resumePendingRemoteOperations());
+        }
       }
     }
   }
