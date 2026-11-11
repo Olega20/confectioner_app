@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -13,6 +12,8 @@ import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_history_record.dart';
 import 'production_calendar_record_details_dialog.dart';
+import 'production_calendar_quantity_reconciliation.dart';
+import 'production_calendar_history_list.dart';
 import 'production_workplace_sync_service.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -262,18 +263,18 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
               await _syncService.getCurrentProcessingProducts(item);
           _currentProcessingProducts[documentId] = remoteProducts;
           _processingQuantityErrors.remove(itemId);
-          final differs = _processingProductsMismatch(item, remoteProducts);
+          final differs = ProductionCalendarQuantityReconciliation.productsMismatch(item, remoteProducts);
           if (differs && _notifiedMismatchItemIds.add(itemId)) {
-            final config = _decodeConfig(item['config_json']);
+            final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
             final multiplier =
                 (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
             final expected = item['item_type']?.toString() == 'processing'
                 ? (config['outputs'] as List? ?? const [])
                     .whereType<Map>()
                     .map((output) => '${output['productName'] ?? 'Продукция'} — '
-                        '${_formatQuantity(output['quantity'], output['unit'])}')
+                        '${ProductionCalendarQuantityReconciliation.formatQuantity(output['quantity'], output['unit'])}')
                     .join(', ')
-                : _formatQuantity(
+                : ProductionCalendarQuantityReconciliation.formatQuantity(
                     (item['quantity'] as num? ?? 0) * multiplier,
                     multiplier == 1
                         ? item['quantity_unit']
@@ -287,7 +288,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                         ? assortment['name']?.toString() ?? 'Продукция'
                         : 'Продукция';
                     final unit = ((assortment as Map?)?['uom'] as Map?)?['name'];
-                    return '$name — ${_formatQuantity(product['quantity'], unit)}';
+                    return '$name — ${ProductionCalendarQuantityReconciliation.formatQuantity(product['quantity'], unit)}';
                   }).join(', ');
             unawaited(
               ProductionWorkplaceNotifications.instance.showMismatchNotification(
@@ -492,66 +493,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
-  String _formatQuantity(Object? quantity, Object? unit) {
-    final value = quantity is num ? quantity.toDouble() : double.tryParse('$quantity') ?? 0;
-    final formatted = (value - value.roundToDouble()).abs() < 0.000001
-        ? value.round().toString()
-        : value.toStringAsFixed(3).replaceFirst(RegExp(r'\.0+$'), '');
-    return '$formatted ${unit?.toString() ?? ''}'.trim();
-  }
-
-  bool _processingProductsMismatch(
-    Map<String, dynamic> item,
-    List<Map<String, dynamic>> remoteProducts,
-  ) {
-    if (remoteProducts.isEmpty) return true;
-    final config = _decodeConfig(item['config_json']);
-    if (item['item_type']?.toString() == 'processing') {
-      final expectedOutputs = (config['outputs'] as List? ?? const []);
-      if (expectedOutputs.length != remoteProducts.length) return true;
-    }
-    return remoteProducts.any(
-      (product) => _processingQuantityDiffers(item, product),
-    );
-  }
-
-  bool _processingQuantityDiffers(
-    Map<String, dynamic> item,
-    Map<String, dynamic> remoteProduct,
-  ) {
-    final config = _decodeConfig(item['config_json']);
-    var expectedQuantity =
-        ((item['quantity'] as num?)?.toDouble() ?? 0) *
-            ((config['piecesPerWhole'] as num?)?.toDouble() ?? 1);
-    if (item['item_type']?.toString() == 'processing') {
-      final assortment = remoteProduct['assortment'];
-      final meta = assortment is Map ? assortment['meta'] : null;
-      final href = meta is Map ? meta['href']?.toString() ?? '' : '';
-      final productIdParts =
-          href.split('/').where((part) => part.isNotEmpty).toList();
-      final remoteProductId =
-          productIdParts.isEmpty ? '' : productIdParts.last;
-      final outputs = (config['outputs'] as List? ?? const [])
-          .whereType<Map>()
-          .map((output) => Map<String, dynamic>.from(output))
-          .toList();
-      final matchingOutput = outputs.cast<Map<String, dynamic>?>().firstWhere(
-            (output) =>
-                output != null &&
-                output['productId']?.toString() == remoteProductId,
-            orElse: () => null,
-          );
-      if (matchingOutput == null) return true;
-      expectedQuantity =
-          (matchingOutput['quantity'] as num?)?.toDouble() ?? 0;
-    }
-    final remoteQuantity =
-        (remoteProduct['quantity'] as num?)?.toDouble() ??
-            double.tryParse(remoteProduct['quantity']?.toString() ?? '') ??
-            0;
-    return (expectedQuantity - remoteQuantity).abs() > 0.000001;
-  }
-
   String _statusText(Map<String, dynamic> record) {
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         (record['items'] as List? ?? const []).any(
@@ -578,7 +519,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       final item = Map<String, dynamic>.from(rawItem);
       final remoteProducts = _currentProcessingProducts[documentId]!;
       if (remoteProducts.isEmpty) return true;
-      final config = _decodeConfig(item['config_json']);
+      final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
       final expectedOutputs = (config['outputs'] as List? ?? const []);
       if (item['item_type']?.toString() == 'processing' &&
           expectedOutputs.length != remoteProducts.length) {
@@ -1306,69 +1247,18 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   Widget _buildHistoryList(List<Map<String, dynamic>> records) {
-    if (records.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(28),
-          child: Text('История работ пока пуста.', textAlign: TextAlign.center),
-        ),
-      );
-    }
-
-    final grouped = <String, List<Map<String, dynamic>>>{};
-    for (final record in records) {
-      final key = record['work_date']?.toString() ?? '';
-      grouped.putIfAbsent(key, () => <Map<String, dynamic>>[]).add(record);
-    }
-    final dates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
-
-    return RefreshIndicator(
+    return ProductionCalendarHistoryList(
+      records: records,
+      scrollController: _historyScrollController,
       onRefresh: _load,
-      child: ListView(
-        controller: _historyScrollController,
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        children: [
-          for (final dateKey in dates) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.calendar_today_outlined,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    DateTime.tryParse(dateKey) == null
-                        ? dateKey
-                        : _displayDate(DateTime.parse(dateKey)),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            for (final record in grouped[dateKey]!)
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ProductionCalendarHistoryRecord(
-                  record: record,
-                  statusText: _statusText(record),
-                  formatQuantity: _formatQuantity,
-                  onTap: () => _showRecord(record),
-                ),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ],
-      ),
+      statusText: _statusText,
+      formatQuantity: ProductionCalendarQuantityReconciliation.formatQuantity,
+      displayDate: _displayDate,
+      onRecordTap: _showRecord,
+      loadingMore: _historyLoadingMore,
+      hasMore: _historyHasMore,
     );
   }
-
-
 
   Future<void> _toggleListMode() async {
     setState(() => _listMode = !_listMode);
