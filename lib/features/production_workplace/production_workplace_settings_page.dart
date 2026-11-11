@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
 import 'production_hue_color_wheel.dart';
+import 'production_settings_backup_section.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import '../moysklad/moysklad_settings_page.dart';
@@ -774,37 +775,10 @@ class _ProductionWorkplaceSettingsPageState
                   ),
                 ),
                 const SizedBox(height: 20),
-                Text(
-                  'Резервная копия данных',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Сохранить полную копию локальной базы: историю производства, списки, настройки и статусы синхронизации. Токен МойСклад хранится отдельно и в файл не включается.',
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.backup_outlined),
-                        title: const Text('Создать резервную копию базы'),
-                        subtitle: const Text('Согласованный снимок SQLite в формате DB'),
-                        enabled: !_saving,
-                        onTap: _saving ? null : _exportDatabaseBackup,
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.restore_page_outlined),
-                        title: const Text('Восстановить из резервной копии'),
-                        subtitle: const Text('Заменить локальные данные из файла DB'),
-                        enabled: !_saving,
-                        onTap: _saving ? null : _importDatabaseBackup,
-                      ),
-                    ],
-                  ),
+                ProductionSettingsBackupSection(
+                  busy: _saving,
+                  onExport: _exportDatabaseBackup,
+                  onImport: _importDatabaseBackup,
                 ),
                 const SizedBox(height: 20),
                 if (widget.developerMode) ...[
