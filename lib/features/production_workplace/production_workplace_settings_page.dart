@@ -11,6 +11,7 @@ import '../../app_theme.dart';
 import 'production_hue_color_wheel.dart';
 import 'production_settings_backup_section.dart';
 import 'production_settings_notifications_section.dart';
+import 'production_settings_entity_identity.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import '../moysklad/moysklad_settings_page.dart';
@@ -62,42 +63,6 @@ class _ProductionWorkplaceSettingsPageState
   bool _mismatchNotificationsEnabled = true;
   int _firstReminderMinutes = 15;
   int _repeatReminderMinutes = 120;
-
-  String _organizationIdOf(Map<String, dynamic> organization) {
-    final id = organization['id']?.toString().trim() ?? '';
-    if (id.isNotEmpty) return id;
-    final meta = organization['meta'];
-    if (meta is Map) {
-      final href = meta['href']?.toString() ?? '';
-      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-      if (parts.isNotEmpty) return parts.last;
-    }
-    return '';
-  }
-
-  String _entityIdOf(Map<String, dynamic> entity) {
-    final id = entity['id']?.toString().trim() ?? '';
-    if (id.isNotEmpty) return id;
-    final meta = entity['meta'];
-    if (meta is Map) {
-      final href = meta['href']?.toString() ?? '';
-      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-      if (parts.isNotEmpty) return parts.last;
-    }
-    return '';
-  }
-
-  String _storeIdOf(Map<String, dynamic> store) {
-    final id = store['id']?.toString().trim() ?? '';
-    if (id.isNotEmpty) return id;
-    final meta = store['meta'];
-    if (meta is Map) {
-      final href = meta['href']?.toString() ?? '';
-      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-      if (parts.isNotEmpty) return parts.last;
-    }
-    return '';
-  }
 
   @override
   void initState() {
@@ -303,7 +268,7 @@ class _ProductionWorkplaceSettingsPageState
         _channel,
       );
       final selected = _organizations.where(
-        (organization) => _organizationIdOf(organization) == _organizationId,
+        (organization) => ProductionSettingsEntityIdentity.organizationId(organization) == _organizationId,
       );
       final selectedName = selected.isNotEmpty
           ? selected.first['name']?.toString() ?? ''
@@ -317,7 +282,7 @@ class _ProductionWorkplaceSettingsPageState
         selectedName,
       );
       final selectedCounterparty = _counterparties.where(
-        (item) => _entityIdOf(item) == _counterpartyId,
+        (item) => ProductionSettingsEntityIdentity.entityId(item) == _counterpartyId,
       );
       final counterpartyName = selectedCounterparty.isNotEmpty
           ? selectedCounterparty.first['name']?.toString() ?? ''
@@ -331,7 +296,7 @@ class _ProductionWorkplaceSettingsPageState
         counterpartyName,
       );
       final selectedPriceType = _priceTypes.where(
-        (item) => _entityIdOf(item) == _priceTypeId,
+        (item) => ProductionSettingsEntityIdentity.entityId(item) == _priceTypeId,
       );
       final priceTypeName = selectedPriceType.isNotEmpty
           ? selectedPriceType.first['name']?.toString() ?? ''
@@ -346,7 +311,7 @@ class _ProductionWorkplaceSettingsPageState
       );
       String selectedStoreName(List<Map<String, dynamic>> stores, String? id, String fallback) {
         for (final store in stores) {
-          if (_storeIdOf(store) == id) return store['name']?.toString() ?? '';
+          if (ProductionSettingsEntityIdentity.storeId(store) == id) return store['name']?.toString() ?? '';
         }
         return fallback;
       }
@@ -602,7 +567,7 @@ class _ProductionWorkplaceSettingsPageState
     final organizationExists = _organizationId != null &&
         _organizations.any(
           (organization) =>
-              _organizationIdOf(organization) == _organizationId,
+              ProductionSettingsEntityIdentity.organizationId(organization) == _organizationId,
         );
 
     return Scaffold(
@@ -843,9 +808,9 @@ class _ProductionWorkplaceSettingsPageState
                         ),
                       ),
                     for (final organization in _organizations)
-                      if (_organizationIdOf(organization).isNotEmpty)
+                      if (ProductionSettingsEntityIdentity.organizationId(organization).isNotEmpty)
                         DropdownMenuItem<String?>(
-                          value: _organizationIdOf(organization),
+                          value: ProductionSettingsEntityIdentity.organizationId(organization),
                           child: Text(
                             organization['name']?.toString() ??
                                 'Без названия',
@@ -878,15 +843,15 @@ class _ProductionWorkplaceSettingsPageState
                       child: Text('Не выбран'),
                     ),
                     if (_counterpartyId != null &&
-                        !_counterparties.any((item) => _entityIdOf(item) == _counterpartyId))
+                        !_counterparties.any((item) => ProductionSettingsEntityIdentity.entityId(item) == _counterpartyId))
                       DropdownMenuItem<String?>(
                         value: _counterpartyId,
                         child: Text(_counterpartyName.isEmpty ? 'Сохранённый контрагент' : _counterpartyName),
                       ),
                     for (final item in _counterparties)
-                      if (_entityIdOf(item).isNotEmpty)
+                      if (ProductionSettingsEntityIdentity.entityId(item).isNotEmpty)
                         DropdownMenuItem<String?>(
-                          value: _entityIdOf(item),
+                          value: ProductionSettingsEntityIdentity.entityId(item),
                           child: Text(item['name']?.toString() ?? 'Без названия', overflow: TextOverflow.ellipsis),
                         ),
                   ],
@@ -914,15 +879,15 @@ class _ProductionWorkplaceSettingsPageState
                       child: Text('Не выбран'),
                     ),
                     if (_priceTypeId != null &&
-                        !_priceTypes.any((item) => _entityIdOf(item) == _priceTypeId))
+                        !_priceTypes.any((item) => ProductionSettingsEntityIdentity.entityId(item) == _priceTypeId))
                       DropdownMenuItem<String?>(
                         value: _priceTypeId,
                         child: Text(_priceTypeName.isEmpty ? 'Сохранённый прайс' : _priceTypeName),
                       ),
                     for (final item in _priceTypes)
-                      if (_entityIdOf(item).isNotEmpty)
+                      if (ProductionSettingsEntityIdentity.entityId(item).isNotEmpty)
                         DropdownMenuItem<String?>(
-                          value: _entityIdOf(item),
+                          value: ProductionSettingsEntityIdentity.entityId(item),
                           child: Text(item['name']?.toString() ?? 'Без названия', overflow: TextOverflow.ellipsis),
                         ),
                   ],
@@ -954,15 +919,15 @@ class _ProductionWorkplaceSettingsPageState
                       child: Text('Не выбран'),
                     ),
                     if (_productsStoreId != null &&
-                        !_stores.any((store) => _storeIdOf(store) == _productsStoreId))
+                        !_stores.any((store) => ProductionSettingsEntityIdentity.storeId(store) == _productsStoreId))
                       DropdownMenuItem<String?>(
                         value: _productsStoreId,
                         child: Text(_productsStoreName.isEmpty ? 'Сохранённый склад' : _productsStoreName),
                       ),
                     for (final store in _stores)
-                      if (_storeIdOf(store).isNotEmpty)
+                      if (ProductionSettingsEntityIdentity.storeId(store).isNotEmpty)
                         DropdownMenuItem<String?>(
-                          value: _storeIdOf(store),
+                          value: ProductionSettingsEntityIdentity.storeId(store),
                           child: Text(store['name']?.toString() ?? 'Склад', overflow: TextOverflow.ellipsis),
                         ),
                   ],
@@ -983,15 +948,15 @@ class _ProductionWorkplaceSettingsPageState
                       child: Text('Не выбран'),
                     ),
                     if (_materialsStoreId != null &&
-                        !_stores.any((store) => _storeIdOf(store) == _materialsStoreId))
+                        !_stores.any((store) => ProductionSettingsEntityIdentity.storeId(store) == _materialsStoreId))
                       DropdownMenuItem<String?>(
                         value: _materialsStoreId,
                         child: Text(_materialsStoreName.isEmpty ? 'Сохранённый склад' : _materialsStoreName),
                       ),
                     for (final store in _stores)
-                      if (_storeIdOf(store).isNotEmpty)
+                      if (ProductionSettingsEntityIdentity.storeId(store).isNotEmpty)
                         DropdownMenuItem<String?>(
-                          value: _storeIdOf(store),
+                          value: ProductionSettingsEntityIdentity.storeId(store),
                           child: Text(store['name']?.toString() ?? 'Склад', overflow: TextOverflow.ellipsis),
                         ),
                   ],
