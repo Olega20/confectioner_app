@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+
+import 'production_calendar_quantity_reconciliation.dart';
+
+/// Shared presentation rules for production sync and reconciliation states.
+class ProductionCalendarStatusPresenter {
+  const ProductionCalendarStatusPresenter._();
+
+  static String statusText(
+    Map<String, dynamic> record, {
+    required bool Function(int itemId) isQuantityChecking,
+    required Map<String, List<Map<String, dynamic>>> currentProducts,
+  }) {
+    final items = (record['items'] as List? ?? const []);
+    final hasDeletedOperations = record['has_deleted_operations'] == true ||
+        items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
+    if (hasDeletedOperations) return 'Ошибка синхронизации';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Сверяем';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
+    if (items.any((item) =>
+        item is Map &&
+        item['id'] is int &&
+        isQuantityChecking(item['id'] as int))) {
+      return 'Сверяем';
+    }
+    if (items.any((rawItem) {
+      if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
+        return false;
+      }
+      final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
+      if (documentId.isEmpty || !currentProducts.containsKey(documentId)) {
+        return false;
+      }
+      final item = Map<String, dynamic>.from(rawItem);
+      final remoteProducts = currentProducts[documentId]!;
+      if (remoteProducts.isEmpty) return true;
+      final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
+      final expectedOutputs = (config['outputs'] as List? ?? const []);
+      if (item['item_type']?.toString() == 'processing' &&
+          expectedOutputs.length != remoteProducts.length) {
+        return true;
+      }
+      return remoteProducts.any(
+        (product) => ProductionCalendarQuantityReconciliation.quantityDiffers(item, product),
+      );
+    })) {
+      return 'Не совпадает';
+    }
+
+    switch (record['sync_status']?.toString()) {
+      case 'checking':
+        return 'Сверяем';
+      case 'sending':
+        return 'Отправляем';
+      case 'synced':
+        return 'Синхронизировано';
+      case 'error':
+        return 'Ошибка синхронизации';
+      case 'pending':
+      case 'local':
+        return 'Не синхронизировано';
+      case 'not_required':
+        return 'Без документа МойСклад';
+      default:
+        return 'Локальная запись';
+    }
+  }
+
+  static String itemSyncText(
+    Map<String, dynamic> item, {
+    required bool Function(int itemId) isQuantityChecking,
+  }) {
+    final itemId = item['id'] as int?;
+    if (itemId != null && isQuantityChecking(itemId)) return 'Сверяем';
+    switch (item['sync_status']?.toString()) {
+      case 'synced':
+        return 'Проведено в МойСклад';
+      case 'error':
+        return 'Ошибка отправки';
+      case 'deleted':
+        return 'Ошибка синхронизации: документ удалён в МойСклад';
+      case 'pending_check':
+      case 'checking':
+        return 'Сверяем';
+      case 'sending':
+        return 'Отправляем';
+      case 'pending':
+      case 'pending_update':
+      case 'local':
+        return 'Ожидает отправки';
+      case 'not_required':
+        return 'Без документа МойСклад';
+      default:
+        return 'Ещё не отправлено';
+    }
+  }
+
+  static Color itemSyncColor(BuildContext context, Map<String, dynamic> item) {
+    final colors = Theme.of(context).colorScheme;
+    switch (item['sync_status']?.toString()) {
+      case 'synced':
+        return colors.primary;
+      case 'error':
+      case 'deleted':
+        return colors.error;
+      case 'pending_check':
+      case 'checking':
+      case 'sending':
+        return colors.tertiary;
+      default:
+        return colors.onSurfaceVariant;
+    }
+  }
+
+  static Color statusColor(
+    BuildContext context,
+    Map<String, dynamic> record, {
+    required String status,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    if (status == 'Не совпадает') return colors.error;
+    final items = (record['items'] as List? ?? const []);
+    final hasDeletedOperations = record['has_deleted_operations'] == true ||
+        items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
+    if (hasDeletedOperations) return colors.error;
+    switch (record['sync_status']?.toString()) {
+      case 'error':
+        return colors.error;
+      case 'pending':
+      case 'local':
+      case 'sending':
+      case 'checking':
+        return colors.tertiary;
+      case 'synced':
+        return Colors.green;
+      default:
+        return colors.primary;
+    }
+  }
+}
