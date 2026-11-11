@@ -111,6 +111,8 @@ class MoySkladApiClient {
   static DateTime? _lastRequestStartedAt;
   static const _minimumRequestInterval = Duration(milliseconds: 350);
 
+  final Map<String, Future<void>> _catalogRefreshes = <String, Future<void>>{};
+
   Future<bool> get isConfigured async =>
       (await _readAccessToken())?.trim().isNotEmpty ?? false;
 
@@ -490,12 +492,30 @@ class MoySkladApiClient {
     return null;
   }
 
-  Future<void> _refreshCachedMap(String path) async {
-    try {
-      await _getCachedMap(path);
-    } catch (_) {
-      // Keep the stale local snapshot when the background refresh fails.
-    }
+  Future<void> _refreshCachedMap(String path) {
+    return _runCatalogRefresh('map:$path', () async {
+      try {
+        await _getCachedMap(path);
+      } catch (_) {
+        // Keep the stale local snapshot when the background refresh fails.
+      }
+    });
+  }
+
+  Future<void> _runCatalogRefresh(
+    String key,
+    Future<void> Function() refresh,
+  ) {
+    final active = _catalogRefreshes[key];
+    if (active != null) return active;
+    late final Future<void> task;
+    task = refresh().whenComplete(() {
+      if (identical(_catalogRefreshes[key], task)) {
+        _catalogRefreshes.remove(key);
+      }
+    });
+    _catalogRefreshes[key] = task;
+    return task;
   }
 
   Future<Map<String, dynamic>> _getCachedMap(
@@ -524,12 +544,14 @@ class MoySkladApiClient {
     }
   }
 
-  Future<void> _refreshCatalogRows(String path, int pageSize) async {
-    try {
-      await _getRows(path, pageSize: pageSize, cacheOffline: true);
-    } catch (_) {
-      // Keep the stale local snapshot when the background refresh fails.
-    }
+  Future<void> _refreshCatalogRows(String path, int pageSize) {
+    return _runCatalogRefresh('rows:$path:$pageSize', () async {
+      try {
+        await _getRows(path, pageSize: pageSize, cacheOffline: true);
+      } catch (_) {
+        // Keep the stale local snapshot when the background refresh fails.
+      }
+    });
   }
 
   Future<List<Map<String, dynamic>>> _getRows(
