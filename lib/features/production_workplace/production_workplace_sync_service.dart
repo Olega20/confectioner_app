@@ -353,6 +353,16 @@ class ProductionWorkplaceSyncService {
         failedCount: 1,
       );
     }
+    final deletionState = _text(record['deletion_state']);
+    if (deletionState.isNotEmpty && deletionState != 'active') {
+      return const ProductionSyncResult(
+        success: true,
+        message: 'Синхронизация пропущена: для записи уже начато удаление.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+      );
+    }
 
     final employeeName = _text(record['employee_name']);
     final employeeRole = _text(record['employee_role']);

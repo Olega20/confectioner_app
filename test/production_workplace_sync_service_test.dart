@@ -26,6 +26,41 @@ void main() {
     await helper.close();
   });
 
+  test('does not sync a record after its deletion has started', () async {
+    final recordId = await createWriteoffRecord();
+    await repository.beginRecordDeletion(recordId);
+    var requestCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requestCount++;
+        throw StateError('No remote request is expected for a deleting record');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncRecord(recordId);
+
+    expect(result.success, isTrue);
+    expect(result.skippedCount, 1);
+    expect(result.sentCount, 0);
+    expect(requestCount, 0);
+    expect(
+      (await repository.getRecordById(recordId))?['deletion_state'],
+      'pending',
+    );
+  });
+
   test('typed sync scopes select only their own item types', () {
     expect(
       ProductionSyncScope.production.includesItemType('production'),
