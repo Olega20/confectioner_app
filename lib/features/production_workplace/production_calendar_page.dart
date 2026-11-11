@@ -38,8 +38,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   late final ProductionCalendarQuantityReconciliationService
       _quantityReconciliation =
       ProductionCalendarQuantityReconciliationService(
-    syncService: _syncService,
-    notifications: ProductionWorkplaceNotifications.instance,
+    gateway: ProductionWorkplaceReconciliationGateway(
+      syncService: _syncService,
+      notifications: ProductionWorkplaceNotifications.instance,
+    ),
     onChanged: () {
       if (mounted) setState(() {});
     },
