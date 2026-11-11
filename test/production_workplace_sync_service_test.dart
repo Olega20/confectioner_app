@@ -142,8 +142,12 @@ void main() {
     );
     final service = ProductionWorkplaceSyncService(repository: repository, api: api);
 
-    final failedWriteoff = await service.syncWriteoffRecord(recordId);
-    final successfulProduction = await service.syncProductionRecord(recordId);
+    final results = await Future.wait([
+      service.syncWriteoffRecord(recordId),
+      service.syncProductionRecord(recordId),
+    ]);
+    final failedWriteoff = results[0];
+    final successfulProduction = results[1];
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
 
@@ -216,8 +220,12 @@ void main() {
     );
     final service = ProductionWorkplaceSyncService(repository: repository, api: api);
 
-    final failedProduction = await service.syncProductionRecord(recordId);
-    final successfulWriteoff = await service.syncWriteoffRecord(recordId);
+    final results = await Future.wait([
+      service.syncProductionRecord(recordId),
+      service.syncWriteoffRecord(recordId),
+    ]);
+    final failedProduction = results[0];
+    final successfulWriteoff = results[1];
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
 
