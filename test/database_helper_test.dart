@@ -58,13 +58,14 @@ void main() {
       names,
       containsAll([
         'idx_production_record_items_sync_status',
+        'idx_production_record_items_scope_sync',
         'idx_production_reports_status',
         'idx_production_sync_locks_scope',
       ]),
     );
   });
 
-  test('migrates a version 4 database to version 6 scoped sync locks', () async {
+  test('migrates a version 4 database to version 7 scoped sync locks', () async {
     final directory =
         await Directory.systemTemp.createTemp('confectioner_migration_');
     final path = '${directory.path}/confectioner.db';
