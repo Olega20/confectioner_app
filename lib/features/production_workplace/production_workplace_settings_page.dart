@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
 import 'production_settings_backup_section.dart';
+import 'production_settings_entity_identity.dart';
 import 'production_settings_notifications_section.dart';
 import 'production_settings_appearance_section.dart';
 import 'production_settings_defaults_section.dart';
