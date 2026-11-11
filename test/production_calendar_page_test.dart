@@ -44,6 +44,15 @@ void main() {
     );
   }
 
+  Future<void> pumpUntilCalendarUpdates(WidgetTester tester) async {
+    // The page owns a periodic status timer and can keep an indeterminate
+    // progress animation alive. Advance a bounded number of frames instead
+    // of waiting for the entire widget tree to become animation-free.
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
   Future<void> pumpCalendar(WidgetTester tester, DateTime date) async {
     await tester.pumpWidget(MaterialApp(
       home: ProductionCalendarPage(
@@ -52,7 +61,7 @@ void main() {
         syncService: ProductionWorkplaceSyncService(repository: repository),
       ),
     ));
-    await tester.pumpAndSettle();
+    await pumpUntilCalendarUpdates(tester);
   }
 
   testWidgets('selected date filters calendar records while history shows all dates', (tester) async {
