@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../../app_theme.dart';
 import 'production_hue_color_wheel.dart';
 import 'production_settings_backup_section.dart';
+import 'production_settings_notifications_section.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import '../moysklad/moysklad_settings_page.dart';
@@ -688,91 +689,21 @@ class _ProductionWorkplaceSettingsPageState
                     );
                   },
                 ),
-                Text(
-                  'Уведомления о синхронизации',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Напоминать о неотправленных работах'),
-                          subtitle: const Text('В уведомлении будет кнопка синхронизации с МойСклад.'),
-                          value: _notificationsEnabled,
-                          onChanged: (value) => setState(
-                            () => _notificationsEnabled = value,
-                          ),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Уведомлять о расхождениях с МойСклад'),
-                          value: _mismatchNotificationsEnabled,
-                          onChanged: _notificationsEnabled
-                              ? (value) => setState(
-                                    () => _mismatchNotificationsEnabled = value,
-                                  )
-                              : null,
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<int>(
-                          initialValue: _firstReminderMinutes,
-                          decoration: const InputDecoration(
-                            labelText: 'Первое напоминание',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(value: 5, child: Text('Через 5 минут')),
-                            DropdownMenuItem(value: 15, child: Text('Через 15 минут')),
-                            DropdownMenuItem(value: 30, child: Text('Через 30 минут')),
-                            DropdownMenuItem(value: 60, child: Text('Через 1 час')),
-                          ],
-                          onChanged: _notificationsEnabled
-                              ? (value) {
-                                  if (value != null) {
-                                    setState(() => _firstReminderMinutes = value);
-                                  }
-                                }
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<int>(
-                          initialValue: _repeatReminderMinutes,
-                          decoration: const InputDecoration(
-                            labelText: 'Повторное напоминание',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(value: 60, child: Text('Через 1 час')),
-                            DropdownMenuItem(value: 120, child: Text('Через 2 часа')),
-                            DropdownMenuItem(value: 360, child: Text('Через 6 часов')),
-                            DropdownMenuItem(value: 0, child: Text('Не повторять')),
-                          ],
-                          onChanged: _notificationsEnabled
-                              ? (value) {
-                                  if (value != null) {
-                                    setState(() => _repeatReminderMinutes = value);
-                                  }
-                                }
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: _saving ? null : _saveNotificationSettings,
-                            icon: const Icon(Icons.notifications_active_outlined),
-                            label: const Text('Сохранить настройки уведомлений'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                ProductionSettingsNotificationsSection(
+                  enabled: _notificationsEnabled,
+                  mismatchEnabled: _mismatchNotificationsEnabled,
+                  firstReminderMinutes: _firstReminderMinutes,
+                  repeatReminderMinutes: _repeatReminderMinutes,
+                  busy: _saving,
+                  onEnabledChanged: (value) =>
+                      setState(() => _notificationsEnabled = value),
+                  onMismatchChanged: (value) =>
+                      setState(() => _mismatchNotificationsEnabled = value),
+                  onFirstReminderChanged: (value) =>
+                      setState(() => _firstReminderMinutes = value),
+                  onRepeatReminderChanged: (value) =>
+                      setState(() => _repeatReminderMinutes = value),
+                  onSave: _saveNotificationSettings,
                 ),
                 const SizedBox(height: 20),
                 ProductionSettingsBackupSection(
