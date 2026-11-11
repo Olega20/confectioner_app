@@ -475,32 +475,6 @@ class ProductionWorkplaceNotifications {
     );
   }
 
-  Future<void> showSyncProgress(int completed, int total) async {
-    if (!await _notificationsEnabled()) return;
-    await _initializeNotifications();
-    final progress = total <= 0
-        ? 0
-        : ((completed / total) * 100).round().clamp(0, 100).toInt();
-    await _notifications.show(
-      id: _pendingNotificationId,
-      title: 'Отчёты Леруа',
-      body: 'Синхронизация: $completed из $total позиций обработано.',
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'production_workplace_sync_progress',
-          'Ход синхронизации',
-          channelDescription: 'Прогресс отправки работ и списаний в МойСклад',
-          importance: Importance.low,
-          priority: Priority.low,
-          onlyAlertOnce: true,
-          showProgress: true,
-          maxProgress: 100,
-          progress: progress,
-        ),
-      ),
-    );
-  }
-
   Future<void> showSyncFinished({
     required int sent,
     required int pending,
