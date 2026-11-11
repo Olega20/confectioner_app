@@ -2,10 +2,13 @@
 
 ## Автоматические проверки
 
-GitHub Actions запускает:
+GitHub Actions для `ai/batch-development` запускается при push, Pull Request и вручную (`workflow_dispatch`). Шаги job:
 1. flutter pub get.
-2. flutter test --reporter expanded --timeout 30s.
-3. flutter analyze.
+2. flutter analyze.
+3. flutter test --reporter expanded --timeout 30s.
+4. flutter build apk --debug.
+
+Job ограничен 20 минутами. Исторический CI #595 ниже не является подтверждением текущего HEAD; актуальный результат фиксируется только по завершённому run.
 
 
 Каждый тест имеет ограничение времени 30 секунд. В последнем подтверждённом CI #595 (`46f07599b343be00153f1b34720400bf806df24f`) успешно завершились 84 теста; `flutter analyze` сообщил `No issues found!`: https://github.com/Olega20/confectioner_app/actions/runs/43058218875. Число тестов необходимо сверять с каждым новым итоговым CI. Никакие тесты не обращаются к рабочему аккаунту МойСклад: сетевые ответы подменяются тестовым транспортом.
