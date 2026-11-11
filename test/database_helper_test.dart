@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
 
 void main() {
   late DatabaseHelper helper;
@@ -123,6 +124,17 @@ void main() {
     final legacyLocks = await migrated.query('production_sync_locks');
     expect(legacyLocks.single['sync_scope'], 'all');
     expect(legacyLocks.single['owner_token'], 'legacy-worker');
+    final migratedRepository = ProductionWorkplaceRepository(
+      databaseHelper: migratedHelper,
+    );
+    expect(
+      await migratedRepository.tryAcquireSyncLock(
+        7,
+        ownerToken: 'new-production-worker',
+        syncScope: 'production',
+      ),
+      isFalse,
+    );
 
     await migratedHelper.close();
     await directory.delete(recursive: true);
