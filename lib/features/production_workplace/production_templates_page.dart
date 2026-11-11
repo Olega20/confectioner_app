@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
+import 'production_template_state_widgets.dart';
 import 'production_personal_works_page.dart';
 import 'production_workplace_repository.dart';
 
@@ -665,11 +666,11 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? _ErrorState(message: _error!, onRetry: _load)
+              ? ProductionTemplateErrorState(message: _error!, onRetry: _load)
               : _templates.isEmpty &&
                       (!_supportsPersonalTechCards || cards.isEmpty) &&
                       widget.templateType != 'production'
-                  ? _EmptyState(
+                  ? ProductionTemplateEmptyState(
                       icon: isWriteoff
                           ? Icons.playlist_remove_outlined
                           : Icons.playlist_add_check_outlined,
@@ -1889,71 +1890,6 @@ class _ProductionTemplateEditorPageState
                 ),
               ],
             ),
-    );
-  }
-}
-
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message, required this.onRetry});
-
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 44),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Повторить')),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onCreate,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 54, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 14),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(subtitle, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onCreate,
-              icon: const Icon(Icons.add),
-              label: const Text('Создать список'),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
