@@ -11,6 +11,7 @@ import 'production_workplace_notifications.dart';
 import 'production_workplace_repository.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
+import 'production_calendar_history_record.dart';
 import 'production_workplace_sync_service.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -1448,7 +1449,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             for (final record in grouped[dateKey]!)
               Card(
                 clipBehavior: Clip.antiAlias,
-                child: _buildHistoryRecord(context, record),
+                child: ProductionCalendarHistoryRecord(
+                  record: record,
+                  statusText: _statusText(record),
+                  formatQuantity: _formatQuantity,
+                  onTap: () => _showRecord(record),
+                ),
               ),
             const SizedBox(height: 8),
           ],
@@ -1457,57 +1463,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     );
   }
 
-  Widget _buildHistoryRecord(
-    BuildContext context,
-    Map<String, dynamic> record,
-  ) {
-    final items = (record['items'] as List? ?? const [])
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => _showRecord(record),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              record['title']?.toString() ?? 'Работа',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              '${record['employee_role'] ?? ''} ${record['employee_name'] ?? ''} • '
-              '${items.length} поз. • ${_statusText(record)}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            for (final item in items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.check_circle_outline, size: 17),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${item['item_name'] ?? item['moysklad_plan_name'] ?? 'Работа'} — '
-                        '${_formatQuantity(item['quantity'], item['quantity_unit'])}',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+
 
   Future<void> _toggleListMode() async {
     setState(() => _listMode = !_listMode);
