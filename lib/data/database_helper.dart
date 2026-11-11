@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 7,
+      version: 8,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -96,6 +96,14 @@ class DatabaseHelper {
         if (oldVersion < 7) {
           await db.execute(
             'CREATE INDEX idx_production_record_items_scope_sync ON production_record_items(sync_status, item_type, record_id)',
+          );
+        }
+        if (oldVersion < 8) {
+          await db.execute(
+            'CREATE INDEX idx_production_records_calendar_order ON production_records(work_date DESC, created_at DESC, id DESC)',
+          );
+          await db.execute(
+            'CREATE INDEX idx_production_record_items_plan_lookup ON production_record_items(moysklad_plan_id, item_type, record_id)',
           );
         }
       },
@@ -184,6 +192,10 @@ class DatabaseHelper {
       ON production_records(work_date DESC, id DESC)
     ''');
     await db.execute('''
+      CREATE INDEX idx_production_records_calendar_order
+      ON production_records(work_date DESC, created_at DESC, id DESC)
+    ''');
+    await db.execute('''
       CREATE INDEX idx_production_records_original_work_date
       ON production_records(original_work_date, record_type)
     ''');
@@ -228,6 +240,10 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_production_record_items_scope_sync
       ON production_record_items(sync_status, item_type, record_id)
+    ''');
+    await db.execute('''
+      CREATE INDEX idx_production_record_items_plan_lookup
+      ON production_record_items(moysklad_plan_id, item_type, record_id)
     ''');
 
     await db.execute('''
