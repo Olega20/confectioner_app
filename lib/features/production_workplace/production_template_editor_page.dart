@@ -6,6 +6,7 @@ import '../../features/moysklad/moysklad_api_client.dart';
 import '../../utils/smart_search.dart';
 import 'production_entry_page.dart';
 import 'production_workplace_repository.dart';
+import 'production_template_catalog_item_tile.dart';
 
 class ProductionTemplateEditorPage extends StatefulWidget {
   const ProductionTemplateEditorPage({
@@ -969,34 +970,15 @@ class _ProductionTemplateEditorPageState
                             final id = _remoteId(row);
                             if (id.isEmpty) return const SizedBox.shrink();
                             final selected = _selected.containsKey(id);
-                            return Card(
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 4,
-                              ),
-                              child: ListTile(
-                                leading: Checkbox(
-                                  value: selected,
-                                  onChanged: (value) => _toggleCatalogRow(row, selected: value == true),
-                                ),
-                                title: Text(row['name']?.toString() ?? 'Без названия'),
-                                subtitle: Text(
-                                  [
-                                    if ((row['code']?.toString() ?? '').isNotEmpty)
-                                      'Код: ${row['code']}',
-                                    if (selected)
-                                      'Коэффициент: ${(_selected[id]!['config'] as Map)['piecesPerWhole'] ?? 1}',
-                                  ].join(' • '),
-                                ),
-                                trailing: selected
-                                    ? IconButton(
-                                        tooltip: 'Настроить позицию',
-                                        onPressed: () => _configureItem(id),
-                                        icon: const Icon(Icons.tune),
-                                      )
-                                    : null,
-                                onTap: () => _toggleCatalogRow(row, selected: !selected),
-                              ),
+                            return ProductionTemplateCatalogItemTile(
+                              item: row,
+                              selected: selected,
+                              coefficient: selected
+                                  ? (_selected[id]!['config'] as Map)['piecesPerWhole']
+                                  : null,
+                              onSelectionChanged: (value) =>
+                                  _toggleCatalogRow(row, selected: value),
+                              onConfigure: () => _configureItem(id),
                             );
                           },
                         ),
