@@ -32,9 +32,25 @@ class ProductionRemoteOperationService {
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
 
+  final Set<String> _activeOperationKeys = <String>{};
+
+  /// Serializes duplicate attempts for the same local item in this process.
+  Future<void> deleteRecordItemDocument({
+    required int recordId,
+    required Map<String, dynamic> item,
+  }) async {
+    final key = '$recordId:${item['id']}';
+    if (!_activeOperationKeys.add(key)) return;
+    try {
+      await _deleteRecordItemDocument(recordId: recordId, item: item);
+    } finally {
+      _activeOperationKeys.remove(key);
+    }
+  }
+
   /// Removes one item and its MoySklad document position without touching
   /// the other positions in a grouped write-off document.
-  Future<void> deleteRecordItemDocument({
+  Future<void> _deleteRecordItemDocument({
     required int recordId,
     required Map<String, dynamic> item,
   }) async {
