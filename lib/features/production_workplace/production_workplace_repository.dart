@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../../data/database_helper.dart';
+import 'production_item_sync_status.dart';
 
 /// Local-first storage for the production workplace.
 ///
@@ -715,34 +716,28 @@ class ProductionWorkplaceRepository {
         whereArgs: [recordId],
       );
       final statuses = rows
-          .map((row) => row['sync_status']?.toString() ?? 'local')
+          .map((row) => ProductionItemSyncStatus.fromStorage(row['sync_status'] ?? 'local'))
           .toList();
       final errors = rows
           .map((row) => row['sync_error']?.toString().trim() ?? '')
           .where((value) => value.isNotEmpty)
           .toSet()
           .toList();
-      final hasError = statuses.contains('error') || statuses.contains('deleted');
-      final hasPending = statuses.any((status) =>
-          status == 'local' ||
-          status == 'sending' ||
-          status == 'checking' ||
-          status == 'pending' ||
-          status == 'pending_update' ||
-          status == 'pending_check');
-      final allNotRequired =
-          statuses.isNotEmpty && statuses.every((status) => status == 'not_required');
+      final hasError = statuses.any((status) => status.isTerminalFailure);
+      final hasPending = statuses.any((status) => status.isIncomplete);
+      final allNotRequired = statuses.isNotEmpty &&
+          statuses.every((status) => status == ProductionItemSyncStatus.notRequired);
       final status = hasError
-          ? 'error'
-          : statuses.contains('checking')
-              ? 'checking'
-              : statuses.contains('sending')
-                  ? 'sending'
+          ? ProductionItemSyncStatus.error
+          : statuses.contains(ProductionItemSyncStatus.checking)
+              ? ProductionItemSyncStatus.checking
+              : statuses.contains(ProductionItemSyncStatus.sending)
+                  ? ProductionItemSyncStatus.sending
                   : hasPending
-                      ? 'pending'
+                      ? ProductionItemSyncStatus.pending
                       : statuses.isEmpty || allNotRequired
-                          ? 'not_required'
-                          : 'synced';
+                          ? ProductionItemSyncStatus.notRequired
+                          : ProductionItemSyncStatus.synced;
       await txn.update(
         'production_records',
         {
