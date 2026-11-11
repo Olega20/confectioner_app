@@ -665,62 +665,21 @@ void productionWorkmanagerDispatcher() {
         try {
           final pendingRecords =
               await repository.getPendingRecords(syncScope: scope);
-          const pendingStatuses = {
-            'local',
-            'pending',
-            'pending_update',
-            'pending_check',
-            'sending',
-            'checking',
-            'error',
-            'deleted',
-          };
-          final totalItems = pendingRecords.fold<int>(
-            0,
-            (total, record) => total +
-                (record['items'] as List? ?? const []).where((item) {
-                  if (item is! Map ||
-                      !pendingStatuses.contains(item['sync_status']?.toString())) {
-                    return false;
-                  }
-                  return scope == 'writeoff'
-                      ? item['item_type']?.toString() == 'writeoff'
-                      : item['item_type']?.toString() != 'writeoff';
-                }).length,
-          );
-          var completedItems = 0;
           for (final record in pendingRecords) {
             final recordId = record['id'] as int?;
-            final recordPendingItems =
-                (record['items'] as List? ?? const []).where((item) {
-              if (item is! Map ||
-                  !pendingStatuses.contains(item['sync_status']?.toString())) {
-                return false;
-              }
-              return scope == 'writeoff'
-                  ? item['item_type']?.toString() == 'writeoff'
-                  : item['item_type']?.toString() != 'writeoff';
-            }).length;
-            if (recordId != null) {
-              try {
-                final result = scope == 'writeoff'
-                    ? await syncService.syncWriteoffRecord(recordId)
-                    : await syncService.syncProductionRecord(recordId);
-                sent += result.sentCount;
-                if (result.retryable ||
-                    (result.skippedCount > 0 && result.sentCount == 0)) {
-                  retryNeeded = true;
-                }
-              } catch (_) {
+            if (recordId == null) continue;
+            try {
+              final result = scope == 'writeoff'
+                  ? await syncService.syncWriteoffRecord(recordId)
+                  : await syncService.syncProductionRecord(recordId);
+              sent += result.sentCount;
+              if (result.retryable ||
+                  (result.skippedCount > 0 && result.sentCount == 0)) {
                 retryNeeded = true;
               }
+            } catch (_) {
+              retryNeeded = true;
             }
-            completedItems += recordPendingItems;
-            await Workmanager().reportProgress({
-              'completed': completedItems,
-              'total': totalItems,
-              'scope': scope,
-            });
           }
         } catch (_) {
           retryNeeded = true;
