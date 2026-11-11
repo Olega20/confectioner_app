@@ -476,7 +476,7 @@ class MoySkladApiClient {
       // offline than an empty cache. Older snapshots are retained only while
       // both limits are respected; no age-based expiry is applied.
       final rows = await txn.rawQuery(
-        "SELECT setting_key, length(setting_value) AS value_bytes "
+        "SELECT setting_key, length(CAST(setting_value AS BLOB)) AS value_bytes "
         "FROM app_settings WHERE setting_key LIKE 'moysklad_catalog_cache_%' "
         "ORDER BY rowid DESC",
       );
