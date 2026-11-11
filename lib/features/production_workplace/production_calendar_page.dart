@@ -12,6 +12,7 @@ import 'production_workplace_repository.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_history_record.dart';
+import 'production_calendar_record_details_dialog.dart';
 import 'production_workplace_sync_service.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -1181,215 +1182,61 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         ? <Map<String, dynamic>>[]
         : await _repository.getReportsForRecord(recordId);
     if (!mounted) return;
-    final items = (record['items'] as List? ?? const [])
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-    final currentProcessingProducts = <int, List<Map<String, dynamic>>>{};
-    final processingQuantityErrors = <int, String>{};
+    final currentProducts = <int, List<Map<String, dynamic>>>{};
+    final quantityErrors = <int, String>{};
     if (_usesProcessingDocument(record)) {
-      for (final item in items) {
+      for (final rawItem in (record['items'] as List? ?? const [])) {
+        if (rawItem is! Map) continue;
+        final item = Map<String, dynamic>.from(rawItem);
         final itemId = item['id'] as int?;
         if (itemId == null) continue;
         final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
         if (documentId.isNotEmpty &&
             _currentProcessingProducts.containsKey(documentId)) {
-          currentProcessingProducts[itemId] =
-              _currentProcessingProducts[documentId]!;
+          currentProducts[itemId] = _currentProcessingProducts[documentId]!;
         }
         final error = _processingQuantityErrors[itemId];
-        if (error != null) processingQuantityErrors[itemId] = error;
+        if (error != null) quantityErrors[itemId] = error;
       }
     }
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(record['title']?.toString() ?? 'Запись'),
-        content: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('${record['employee_role']} ${record['employee_name']}'),
-                const SizedBox(height: 8),
-                Text('Синхронизация: ${_statusText(record)}'),
-                const SizedBox(height: 4),
-                Text(_reportStatusText(record)),
-                if (reports.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text('История отчётов', style: Theme.of(context).textTheme.titleSmall),
-                  for (final report in reports)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(report['channel']?.toString() ?? 'Отчёт'),
-                      subtitle: Text(
-                        '${report['status'] ?? 'без статуса'} • ${report['created_at'] ?? ''}',
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Удалить отчёт',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          final confirmed = await showDialog<bool>(
-                            context: this.context,
-                            builder: (dialogContext) => AlertDialog(
-                              title: const Text('Удалить отчёт?'),
-                              content: const Text('Отчёт будет удалён из локальной истории независимо от того, был ли он уже передан во внешнее приложение.'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(dialogContext, false),
-                                  child: const Text('Отмена'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(dialogContext, true),
-                                  child: const Text('Удалить'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (confirmed != true || recordId == null || !mounted) return;
-                          await _repository.deleteReport(report['id'] as int, recordId);
-                          if (mounted) {
-                            Navigator.of(this.context).pop();
-                            await _load();
-                          }
-                        },
-                      ),
-                    ),
-                ],
-                const Divider(height: 24),
-                for (final item in items)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.check_circle_outline, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,                            children: [
-                              Text(
-                                item['item_name']?.toString() ??                                    item['moysklad_plan_name']?.toString() ??
-                                    'Работа',
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              if (_usesProcessingDocument(record) &&
-                                  item['sync_status']?.toString() == 'synced' &&
-                                  currentProcessingProducts[item['id']]?.isNotEmpty == true)
-                                for (final remoteProduct in currentProcessingProducts[item['id']]!)
-                                  Text(
-                                    'Количество: ${_formatQuantity(
-                                      remoteProduct['quantity'],
-                                      ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
-                                          _decodeConfig(item['config_json'])['outputUnit'] ??
-                                          item['quantity_unit'],
-                                    )}',
-                                    style: const TextStyle(fontWeight: FontWeight.w600),
-                                  )
-                              else
-                                Text(
-                                  'В приложении: ${_formatQuantity(
-                                    (item['quantity'] as num? ?? 0) *
-                                        ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1),
-                                    ((_decodeConfig(item['config_json'])['piecesPerWhole'] as num?)?.toDouble() ?? 1) == 1
-                                        ? item['quantity_unit']
-                                        : _decodeConfig(item['config_json'])['outputUnit'] ?? item['quantity_unit'],
-                                  )}',
-                                ),
-                              if (item['id'] is int &&
-                                  processingQuantityErrors.containsKey(item['id']))
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Text(
-                                    'Не удалось проверить количество в МойСклад: '
-                                    '${processingQuantityErrors[item['id']]}',
-                                    style: TextStyle(
-                                      color: Theme.of(context).colorScheme.error,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(height: 3),
-                              if (_usesProcessingDocument(record) &&
-                                  item['sync_status']?.toString() == 'synced' &&
-                                  currentProcessingProducts[item['id']]?.isNotEmpty == true) ...[
-                                for (final remoteProduct
-                                    in currentProcessingProducts[item['id']]!)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 3),
-                                    child: Text(
-                                       '${_processingQuantityDiffers(item, remoteProduct) ? 'Не совпадает • ' : ''}В МойСклад: ${_formatQuantity(
-                                        remoteProduct['quantity'],
-                                        ((remoteProduct['assortment'] as Map?)?['uom'] as Map?)?['name'] ??
-                                            _decodeConfig(item['config_json'])['outputUnit'] ??
-                                            item['quantity_unit'],
-                                      )}',
-                                      style: TextStyle(
-                                        color: _processingQuantityDiffers(item, remoteProduct)
-                                            ? Theme.of(context).colorScheme.error
-                                            : Theme.of(context).colorScheme.tertiary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                              ] else if (_usesProcessingDocument(record) &&
-                                  item['sync_status']?.toString() == 'synced')
-                                Text(
-                                  currentProcessingProducts[item['id']]?.isEmpty == true
-                                      ? 'В МойСклад: позиции не найдены'
-                                      : _quantityCheckingItemIds.contains(item['id'])
-                                          ? 'Сверяем'
-                                          : 'Количество из МойСклад пока не загружено.',
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.error,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                )
-                              else
-                                Text(
-                                  _itemSyncText(item),
-                                  style: TextStyle(
-                                    color: _itemSyncColor(context, item),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+      builder: (dialogContext) => ProductionCalendarRecordDetailsDialog(
+        record: record,
+        reports: reports,
+        currentProducts: currentProducts,
+        quantityErrors: quantityErrors,
+        checkingItemIds: _quantityCheckingItemIds,
+        statusText: _statusText(record),
+        reportStatusText: _reportStatusText(record),
+        usesProcessingDocument: _usesProcessingDocument(record),
+        formatQuantity: _formatQuantity,
+        decodeConfig: _decodeConfig,
+        quantityDiffers: _processingQuantityDiffers,
+        itemSyncText: _itemSyncText,
+        itemSyncColor: _itemSyncColor,
+        onDeleteReport: (reportId) async {
+          if (recordId == null) return;
+          await _repository.deleteReport(reportId, recordId);
+          if (mounted) {
+            Navigator.of(context).pop();
+            await _load();
+          }
+        },
+        onEdit: () async {
+          Navigator.of(dialogContext).pop();
+          if (!mounted) return;
+          final changed = await Navigator.of(this.context).push<bool>(
+            MaterialPageRoute<bool>(
+              builder: (_) => ProductionRecordEditPage(record: record),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Закрыть'),
-          ),
-          OutlinedButton.icon(
-            onPressed: () async {
-              Navigator.pop(context);
-              if (!mounted) return;
-              final changed = await Navigator.of(this.context).push<bool>(
-                MaterialPageRoute<bool>(
-                  builder: (_) => ProductionRecordEditPage(record: record),
-                ),
-              );
-              if (changed == true && mounted) await _load();
-            },
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Изменить'),
-          ),
-        ],
+          );
+          if (changed == true && mounted) await _load();
+        },
       ),
     );
   }
-
 
   Widget _buildCompactWeek(ColorScheme colors) {
     return ProductionCalendarWeekStrip(
