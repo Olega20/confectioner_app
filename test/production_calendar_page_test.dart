@@ -39,20 +39,13 @@ void main() {
   });
 
   Future<void> runStage(String name, Future<void> Function() action) async {
-    print('[calendar-test] START: $name');
-    try {
-      await action().timeout(
+    await action().timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => throw TimeoutException(
+        'Calendar test stage timed out: $name',
         const Duration(seconds: 20),
-        onTimeout: () => throw TimeoutException(
-          'Calendar test stage timed out: $name',
-          const Duration(seconds: 20),
-        ),
-      );
-      print('[calendar-test] DONE: $name');
-    } catch (error) {
-      print('[calendar-test] FAILED: $name ($error)');
-      rethrow;
-    }
+      ),
+    );
   }
 
   Future<void> addRecord(String date, String title) async {
