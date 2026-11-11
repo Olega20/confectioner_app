@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
 
 /// Retries durable remote-operation recovery whenever the app starts or
