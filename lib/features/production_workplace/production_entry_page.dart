@@ -1110,7 +1110,11 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     if (apiWasRecentlyReachable) {
       for (final recordId in recordIds) {
         try {
-          await _syncService.syncRecord(recordId);
+          if (_isWriteoff) {
+        await _syncService.syncWriteoffRecord(recordId);
+      } else {
+        await _syncService.syncProductionRecord(recordId);
+      }
         } catch (_) {
           // The service persists item-level errors for the calendar to display.
         }
