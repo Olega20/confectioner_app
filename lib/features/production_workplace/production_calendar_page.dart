@@ -10,7 +10,6 @@ import 'production_workplace_notifications.dart';
 import 'production_workplace_repository.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
-import 'production_calendar_history_record.dart';
 import 'production_calendar_record_details_dialog.dart';
 import 'production_calendar_quantity_reconciliation.dart';
 import 'production_calendar_history_list.dart';
