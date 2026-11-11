@@ -1005,6 +1005,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           const SizedBox(height: 20),
                 ProductionEntryQuantityForm(
                   entry: entry,
+                  currentIndex: _currentIndex,
                   isProcessing: _isProcessing,
                   sourceQuantityController: _sourceQuantityController,
                   sourceQuantityFocusNode: _sourceQuantityFocusNode,
