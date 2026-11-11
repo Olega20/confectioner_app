@@ -46,7 +46,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   int _searchRequest = 0;
   bool _searching = false;
   bool _loading = true;
-  final bool _saving = false;
+  bool _startingWriteoff = false;
   String? _error;
 
   @override
@@ -426,12 +426,21 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
       });
       await _load();
     }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось подготовить списание: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _startingWriteoff = false);
+    }
   }
 
   Future<void> _createList(
     List<MapEntry<String, Map<String, dynamic>>> chosen,
   ) async {
-    if (chosen.isEmpty || _saving) return;
+    if (chosen.isEmpty) return;
     final controller = TextEditingController();
     String? errorText;
     var dialogSaving = false;
@@ -893,7 +902,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                                 children: [
                                   Expanded(
                                     child: OutlinedButton.icon(
-                                      onPressed: _saving ? null : _startWriteoff,
+                                      onPressed: _startingWriteoff ? null : _startWriteoff,
                                       icon: const Icon(Icons.remove_circle_outline),
                                       label: const Text('Списать выбранное'),
                                     ),
@@ -901,7 +910,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: FilledButton.icon(
-                                      onPressed: _saving ? null : () => _startWriteoff(saveAsList: true),
+                                      onPressed: _startingWriteoff ? null : () => _startWriteoff(saveAsList: true),
                                       icon: const Icon(Icons.playlist_add),
                                       label: const Text('Создать список'),
                                     ),

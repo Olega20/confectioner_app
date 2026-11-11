@@ -54,7 +54,6 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   bool _loading = true;
   bool _refreshingFavorites = false;
   bool _searching = false;
-  final bool _saving = false;
   int _searchRequest = 0;
   Timer? _searchDebounce;
   String? _searchError;
@@ -592,7 +591,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
         .map((id) => availablePlans[id])
         .whereType<Map<String, dynamic>>()
         .toList();
-    if (selected.isEmpty || _saving) return;
+    if (selected.isEmpty) return;
     final controller = TextEditingController();
     String? errorText;
     var dialogSaving = false;
@@ -1031,8 +1030,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                                 child: const Text('Сбросить'),
                               ),
                               FilledButton.icon(
-                                onPressed: _saving ? null : _createList,
-                                icon: _saving
+                                onPressed: _createList,
+                                icon: false
                                     ? const SizedBox(
                                         width: 18,
                                         height: 18,
