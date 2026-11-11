@@ -35,6 +35,17 @@ void main() {
     });
   });
 
+  test('loads multiple settings with missing keys omitted', () async {
+    await repository.saveSetting('setting_a', 'alpha');
+    await repository.saveSetting('setting_b', 'beta');
+
+    expect(
+      await repository.loadSettings(const ['setting_a', 'setting_b', 'missing']),
+      {'setting_a': 'alpha', 'setting_b': 'beta'},
+    );
+    expect(await repository.loadSettings(const []), isEmpty);
+  });
+
   test('template edits do not rewrite historical records', () async {
     final templateId = await repository.saveTemplate(
       name: 'Понедельник и пятница',
