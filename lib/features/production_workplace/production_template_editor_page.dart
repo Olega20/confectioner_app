@@ -7,11 +7,6 @@ import '../../utils/smart_search.dart';
 import 'production_entry_page.dart';
 import 'production_workplace_repository.dart';
 
-class ProductionTemplateFeatures {
-  static bool supportsPersonalTechCards(String templateType) =>
-      templateType == 'processing' || templateType == 'production';
-}
-
 class ProductionTemplateEditorPage extends StatefulWidget {
   const ProductionTemplateEditorPage({
     super.key,

@@ -8,6 +8,7 @@ import 'production_entry_page.dart';
 import 'production_card_defaults.dart';
 import 'production_workplace_repository.dart';
 import 'production_templates_page.dart';
+import 'production_template_editor_page.dart';
 
 /// Direct tech-card picker for processing. Processing starts from a real
 /// MoySklad processing plan; it does not require creating a local list first.

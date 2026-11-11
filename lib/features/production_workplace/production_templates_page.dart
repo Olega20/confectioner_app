@@ -5,8 +5,14 @@ import 'package:flutter/material.dart';
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
 import 'production_template_state_widgets.dart';
+import 'production_personal_works_page.dart';
 import 'production_template_editor_page.dart';
 import 'production_workplace_repository.dart';
+
+class ProductionTemplateFeatures {
+  static bool supportsPersonalTechCards(String templateType) =>
+      templateType == 'processing' || templateType == 'production';
+}
 
 class ProductionTemplatesPage extends StatefulWidget {
   const ProductionTemplatesPage({
