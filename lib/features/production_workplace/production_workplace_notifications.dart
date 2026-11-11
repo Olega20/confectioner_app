@@ -35,7 +35,7 @@ class ProductionWorkplaceNotifications {
   Timer? _autoSyncTimer;
   bool _autoSyncRunning = false;
   DateTime? _apiRetryAfter;
-  final Map<String, DateTime> _queueRetryAfter = <String, DateTime>{};
+  final Map<String, DateTime?> _queueRetryAfter = <String, DateTime?>{};
 
   Future<bool> _notificationsEnabled() async =>
       (await ProductionWorkplaceRepository().loadSetting(
@@ -151,7 +151,13 @@ class ProductionWorkplaceNotifications {
           // A queue-specific database/processing failure must not stop its peer.
           retryableFailure = true;
         }
-        final scopePending = await _pendingItemCount(syncScope: scope);
+        var scopePending = 0;
+        try {
+          scopePending = await _pendingItemCount(syncScope: scope);
+        } catch (_) {
+          retryableFailure = true;
+          scopePending = 1;
+        }
         _queueRetryAfter[scope] = scopePending == 0
             ? null
             : DateTime.now().add(
@@ -190,7 +196,7 @@ class ProductionWorkplaceNotifications {
         'production_moysklad_api_checked_at',
         DateTime.now().toUtc().toIso8601String(),
       );
-      _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
+      _apiRetryAfter = DateTime.now().add(const Duration(seconds: 45));
     } finally {
       _autoSyncRunning = false;
     }
