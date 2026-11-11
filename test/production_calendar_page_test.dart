@@ -90,6 +90,15 @@ void main() {
         ),
       ));
     });
+    await runStage('wait for the file-backed calendar query', () async {
+      final dateKey = '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+      final loadedRecords = await tester.runAsync(
+        () => repository.getRecordsForDate(dateKey),
+      );
+      expect(loadedRecords, isNotEmpty);
+    });
     await runStage('initial calendar frames', () async {
       await pumpUntilCalendarUpdates(tester);
     });
