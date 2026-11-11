@@ -299,6 +299,50 @@ void main() {
       expect(log['response_body'], isNull);
     });
 
+    test('bounds catalog cache by aggregate size without expiring stale snapshots', () async {
+      final oldestKey = 'moysklad_catalog_cache_${base64Url.encode(utf8.encode('/oldest'))}';
+      final recentKey = 'moysklad_catalog_cache_${base64Url.encode(utf8.encode('/recent'))}';
+      await db.insert('app_settings', {
+        'setting_key': oldestKey,
+        'setting_value': jsonEncode({'data': {'payload': 'a' * (5 * 1024 * 1024 + 200)}}),
+      });
+      await db.insert('app_settings', {
+        'setting_key': recentKey,
+        'setting_value': jsonEncode({'data': {'payload': 'b' * (5 * 1024 * 1024 + 200)}}),
+      });
+
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async => const MoySkladTransportResponse(
+          statusCode: 200,
+          headers: {'content-type': 'application/json'},
+          body: '{"rows":[{"id":"fresh-plan","name":"Свежая техкарта"}]}',
+        ),
+      );
+
+      final result = await api.getProcessingPlans();
+      expect(result.single['id'], 'fresh-plan');
+
+      final keys = (await db.query(
+        'app_settings',
+        columns: ['setting_key'],
+        where: "setting_key LIKE 'moysklad_catalog_cache_%'",
+      )).map((row) => row['setting_key']).toSet();
+      final freshKey =
+          'moysklad_catalog_cache_${base64Url.encode(utf8.encode('/entity/processingplan?order=name'))}';
+      expect(keys, contains(freshKey));
+      expect(keys, contains(recentKey));
+      expect(keys, isNot(contains(oldestKey)));
+    });
+
     test('returns cached tech cards without a token or network request', () async {
       const path = '/entity/processingplan?order=name';
       final cacheKey =
