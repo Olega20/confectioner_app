@@ -8,13 +8,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
-import 'production_hue_color_wheel.dart';
 import 'production_settings_backup_section.dart';
 import 'production_settings_notifications_section.dart';
-import 'production_settings_entity_identity.dart';
+import 'production_settings_appearance_section.dart';
+import 'production_settings_defaults_section.dart';
 
 import '../moysklad/moysklad_api_client.dart';
-import '../moysklad/moysklad_settings_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_notifications.dart';
 import 'production_configuration_transfer.dart';
@@ -577,82 +576,8 @@ class _ProductionWorkplaceSettingsPageState
           : ListView(
               padding: const EdgeInsets.all(18),
               children: [
-                AnimatedBuilder(
-                  animation: widget.themeController,
-                  builder: (context, _) {
-                    final controller = widget.themeController;
-                    final dark = controller.darkMode ?? false;
-                    final accent = controller.accentColor ??
-                        Theme.of(context).colorScheme.primary;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Внешний вид приложения',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Настройки сохраняются на этом телефоне и применяются сразу.',
-                        ),
-                        const SizedBox(height: 12),
-                        Card(
-                          child: SwitchListTile(
-                            secondary: Icon(dark ? Icons.dark_mode : Icons.light_mode),
-                            title: const Text('Тёмная тема'),
-                            subtitle: Text(dark ? 'Включена' : 'Выключена'),
-                            value: dark,
-                            onChanged: controller.setDarkMode,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Акцентный цвет',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Выбери цвет кнопок, выделений и основных элементов.',
-                                ),
-                                const SizedBox(height: 12),
-                                Center(
-                                  child: HueColorWheel(
-                                    color: accent,
-                                    onChanged: controller.setAccentColor,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 13,
-                                      backgroundColor: accent,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text('#${accent.toARGB32().toRadixString(16).substring(2).toUpperCase()}'),
-                                    const Spacer(),
-                                    TextButton(
-                                      onPressed: controller.resetAccentColor,
-                                      child: const Text('Сбросить'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                      ],
-                    );
-                  },
+                ProductionSettingsAppearanceSection(
+                  themeController: widget.themeController,
                 ),
                 ProductionSettingsNotificationsSection(
                   enabled: _notificationsEnabled,
@@ -677,343 +602,37 @@ class _ProductionWorkplaceSettingsPageState
                   onImport: _importDatabaseBackup,
                 ),
                 const SizedBox(height: 20),
-                if (widget.developerMode) ...[
-                Text(
-                  'Перенос конфигурации на другие телефоны',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Экспортируй готовые списки, избранное, связи и рабочие настройки на главный телефон, затем импортируй файл на остальных устройствах. История, профиль сотрудника и токен МойСклад не переносятся.',
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.file_upload_outlined),
-                        title: const Text('Экспорт конфигурации'),
-                        subtitle: const Text('Сохранить общий файл в формате JSON'),
-                        enabled: !_saving,
-                        onTap: _saving ? null : _exportConfiguration,
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.file_download_outlined),
-                        title: const Text('Импорт конфигурации'),
-                        subtitle: const Text('Заменить списки и рабочие настройки из файла'),
-                        enabled: !_saving,
-                        onTap: _saving ? null : _importConfiguration,
-                      ),
-                    ],
+                if (widget.developerMode)
+                  ProductionSettingsDefaultsSection(
+                    busy: _saving,
+                    phoneController: _phoneController,
+                    channel: _channel,
+                    organizationId: _organizationId,
+                    organizationName: _organizationName,
+                    organizations: _organizations,
+                    counterpartyId: _counterpartyId,
+                    counterpartyName: _counterpartyName,
+                    counterparties: _counterparties,
+                    priceTypeId: _priceTypeId,
+                    priceTypeName: _priceTypeName,
+                    priceTypes: _priceTypes,
+                    productsStoreId: _productsStoreId,
+                    productsStoreName: _productsStoreName,
+                    materialsStoreId: _materialsStoreId,
+                    materialsStoreName: _materialsStoreName,
+                    stores: _stores,
+                    organizationLoadError: _organizationLoadError,
+                    onExportConfiguration: _exportConfiguration,
+                    onImportConfiguration: _importConfiguration,
+                    onChannelChanged: (value) => setState(() => _channel = value),
+                    onOrganizationChanged: (value) => setState(() => _organizationId = value),
+                    onCounterpartyChanged: (value) => setState(() => _counterpartyId = value),
+                    onPriceTypeChanged: (value) => setState(() => _priceTypeId = value),
+                    onProductsStoreChanged: (value) => setState(() => _productsStoreId = value),
+                    onMaterialsStoreChanged: (value) => setState(() => _materialsStoreId = value),
+                    onReload: _load,
+                    onSave: _save,
                   ),
-                ),
-                const SizedBox(height: 18),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.cloud_sync_outlined),
-                    title: const Text('Подключение МойСклад'),
-                    subtitle: const Text('Настроить токен и проверить подключение'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const MoySkladSettingsPage(),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Отчёт главному кондитеру',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Отчёт всегда сначала показывается на экране. После подтверждения откроется выбранное приложение или системное меню «Поделиться». Автоматической отправки не будет.',
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Номер для отчёта',
-                    hintText: '+7 900 000-00-00',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String>(
-                  initialValue: _channel,
-                  decoration: const InputDecoration(
-                    labelText: 'Как передавать отчёт',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'share',
-                      child: Text('Системное меню «Поделиться»'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'telegram',
-                      child: Text('Telegram'),
-                    ),
-                    DropdownMenuItem(value: 'sms', child: Text('SMS')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _channel = value);
-                  },
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'Организация по умолчанию',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Будет автоматически указываться в документах по всем техкартам. Ручной выбор организации в каждой техкарте не потребуется.',
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String?>(
-                  initialValue: _organizationId != null &&
-                          !organizationExists &&
-                          _organizationId!.isNotEmpty
-                      ? _organizationId
-                      : _organizationId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Организация по умолчанию',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.business_outlined),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Не выбрана'),
-                    ),
-                    if (_organizationId != null && !organizationExists)
-                      DropdownMenuItem<String?>(
-                        value: _organizationId,
-                        child: Text(
-                          _organizationName.isEmpty
-                              ? 'Сохранённая организация'
-                              : _organizationName,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    for (final organization in _organizations)
-                      if (ProductionSettingsEntityIdentity.organizationId(organization).isNotEmpty)
-                        DropdownMenuItem<String?>(
-                          value: ProductionSettingsEntityIdentity.organizationId(organization),
-                          child: Text(
-                            organization['name']?.toString() ??
-                                'Без названия',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _organizationId = value),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Контрагент по умолчанию',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String?>(
-                  initialValue: _counterpartyId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Контрагент по умолчанию',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.person_outline),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Не выбран'),
-                    ),
-                    if (_counterpartyId != null &&
-                        !_counterparties.any((item) => ProductionSettingsEntityIdentity.entityId(item) == _counterpartyId))
-                      DropdownMenuItem<String?>(
-                        value: _counterpartyId,
-                        child: Text(_counterpartyName.isEmpty ? 'Сохранённый контрагент' : _counterpartyName),
-                      ),
-                    for (final item in _counterparties)
-                      if (ProductionSettingsEntityIdentity.entityId(item).isNotEmpty)
-                        DropdownMenuItem<String?>(
-                          value: ProductionSettingsEntityIdentity.entityId(item),
-                          child: Text(item['name']?.toString() ?? 'Без названия', overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: (value) => setState(() => _counterpartyId = value),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Прайс по умолчанию',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String?>(
-                  initialValue: _priceTypeId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Тип цены',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.sell_outlined),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Не выбран'),
-                    ),
-                    if (_priceTypeId != null &&
-                        !_priceTypes.any((item) => ProductionSettingsEntityIdentity.entityId(item) == _priceTypeId))
-                      DropdownMenuItem<String?>(
-                        value: _priceTypeId,
-                        child: Text(_priceTypeName.isEmpty ? 'Сохранённый прайс' : _priceTypeName),
-                      ),
-                    for (final item in _priceTypes)
-                      if (ProductionSettingsEntityIdentity.entityId(item).isNotEmpty)
-                        DropdownMenuItem<String?>(
-                          value: ProductionSettingsEntityIdentity.entityId(item),
-                          child: Text(item['name']?.toString() ?? 'Без названия', overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: (value) => setState(() => _priceTypeId = value),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'Склады по умолчанию для рабочего места кондитера',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Эти склады будут использоваться для новых списаний, производства и переработки, если у конкретной техкарты не задан свой склад.',
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String?>(
-                  initialValue: _productsStoreId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Склад продукции по умолчанию',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.inventory_2_outlined),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Не выбран'),
-                    ),
-                    if (_productsStoreId != null &&
-                        !_stores.any((store) => ProductionSettingsEntityIdentity.storeId(store) == _productsStoreId))
-                      DropdownMenuItem<String?>(
-                        value: _productsStoreId,
-                        child: Text(_productsStoreName.isEmpty ? 'Сохранённый склад' : _productsStoreName),
-                      ),
-                    for (final store in _stores)
-                      if (ProductionSettingsEntityIdentity.storeId(store).isNotEmpty)
-                        DropdownMenuItem<String?>(
-                          value: ProductionSettingsEntityIdentity.storeId(store),
-                          child: Text(store['name']?.toString() ?? 'Склад', overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: (value) => setState(() => _productsStoreId = value),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String?>(
-                  initialValue: _materialsStoreId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Склад материалов',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.warehouse_outlined),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Не выбран'),
-                    ),
-                    if (_materialsStoreId != null &&
-                        !_stores.any((store) => ProductionSettingsEntityIdentity.storeId(store) == _materialsStoreId))
-                      DropdownMenuItem<String?>(
-                        value: _materialsStoreId,
-                        child: Text(_materialsStoreName.isEmpty ? 'Сохранённый склад' : _materialsStoreName),
-                      ),
-                    for (final store in _stores)
-                      if (ProductionSettingsEntityIdentity.storeId(store).isNotEmpty)
-                        DropdownMenuItem<String?>(
-                          value: ProductionSettingsEntityIdentity.storeId(store),
-                          child: Text(store['name']?.toString() ?? 'Склад', overflow: TextOverflow.ellipsis),
-                        ),
-                  ],
-                  onChanged: (value) => setState(() => _materialsStoreId = value),
-                ),
-                if (_organizationLoadError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _organizationLoadError!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Загрузить организации повторно'),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.info_outline),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _channel == 'sms'
-                                ? 'SMS откроет приложение сообщений с подготовленным текстом. Отправить его нужно вручную.'
-                                : _channel == 'telegram'
-                                    ? 'Попробуем открыть чат Telegram по номеру. Если это не получится, откроется стандартная передача текста.'
-                                    : 'Откроется системный выбор приложения: Telegram, SMS и другие доступные варианты.',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'Сохранение…' : 'Сохранить настройки'),
-                ),
-                ],
               ],
             ),
     );
