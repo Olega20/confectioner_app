@@ -563,12 +563,6 @@ class _ProductionWorkplaceSettingsPageState
 
   @override
   Widget build(BuildContext context) {
-    final organizationExists = _organizationId != null &&
-        _organizations.any(
-          (organization) =>
-              ProductionSettingsEntityIdentity.organizationId(organization) == _organizationId,
-        );
-
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки рабочего места')),
       body: _loading
