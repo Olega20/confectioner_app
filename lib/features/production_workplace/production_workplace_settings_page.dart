@@ -781,20 +781,24 @@ class _ProductionWorkplaceSettingsPageState
                 ),
                 const SizedBox(height: 10),
                 Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.backup_outlined),
-                    title: const Text('Создать резервную копию базы'),
-                    subtitle: const Text('Согласованный снимок SQLite в формате DB'),
-                    enabled: !_saving,
-                    onTap: _saving ? null : _exportDatabaseBackup,
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.restore_page_outlined),
-                    title: const Text('Восстановить из резервной копии'),
-                    subtitle: const Text('Заменить локальные данные из файла DB'),
-                    enabled: !_saving,
-                    onTap: _saving ? null : _importDatabaseBackup,
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.backup_outlined),
+                        title: const Text('Создать резервную копию базы'),
+                        subtitle: const Text('Согласованный снимок SQLite в формате DB'),
+                        enabled: !_saving,
+                        onTap: _saving ? null : _exportDatabaseBackup,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.restore_page_outlined),
+                        title: const Text('Восстановить из резервной копии'),
+                        subtitle: const Text('Заменить локальные данные из файла DB'),
+                        enabled: !_saving,
+                        onTap: _saving ? null : _importDatabaseBackup,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 20),
