@@ -741,7 +741,7 @@ class ProductionWorkplaceRepository {
       await txn.update(
         'production_records',
         {
-          'sync_status': status,
+          'sync_status': status.storageValue,
           'sync_error': errors.isEmpty ? null : errors.join('\n'),
           'updated_at': _now(),
         },
