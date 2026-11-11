@@ -12,9 +12,13 @@ import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
 import '../moysklad/moysklad_api_client.dart';
 
-const String _syncTaskName = 'production_sync';
+const String _syncTaskName = 'production_sync'; // Legacy combined task.
+const String _productionSyncTaskName = 'production_sync_production';
+const String _writeoffSyncTaskName = 'production_sync_writeoff';
 const String _reminderTaskName = 'production_reminder';
 const String _periodicSyncTaskUniqueName = 'production-auto-sync-periodic';
+const String _productionPeriodicTaskUniqueName = 'production-auto-sync-production';
+const String _writeoffPeriodicTaskUniqueName = 'production-auto-sync-writeoff';
 const int _pendingNotificationId = 7101;
 const int _mismatchNotificationId = 7102;
 
@@ -30,7 +34,8 @@ class ProductionWorkplaceNotifications {
   bool _workmanagerInitialized = false;
   Timer? _autoSyncTimer;
   bool _autoSyncRunning = false;
-  DateTime? _autoSyncRetryAfter;
+  DateTime? _apiRetryAfter;
+  final Map<String, DateTime> _queueRetryAfter = <String, DateTime>{};
 
   Future<bool> _notificationsEnabled() async =>
       (await ProductionWorkplaceRepository().loadSetting(
@@ -55,9 +60,18 @@ class ProductionWorkplaceNotifications {
     // network-constrained worker is the durable fallback; it still probes the
     // MoySklad API before touching either local queue.
     try {
+      // Replace the legacy combined task with two independent workers.
+      await Workmanager().cancelByUniqueName(_periodicSyncTaskUniqueName);
       await Workmanager().registerPeriodicTask(
-        _periodicSyncTaskUniqueName,
-        _syncTaskName,
+        _productionPeriodicTaskUniqueName,
+        _productionSyncTaskName,
+        frequency: const Duration(minutes: 15),
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      );
+      await Workmanager().registerPeriodicTask(
+        _writeoffPeriodicTaskUniqueName,
+        _writeoffSyncTaskName,
         frequency: const Duration(minutes: 15),
         constraints: Constraints(networkType: NetworkType.connected),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
@@ -79,8 +93,8 @@ class ProductionWorkplaceNotifications {
 
   Future<void> _probeMoySkladAndSync() async {
     if (_autoSyncRunning) return;
-    final retryAfter = _autoSyncRetryAfter;
-    if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return;
+    final apiRetryAfter = _apiRetryAfter;
+    if (apiRetryAfter != null && DateTime.now().isBefore(apiRetryAfter)) return;
     _autoSyncRunning = true;
     final repository = ProductionWorkplaceRepository();
     try {
@@ -98,6 +112,7 @@ class ProductionWorkplaceNotifications {
         return;
       }
       await api.checkConnection();
+      _apiRetryAfter = null;
       await repository.saveSetting('production_moysklad_api_status', 'online');
       await repository.saveSetting('production_moysklad_api_last_error', '');
       await repository.saveSetting(
@@ -106,10 +121,14 @@ class ProductionWorkplaceNotifications {
       );
 
       var sent = 0;
-      var retryableFailure = false;
-      var permanentFailure = false;
       final syncService = ProductionWorkplaceSyncService(repository: repository);
       for (final scope in const ['production', 'writeoff']) {
+        final retryAfter = _queueRetryAfter[scope];
+        if (retryAfter != null && DateTime.now().isBefore(retryAfter)) {
+          continue;
+        }
+        var retryableFailure = false;
+        var permanentFailure = false;
         try {
           final records = await repository.getPendingRecords(syncScope: scope);
           for (final record in records) {
@@ -120,7 +139,8 @@ class ProductionWorkplaceNotifications {
                   ? await syncService.syncWriteoffRecord(recordId)
                   : await syncService.syncProductionRecord(recordId);
               sent += result.sentCount;
-              retryableFailure = retryableFailure || result.retryable;
+              retryableFailure = retryableFailure || result.retryable ||
+                  (result.skippedCount > 0 && result.sentCount == 0);
               permanentFailure = permanentFailure ||
                   (result.failedCount > 0 && !result.retryable);
             } catch (_) {
@@ -131,6 +151,16 @@ class ProductionWorkplaceNotifications {
           // A queue-specific database/processing failure must not stop its peer.
           retryableFailure = true;
         }
+        final scopePending = await _pendingItemCount(syncScope: scope);
+        _queueRetryAfter[scope] = scopePending == 0
+            ? null
+            : DateTime.now().add(
+                retryableFailure
+                    ? const Duration(minutes: 3)
+                    : permanentFailure
+                        ? const Duration(minutes: 15)
+                        : const Duration(minutes: 5),
+              );
       }
       final remaining = await _pendingItemCount();
       try {
@@ -139,15 +169,7 @@ class ProductionWorkplaceNotifications {
       } catch (_) {
         // Notification failure must not roll back completed API operations.
       }
-      _autoSyncRetryAfter = remaining <= 0
-          ? null
-          : DateTime.now().add(
-              retryableFailure
-                  ? const Duration(minutes: 3)
-                  : permanentFailure
-                      ? const Duration(minutes: 15)
-                      : const Duration(minutes: 5),
-            );
+      if (remaining <= 0) _queueRetryAfter.clear();
     } on MoySkladApiException catch (error) {
       final status = error.statusCode == 401 || error.statusCode == 403
           ? 'auth_error'
@@ -160,7 +182,7 @@ class ProductionWorkplaceNotifications {
         'production_moysklad_api_checked_at',
         DateTime.now().toUtc().toIso8601String(),
       );
-      _autoSyncRetryAfter = DateTime.now().add(const Duration(seconds: 45));
+      _apiRetryAfter = DateTime.now().add(const Duration(seconds: 45));
     } catch (error) {
       await repository.saveSetting('production_moysklad_api_status', 'unavailable');
       await repository.saveSetting('production_moysklad_api_last_error', error.toString());
@@ -320,8 +342,9 @@ class ProductionWorkplaceNotifications {
     } catch (_) {}
   }
 
-  Future<int> _pendingItemCount() async {
-    final records = await ProductionWorkplaceRepository().getPendingRecords();
+  Future<int> _pendingItemCount({String syncScope = 'all'}) async {
+    final records = await ProductionWorkplaceRepository()
+        .getPendingRecords(syncScope: syncScope);
     const pendingStatuses = {
       'local',
       'pending',
@@ -336,7 +359,11 @@ class ProductionWorkplaceNotifications {
     for (final record in records) {
       for (final item in (record['items'] as List? ?? const [])) {
         if (item is Map &&
-            pendingStatuses.contains(item['sync_status']?.toString())) {
+            pendingStatuses.contains(item['sync_status']?.toString()) &&
+            (syncScope == 'all' ||
+                (syncScope == 'writeoff'
+                    ? item['item_type']?.toString() == 'writeoff'
+                    : item['item_type']?.toString() != 'writeoff'))) {
           count++;
         }
       }
@@ -532,7 +559,13 @@ class ProductionWorkplaceNotifications {
     await initializeBackgroundTasks();
     await Workmanager().registerOneOffTask(
       'production-sync-from-notification',
-      _syncTaskName,
+      _productionSyncTaskName,
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingWorkPolicy.keep,
+    );
+    await Workmanager().registerOneOffTask(
+      'writeoff-sync-from-notification',
+      _writeoffSyncTaskName,
       constraints: Constraints(networkType: NetworkType.connected),
       existingWorkPolicy: ExistingWorkPolicy.keep,
     );
@@ -567,7 +600,16 @@ void productionWorkmanagerDispatcher() {
       return true;
     }
 
-    if (taskName != _syncTaskName) return true;
+    if (taskName != _syncTaskName &&
+        taskName != _productionSyncTaskName &&
+        taskName != _writeoffSyncTaskName) {
+      return true;
+    }
+    final syncScopes = taskName == _productionSyncTaskName
+        ? const ['production']
+        : taskName == _writeoffSyncTaskName
+            ? const ['writeoff']
+            : const ['production', 'writeoff'];
 
     final repository = ProductionWorkplaceRepository();
     try {
@@ -621,7 +663,7 @@ void productionWorkmanagerDispatcher() {
       var sent = 0;
       var retryNeeded = false;
       final syncService = ProductionWorkplaceSyncService();
-      for (final scope in const ['production', 'writeoff']) {
+      for (final scope in syncScopes) {
         try {
           final pendingRecords =
               await repository.getPendingRecords(syncScope: scope);
