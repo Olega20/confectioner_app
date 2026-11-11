@@ -90,10 +90,14 @@ void main() {
     'selected date filters calendar records while history shows all dates',
     (tester) async {
       await runStage('create selected-date record', () async {
-        await addRecord('2026-11-11', 'Работа за выбранный день');
+        await tester.runAsync(
+          () => addRecord('2026-11-11', 'Работа за выбранный день'),
+        );
       });
       await runStage('create previous-date record', () async {
-        await addRecord('2026-11-10', 'Работа за предыдущий день');
+        await tester.runAsync(
+          () => addRecord('2026-11-10', 'Работа за предыдущий день'),
+        );
       });
 
       await pumpCalendar(tester, DateTime(2026, 11, 11));
@@ -126,10 +130,14 @@ void main() {
     'selecting a different day updates the calendar filter',
     (tester) async {
       await runStage('create eleventh-date record', () async {
-        await addRecord('2026-11-11', 'Работа за одиннадцатое');
+        await tester.runAsync(
+          () => addRecord('2026-11-11', 'Работа за одиннадцатое'),
+        );
       });
       await runStage('create tenth-date record', () async {
-        await addRecord('2026-11-10', 'Работа за десятое');
+        await tester.runAsync(
+          () => addRecord('2026-11-10', 'Работа за десятое'),
+        );
       });
 
       await pumpCalendar(tester, DateTime(2026, 11, 11));
