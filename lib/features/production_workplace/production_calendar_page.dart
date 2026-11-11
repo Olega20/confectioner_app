@@ -92,13 +92,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _refreshSyncStatuses() async {
     if (!mounted || _loading || _statusRefreshInProgress) return;
-    _statusRefreshInProgress = true;
     if (!_records.any(_hasActiveSync)) {
       // No queue state can have changed; keep the cached list and only
       // continue the throttled quantity reconciliation in the background.
       unawaited(_checkSyncedQuantities(_records));
       return;
     }
+    _statusRefreshInProgress = true;
     try {
       final activeRecordIds = _records
           .where(_hasActiveSync)
