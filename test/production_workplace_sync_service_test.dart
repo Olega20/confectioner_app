@@ -68,6 +68,45 @@ void main() {
     );
   });
 
+  test('sync status transition policy allows recovery and rejects terminal regressions', () {
+    expect(
+      ProductionItemSyncStatus.local.canTransitionTo(
+        ProductionItemSyncStatus.sending,
+      ),
+      isTrue,
+    );
+    expect(
+      ProductionItemSyncStatus.pendingCheck.canTransitionTo(
+        ProductionItemSyncStatus.local,
+      ),
+      isTrue,
+    );
+    expect(
+      ProductionItemSyncStatus.error.canTransitionTo(
+        ProductionItemSyncStatus.pending,
+      ),
+      isTrue,
+    );
+    expect(
+      ProductionItemSyncStatus.synced.canTransitionTo(
+        ProductionItemSyncStatus.sending,
+      ),
+      isFalse,
+    );
+    expect(
+      () => ProductionItemSyncStatus.synced.transitionTo(
+        ProductionItemSyncStatus.sending,
+      ),
+      throwsStateError,
+    );
+    expect(
+      ProductionItemSyncStatus.unknown.transitionTo(
+        ProductionItemSyncStatus.local,
+      ),
+      ProductionItemSyncStatus.local,
+    );
+  });
+
   List<Map<String, dynamic>> writeoffItems() => [
         {
           'item_type': 'writeoff',
