@@ -67,20 +67,32 @@ void main() {
     );
   }
 
-  Future<void> pumpUntilCalendarUpdates(WidgetTester tester) async {
+  Future<void> pumpUntilCalendarUpdates(
+    WidgetTester tester, {
+    String? expectedText,
+  }) async {
     // Never wait for the periodic status timer or indeterminate animations
-    // to settle: advance a bounded number of frames instead.
-    for (var frame = 0; frame < 20; frame++) {
+    // to settle. Advance bounded frames and yield to file-backed SQLite I/O.
+    for (var frame = 0; frame < 40; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
+      if (expectedText == null ||
+          find.text(expectedText).evaluate().isNotEmpty) {
+        return;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
     }
-    // Let file-backed SQLite futures complete outside the fake frame clock.
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pump();
+    if (expectedText != null) {
+      expect(find.text(expectedText), findsOneWidget);
+    }
   }
 
-  Future<void> pumpCalendar(WidgetTester tester, DateTime date) async {
+  Future<void> pumpCalendar(
+    WidgetTester tester,
+    DateTime date, {
+    required String expectedTitle,
+  }) async {
     await runStage('mount calendar page', () async {
       await tester.pumpWidget(MaterialApp(
         home: ProductionCalendarPage(
@@ -100,7 +112,7 @@ void main() {
       expect(loadedRecords, isNotEmpty);
     });
     await runStage('initial calendar frames', () async {
-      await pumpUntilCalendarUpdates(tester);
+      await pumpUntilCalendarUpdates(tester, expectedText: expectedTitle);
     });
   }
 
@@ -121,7 +133,11 @@ void main() {
         );
       });
 
-      await pumpCalendar(tester, DateTime(2026, 11, 11));
+      await pumpCalendar(
+        tester,
+        DateTime(2026, 11, 11),
+        expectedTitle: 'Работа за выбранный день',
+      );
 
       expect(find.text('Работа за выбранный день'), findsOneWidget);
       expect(find.text('Работа за предыдущий день'), findsNothing);
@@ -161,14 +177,21 @@ void main() {
         );
       });
 
-      await pumpCalendar(tester, DateTime(2026, 11, 11));
+      await pumpCalendar(
+        tester,
+        DateTime(2026, 11, 11),
+        expectedTitle: 'Работа за одиннадцатое',
+      );
 
       expect(find.text('Работа за одиннадцатое'), findsOneWidget);
       expect(find.text('Работа за десятое'), findsNothing);
 
       await runStage('select tenth day', () async {
         await tester.tap(find.text('10').first);
-        await pumpUntilCalendarUpdates(tester);
+        await pumpUntilCalendarUpdates(
+          tester,
+          expectedText: 'Работа за десятое',
+        );
       });
 
       expect(find.text('Работа за десятое'), findsOneWidget);
