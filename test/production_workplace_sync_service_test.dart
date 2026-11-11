@@ -169,7 +169,7 @@ void main() {
   test('record deletion is blocked when a create result is unresolved', () async {
     final recordId = await createWriteoffRecord();
     final record = (await repository.getRecordById(recordId))!;
-    final item = (record['items'] as List).cast<Map>().single;
+    final item = Map<String, dynamic>.from((record['items'] as List).first as Map);
     await repository.updateRecordItemSyncStatus(
       itemId: item['id'] as int,
       status: ProductionItemSyncStatus.sending.storageValue,
