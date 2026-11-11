@@ -489,7 +489,7 @@ class ProductionWorkplaceNotifications {
       await showPendingNotification(totalPending ?? pending, alert: true);
       return;
     }
-    await _cancelReminders();
+    if ((totalPending ?? pending) <= 0) await _cancelReminders();
     final notificationId = switch (scope) {
       'production' => _productionSyncNotificationId,
       'writeoff' => _writeoffSyncNotificationId,
