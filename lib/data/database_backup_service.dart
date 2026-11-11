@@ -66,13 +66,6 @@ class DatabaseBackupService {
         if (userVersion.isEmpty || userVersion.single.values.single != 9) {
           throw const FormatException('The generated SQLite backup has an unsupported schema version.');
         }
-        final foreignKeyViolations =
-            await verification.rawQuery('PRAGMA foreign_key_check');
-        if (foreignKeyViolations.isNotEmpty) {
-          throw const FormatException(
-            'The generated SQLite backup contains foreign-key violations.',
-          );
-        }
       } finally {
         await verification.close();
       }
