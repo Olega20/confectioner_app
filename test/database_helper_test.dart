@@ -208,7 +208,7 @@ void main() {
       databaseHelper: helper,
     ).createBackupBytes();
     expect(backupBytes, isNotEmpty);
-    expect(String.fromCharCodes(backupBytes.take(16)), 'SQLite format 3\\u0000');
+    expect(String.fromCharCodes(backupBytes.take(16)), 'SQLite format 3\u0000');
 
     final directory = await Directory.systemTemp.createTemp('confectioner_backup_test_');
     final backupFile = File('${directory.path}/restored.db');
