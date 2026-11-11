@@ -1,3 +1,20 @@
+import java.util.Properties
+import java.io.FileInputStream
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+val usePermanentReleaseSigning =
+    System.getenv("USE_PERMANENT_RELEASE_SIGNING") == "true"
+
+if (usePermanentReleaseSigning && !keystorePropertiesFile.exists()) {
+    throw GradleException(
+        "USE_PERMANENT_RELEASE_SIGNING=true, но android/key.properties не найден"
+    )
+}
+
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
@@ -23,9 +40,31 @@ android {
         multiDexEnabled = true
     }
 
+    if (usePermanentReleaseSigning) {
+        signingConfigs.create("release") {
+            keyAlias = keystoreProperties.getProperty("keyAlias")
+                ?: throw GradleException("keyAlias отсутствует в android/key.properties")
+            keyPassword = keystoreProperties.getProperty("keyPassword")
+                ?: throw GradleException("keyPassword отсутствует в android/key.properties")
+            storeFile = file(
+                keystoreProperties.getProperty("storeFile")
+                    ?: throw GradleException("storeFile отсутствует в android/key.properties")
+            )
+            storePassword = keystoreProperties.getProperty("storePassword")
+                ?: throw GradleException("storePassword отсутствует в android/key.properties")
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Keep the existing local debug certificate by default so current
+            // installations remain updateable. Opt in only after verifying
+            // that the configured release certificate matches the installed app.
+            signingConfig = if (usePermanentReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
