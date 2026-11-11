@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'production_calendar_page.dart';
+import 'production_entry_draft.dart';
 import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
 import '../../widgets/quantity_keyboard.dart';
@@ -27,48 +28,6 @@ class ProductionEntryPage extends StatefulWidget {
   State<ProductionEntryPage> createState() => _ProductionEntryPageState();
 }
 
-class _EntryDraft {
-  _EntryDraft({
-    required this.templateItem,
-    required this.name,
-    required this.remoteId,
-    required this.config,
-    required this.isProcessing,
-  }) : quantityController = TextEditingController();
-
-  final Map<String, dynamic> templateItem;
-  final String name;
-  final String remoteId;
-  final Map<String, dynamic> config;
-  final bool isProcessing;
-  final TextEditingController quantityController;
-
-  double get enteredQuantity =>
-      double.tryParse(quantityController.text.trim().replaceAll(',', '.')) ?? 0;
-
-  double get multiplier =>
-      (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-
-  String get entryUnit => isProcessing
-      ? outputUnit
-      : config['entryUnit']?.toString().trim().isNotEmpty == true
-          ? config['entryUnit'].toString().trim()
-          : (templateItem['source_unit']?.toString() ?? 'шт');
-
-  String get outputUnit =>
-      config['outputUnit']?.toString().trim().isNotEmpty == true
-          ? config['outputUnit'].toString().trim()
-          : (templateItem['quantity_unit']?.toString() ?? entryUnit);
-
-  bool get needsMoySklad => config['needsMoySklad'] != false;
-
-  double get moySkladQuantity => enteredQuantity * multiplier;
-
-  bool get hasConversion => (multiplier - 1).abs() > 0.000001;
-
-  void dispose() => quantityController.dispose();
-}
-
 class _ProductionEntryPageState extends State<ProductionEntryPage> {
   final ProductionWorkplaceRepository _repository =
       ProductionWorkplaceRepository();
@@ -80,7 +39,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   final FocusNode _quantityFocusNode = FocusNode();
   bool _sourceQuantityActive = false;
 
-  late List<_EntryDraft> _entries;
+  late List<ProductionEntryDraft> _entries;
   late Map<String, dynamic> _activeTemplate;
   int _currentIndex = 0;
   bool _saving = false;
@@ -91,13 +50,13 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
   bool get _isWriteoff => _activeTemplate['template_type'] == 'writeoff';
   bool get _isProcessing => _activeTemplate['template_type'] == 'processing';
-  List<_EntryDraft> get _activeEntries => _entries.where((entry) {
+  List<ProductionEntryDraft> get _activeEntries => _entries.where((entry) {
         final raw = entry.quantityController.text.trim().replaceAll(',', '.');
         final quantity = double.tryParse(raw);
         return raw.isNotEmpty && quantity != null && quantity.isFinite && quantity > 0;
       }).toList();
   bool get _hasConversion => _activeEntries.any((entry) => entry.hasConversion);
-  _EntryDraft get _current => _entries[_currentIndex];
+  ProductionEntryDraft get _current => _entries[_currentIndex];
 
   @override
   void initState() {
@@ -107,7 +66,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     _loadProfile();
   }
 
-  List<_EntryDraft> _buildEntries(Map<String, dynamic> template) {
+  List<ProductionEntryDraft> _buildEntries(Map<String, dynamic> template) {
     final rows = (template['items'] as List? ?? const [])
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
@@ -143,7 +102,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             'outputMeta': output['productMeta'],
             'outputUnit': output['unit']?.toString() ?? 'шт',
           };
-          final draft = _EntryDraft(
+          final draft = ProductionEntryDraft(
             templateItem: item,
             name: outputConfig['outputProductName'].toString(),
             remoteId: outputConfig['outputProductId'].toString(),
@@ -161,7 +120,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
     return rows.map((item) {
       final config = decodeConfig(item);
-      final draft = _EntryDraft(
+      final draft = ProductionEntryDraft(
         templateItem: item,
         name: item['item_name']?.toString().trim().isNotEmpty == true
             ? item['item_name'].toString()
@@ -341,7 +300,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   }
 
   bool _validateQuantities() {
-    final activeEntries = <_EntryDraft>[];
+    final activeEntries = <ProductionEntryDraft>[];
     for (var index = 0; index < _entries.length; index++) {
       final entry = _entries[index];
       final raw = entry.quantityController.text.trim().replaceAll(',', '.');
