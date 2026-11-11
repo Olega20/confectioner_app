@@ -26,6 +26,63 @@ void main() {
     await helper.close();
   });
 
+  List<Map<String, dynamic>> writeoffItems() => [
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Сахар',
+          'moysklad_plan_id': 'product-sugar',
+          'quantity': 2,
+          'quantity_unit': 'кг',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'productsStoreId': 'store-main',
+            'sourceMeta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar',
+              'type': 'product',
+              'mediaType': 'application/json',
+            },
+          },
+        },
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Мука',
+          'moysklad_plan_id': 'product-flour',
+          'quantity': 3,
+          'quantity_unit': 'кг',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'productsStoreId': 'store-main',
+            'sourceMeta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour',
+              'type': 'product',
+              'mediaType': 'application/json',
+            },
+          },
+        },
+      ];
+
+  Future<int> createWriteoffRecord() => repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'writeoff',
+        title: 'Тестовое списание',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: writeoffItems(),
+      );
+
+  MoySkladTransportResponse jsonResponse(
+    int statusCode,
+    String body,
+  ) =>
+      MoySkladTransportResponse(
+        statusCode: statusCode,
+        headers: const {'content-type': 'application/json'},
+        body: body,
+      );
+
+
   test('item deletion treats an already missing remote write-off as complete', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
@@ -230,62 +287,6 @@ void main() {
       ProductionItemSyncStatus.local,
     );
   });
-
-  List<Map<String, dynamic>> writeoffItems() => [
-        {
-          'item_type': 'writeoff',
-          'item_name': 'Сахар',
-          'moysklad_plan_id': 'product-sugar',
-          'quantity': 2,
-          'quantity_unit': 'кг',
-          'config': {
-            'needsMoySklad': true,
-            'piecesPerWhole': 1,
-            'productsStoreId': 'store-main',
-            'sourceMeta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar',
-              'type': 'product',
-              'mediaType': 'application/json',
-            },
-          },
-        },
-        {
-          'item_type': 'writeoff',
-          'item_name': 'Мука',
-          'moysklad_plan_id': 'product-flour',
-          'quantity': 3,
-          'quantity_unit': 'кг',
-          'config': {
-            'needsMoySklad': true,
-            'piecesPerWhole': 1,
-            'productsStoreId': 'store-main',
-            'sourceMeta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour',
-              'type': 'product',
-              'mediaType': 'application/json',
-            },
-          },
-        },
-      ];
-
-  Future<int> createWriteoffRecord() => repository.createRecord(
-        workDate: '2026-11-10',
-        recordType: 'writeoff',
-        title: 'Тестовое списание',
-        employeeName: 'Тест',
-        employeeRole: 'Кондитер',
-        items: writeoffItems(),
-      );
-
-  MoySkladTransportResponse jsonResponse(
-    int statusCode,
-    String body,
-  ) =>
-      MoySkladTransportResponse(
-        statusCode: statusCode,
-        headers: const {'content-type': 'application/json'},
-        body: body,
-      );
 
   test('write-off queue failure does not prevent production queue from syncing the same record', () async {
     final recordId = await repository.createRecord(
