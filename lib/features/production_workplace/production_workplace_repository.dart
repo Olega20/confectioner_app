@@ -1134,4 +1134,68 @@ class ProductionWorkplaceRepository {
       'pending_reports': pendingReports,
     };
   }
+
+  /// Stores a durable intent for a remote mutation before the request is sent.
+  /// Journal rows live in app_settings so this can be added without discarding
+  /// existing local databases or requiring a schema migration.
+  String remoteOperationJournalKey(int recordId, int itemId) =>
+      'production_remote_operation_${recordId}_${itemId}';
+
+  Future<void> saveRemoteOperationJournal({
+    required int recordId,
+    required int itemId,
+    required Map<String, dynamic> operation,
+  }) async {
+    await saveSetting(
+      remoteOperationJournalKey(recordId, itemId),
+      jsonEncode({
+        ...operation,
+        'record_id': recordId,
+        'item_id': itemId,
+        'updated_at': _now(),
+      }),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingRemoteOperationJournals() async {
+    final db = await _databaseHelper.database;
+    final rows = await db.query(
+      'app_settings',
+      columns: ['setting_key', 'setting_value'],
+      where: "setting_key LIKE 'production_remote_operation_%'",
+      orderBy: 'setting_key',
+    );
+    final operations = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      try {
+        final decoded = jsonDecode(row['setting_value']?.toString() ?? '');
+        if (decoded is Map) {
+          operations.add({
+            ...Map<String, dynamic>.from(decoded),
+            'journal_key': row['setting_key'],
+          });
+        }
+      } on FormatException {
+        // Keep malformed journal rows visible for manual diagnosis.
+        operations.add({
+          'journal_key': row['setting_key'],
+          'invalid': true,
+        });
+      }
+    }
+    return operations;
+  }
+
+  Future<void> clearRemoteOperationJournal({
+    required int recordId,
+    required int itemId,
+  }) async {
+    final db = await _databaseHelper.database;
+    await db.delete(
+      'app_settings',
+      where: 'setting_key = ?',
+      whereArgs: [remoteOperationJournalKey(recordId, itemId)],
+    );
+  }
+
 }
