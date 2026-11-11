@@ -702,6 +702,60 @@ class ProductionWorkplaceRepository {
     );
   }
 
+  /// Rebuilds the parent summary from all child queue states atomically.
+  /// Production and write-off workers may finish concurrently; this prevents a
+  /// stale summary from one queue overwriting the other queue's latest state.
+  Future<void> refreshRecordSyncStatus(int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'production_record_items',
+        columns: ['sync_status', 'sync_error'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      final statuses = rows
+          .map((row) => row['sync_status']?.toString() ?? 'local')
+          .toList();
+      final errors = rows
+          .map((row) => row['sync_error']?.toString().trim() ?? '')
+          .where((value) => value.isNotEmpty)
+          .toSet()
+          .toList();
+      final hasError = statuses.contains('error') || statuses.contains('deleted');
+      final hasPending = statuses.any((status) =>
+          status == 'local' ||
+          status == 'sending' ||
+          status == 'checking' ||
+          status == 'pending' ||
+          status == 'pending_update' ||
+          status == 'pending_check');
+      final allNotRequired =
+          statuses.isNotEmpty && statuses.every((status) => status == 'not_required');
+      final status = hasError
+          ? 'error'
+          : statuses.contains('checking')
+              ? 'checking'
+              : statuses.contains('sending')
+                  ? 'sending'
+                  : hasPending
+                      ? 'pending'
+                      : statuses.isEmpty || allNotRequired
+                          ? 'not_required'
+                          : 'synced';
+      await txn.update(
+        'production_records',
+        {
+          'sync_status': status,
+          'sync_error': errors.isEmpty ? null : errors.join('\\n'),
+          'updated_at': _now(),
+        },
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+    });
+  }
+
   Future<void> updateRecordItemSyncStatus({
     required int itemId,
     required String status,

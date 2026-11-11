@@ -807,9 +807,6 @@ class ProductionWorkplaceSyncService {
     final statuses = scopedItems
         .map((item) => _text(item['sync_status']))
         .toList();
-    final allStatuses = refreshedItems
-        .map((item) => _text(item['sync_status']))
-        .toList();
     final hasErrors = statuses.contains('error');
     final hasDeleted = statuses.contains('deleted');
     final hasPending = statuses.any(
@@ -821,8 +818,6 @@ class ProductionWorkplaceSyncService {
           status == 'pending_update' ||
           status == 'pending_check',
     );
-    final allNotRequired = allStatuses.isNotEmpty &&
-        allStatuses.every((status) => status == 'not_required');
     final incompleteCount = statuses
         .where((status) =>
             status == 'error' ||
@@ -834,31 +829,7 @@ class ProductionWorkplaceSyncService {
             status == 'pending_update' ||
             status == 'pending_check')
         .length;
-    final recordHasErrors =
-        allStatuses.contains('error') || allStatuses.contains('deleted');
-    final recordHasPending = allStatuses.any((status) =>
-        status == 'local' ||
-        status == 'sending' ||
-        status == 'checking' ||
-        status == 'pending' ||
-        status == 'pending_update' ||
-        status == 'pending_check');
-    final recordStatus = recordHasErrors
-        ? 'error'
-        : allStatuses.contains('checking')
-            ? 'checking'
-            : allStatuses.contains('sending')
-                ? 'sending'
-                : recordHasPending
-                    ? 'pending'
-                    : allNotRequired
-                        ? 'not_required'
-                        : 'synced';
-    await _repository.updateRecordSyncStatus(
-      recordId: recordId,
-      status: recordStatus,
-      error: errors.isEmpty ? null : errors.join('\n'),
-    );
+    await _repository.refreshRecordSyncStatus(recordId);
 
     return ProductionSyncResult(
       success: failedCount == 0 && !hasErrors && !hasDeleted && !hasPending,
