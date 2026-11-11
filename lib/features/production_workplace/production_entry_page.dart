@@ -7,6 +7,7 @@ import 'production_calendar_page.dart';
 import 'production_entry_draft.dart';
 import 'production_entry_draft_factory.dart';
 import 'production_entry_quantity_validator.dart';
+import 'production_entry_quantity_form.dart';
 import 'production_workplace_notifications.dart';
 import 'production_entry_sync_scheduler.dart';
 import '../../widgets/quantity_keyboard.dart';
@@ -947,7 +948,6 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
     }
     final entry = _current;
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -1003,117 +1003,18 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           const SizedBox(height: 10),
           LinearProgressIndicator(value: (_currentIndex + 1) / _entries.length),
           const SizedBox(height: 20),
-          if (_isProcessing)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Исходный продукт: ${entry.config['sourceProductName'] ?? 'не выбран'}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                        controller: _sourceQuantityController,
-                        focusNode: _sourceQuantityFocusNode,
-                        readOnly: true,
-                        showCursor: true,
-                        enableInteractiveSelection: false,
-                        onTap: _focusSourceQuantityField,
-                        decoration: InputDecoration(
-                        labelText: 'Сколько исходного продукта использовано',
-                        suffixText: entry.config['sourceUnit']?.toString() ?? 'кг',
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Общий выход будет проверен перед сохранением. Для разных единиц нужен заранее заданный коэффициент.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                ProductionEntryQuantityForm(
+                  entry: entry,
+                  isProcessing: _isProcessing,
+                  sourceQuantityController: _sourceQuantityController,
+                  sourceQuantityFocusNode: _sourceQuantityFocusNode,
+                  onFocusSourceQuantity: _focusSourceQuantityField,
+                  quantityFocusNode: _quantityFocusNode,
+                  onFocusQuantity: _focusQuantityField,
+                  formatNumber: _formatNumber,
+                  workDateLabel: _dateKey(_workDate),
+                  employeeLabel: '$_employeeRole $_employeeName',
                 ),
-              ),
-            ),
-          if (_isProcessing) const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.name,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    entry.needsMoySklad
-                        ? 'После подтверждения будет создан и проведён документ МойСклад.'
-                        : 'Эта работа сохранится только в календаре.',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 22),
-                  TextField(
-                    key: ValueKey('production-quantity-$_currentIndex'),
-                    controller: entry.quantityController,
-                    focusNode: _quantityFocusNode,
-                    autofocus: true,
-                    readOnly: true,
-                    showCursor: true,
-                    enableInteractiveSelection: false,
-                    onTap: _focusQuantityField,
-                    decoration: InputDecoration(
-                      labelText: 'Сколько сделано',
-                      suffixText: entry.entryUnit,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  if (entry.hasConversion) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: colors.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Пересчёт для МойСклад',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: colors.onSecondaryContainer,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${_formatNumber(entry.enteredQuantity)} ${entry.entryUnit} × ${_formatNumber(entry.multiplier)} = ${_formatNumber(entry.moySkladQuantity)} ${entry.outputUnit}',
-                            style: TextStyle(color: colors.onSecondaryContainer),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  Text(
-                    'Дата: ${_dateKey(_workDate)}',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  Text(
-                    'Сотрудник: $_employeeRole $_employeeName',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-              ),
-            ),
-          ),
               ],
             ),
           ),
