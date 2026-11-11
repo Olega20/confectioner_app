@@ -225,6 +225,47 @@ void main() {
     expect(await repository.getRecordById(firstId), isNotNull);
   });
 
+  test('cursor history pagination is stable when a newer record is inserted', () async {
+    Future<int> addRecord(String date, String title) => repository.createRecord(
+      workDate: date,
+      recordType: 'production',
+      title: title,
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Позиция', 'quantity': 1, 'quantity_unit': 'шт'},
+      ],
+    );
+
+    await addRecord('2026-11-08', 'Старая запись');
+    await addRecord('2026-11-09', 'Средняя запись');
+    await addRecord('2026-11-10', 'Новая запись');
+
+    final firstPage = await repository.getRecordsPage(limit: 2);
+    expect(firstPage.map((row) => row['title']).toList(), [
+      'Новая запись',
+      'Средняя запись',
+    ]);
+
+    final cursor = firstPage.last;
+    await addRecord('2026-11-11', 'Добавлена во время прокрутки');
+
+    final secondPage = await repository.getRecordsPageAfter(
+      workDate: cursor['work_date'].toString(),
+      createdAt: cursor['created_at'].toString(),
+      id: cursor['id'] as int,
+      limit: 2,
+    );
+
+    expect(secondPage.map((row) => row['title']).toList(), ['Старая запись']);
+    expect(
+      firstPage.map((row) => row['id']).toSet().intersection(
+            secondPage.map((row) => row['id']).toSet(),
+          ),
+      isEmpty,
+    );
+  });
+
   test('sync lock is owner-safe and can be released after lease expiry', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
