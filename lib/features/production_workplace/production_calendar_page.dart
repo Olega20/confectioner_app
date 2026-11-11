@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'production_workplace_notifications.dart';
 import 'production_workplace_repository.dart';
 import 'production_record_edit_page.dart';
+import 'production_calendar_week_strip.dart';
 import 'production_workplace_sync_service.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -1390,61 +1391,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
 
   Widget _buildCompactWeek(ColorScheme colors) {
-    final monday = _selectedDate.subtract(
-      Duration(days: _selectedDate.weekday - DateTime.monday),
-    );
-    const weekdays = <String>['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-    return Material(
-      color: colors.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-        child: Row(
-          children: [
-            for (var index = 0; index < 7; index++)
-              Expanded(
-                child: Builder(
-                  builder: (context) {
-                    final day = monday.add(Duration(days: index));
-                    final selected = _dateKey(day) == _dateKey(_selectedDate);
-                    final today = _dateKey(day) == _dateKey(DateTime.now());
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        setState(() => _selectedDate = day);
-                        await _load();
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: selected ? colors.primaryContainer : null,
-                          borderRadius: BorderRadius.circular(12),
-                          border: today && !selected
-                              ? Border.all(color: colors.primary)
-                              : null,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(weekdays[index], style: Theme.of(context).textTheme.labelSmall),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${day.day}',
-                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                                color: selected ? colors.onPrimaryContainer : null,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
+    return ProductionCalendarWeekStrip(
+      selectedDate: _selectedDate,
+      onDateSelected: (day) async {
+        setState(() => _selectedDate = day);
+        await _load();
+      },
     );
   }
 
