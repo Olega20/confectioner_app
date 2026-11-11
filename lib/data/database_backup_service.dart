@@ -66,6 +66,13 @@ class DatabaseBackupService {
         if (userVersion.isEmpty || userVersion.single.values.single != 9) {
           throw const FormatException('The generated SQLite backup has an unsupported schema version.');
         }
+        final foreignKeyViolations =
+            await verification.rawQuery('PRAGMA foreign_key_check');
+        if (foreignKeyViolations.isNotEmpty) {
+          throw const FormatException(
+            'The generated SQLite backup contains foreign-key violations.',
+          );
+        }
       } finally {
         await verification.close();
       }
@@ -91,55 +98,58 @@ class DatabaseBackupService {
   /// Reads the source schema and all rows in one transaction while writing
   /// into a separate attached database, preserving a consistent read view.
   Future<void> _createPortableSnapshot(Database database, File snapshot) async {
-    final schemaRows = await database.rawQuery(
-      "SELECT type, name, sql FROM sqlite_master "
-      "WHERE type IN ('table', 'index') AND sql IS NOT NULL "
-      "AND name NOT LIKE 'sqlite_%' "
-      "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name",
-    );
-    final tableStatements = <String>[];
-    final indexStatements = <String>[];
-    final tableNames = schemaRows
-        .where((row) => row['type'] == 'table')
-        .map((row) => row['name'].toString())
-        .toSet();
-    if (tableNames.length != _tableOrder.length ||
-        !_tableOrder.every(tableNames.contains)) {
-      throw const FormatException(
-        'Состав таблиц базы не поддерживается переносимым экспортом SQLite.',
-      );
-    }
-    for (final row in schemaRows) {
-      final type = row['type']?.toString();
-      final sql = row['sql']?.toString().trim() ?? '';
-      if (sql.isEmpty) continue;
-      if (type == 'table') {
-        final statement = sql.replaceFirst(
-          RegExp(r'^CREATE TABLE\s+', caseSensitive: false),
-          'CREATE TABLE backup_snapshot.',
-        );
-        if (statement == sql) {
-          throw const FormatException('Не удалось прочитать структуру таблицы SQLite.');
-        }
-        tableStatements.add(statement);
-      } else if (type == 'index') {
-        final statement = sql.replaceFirstMapped(
-          RegExp(r'^CREATE (UNIQUE )?INDEX\s+', caseSensitive: false),
-          (match) => 'CREATE ${match.group(1) ?? ''}INDEX backup_snapshot.',
-        );
-        if (statement == sql) {
-          throw const FormatException('Не удалось прочитать индекс SQLite.');
-        }
-        indexStatements.add(statement);
-      }
-    }
-
     await database.execute(
       'ATTACH DATABASE ? AS backup_snapshot',
       [snapshot.path],
     );
     try {
+      // Read schema metadata and rows under the same SQLite read transaction.
+      // This prevents a schema/data mismatch while a portable snapshot is built.
       await database.transaction((transaction) async {
+        final schemaRows = await transaction.rawQuery(
+          "SELECT type, name, sql FROM sqlite_master "
+          "WHERE type IN ('table', 'index') AND sql IS NOT NULL "
+          "AND name NOT LIKE 'sqlite_%' "
+          "ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name",
+        );
+        final tableStatements = <String>[];
+        final indexStatements = <String>[];
+        final tableNames = schemaRows
+            .where((row) => row['type'] == 'table')
+            .map((row) => row['name'].toString())
+            .toSet();
+        if (tableNames.length != _tableOrder.length ||
+            !_tableOrder.every(tableNames.contains)) {
+          throw const FormatException(
+            'Состав таблиц базы не поддерживается переносимым экспортом SQLite.',
+          );
+        }
+        for (final row in schemaRows) {
+          final type = row['type']?.toString();
+          final sql = row['sql']?.toString().trim() ?? '';
+          if (sql.isEmpty) continue;
+          if (type == 'table') {
+            final statement = sql.replaceFirst(
+              RegExp(r'^CREATE TABLE\\s+', caseSensitive: false),
+              'CREATE TABLE backup_snapshot.',
+            );
+            if (statement == sql) {
+              throw const FormatException(
+                'Не удалось прочитать структуру таблицы SQLite.',
+              );
+            }
+            tableStatements.add(statement);
+          } else if (type == 'index') {
+            final statement = sql.replaceFirstMapped(
+              RegExp(r'^CREATE (UNIQUE )?INDEX\\s+', caseSensitive: false),
+              (match) => 'CREATE ${match.group(1) ?? ''}INDEX backup_snapshot.',
+            );
+            if (statement == sql) {
+              throw const FormatException('Не удалось прочитать индекс SQLite.');
+            }
+            indexStatements.add(statement);
+          }
+        }
         for (final statement in tableStatements) {
           await transaction.execute(statement);
         }
@@ -192,6 +202,25 @@ class DatabaseBackupService {
         if (userVersion.isEmpty || userVersion.single.values.single != 9) {
           throw const FormatException(
             'Поддерживаются только резервные копии со схемой SQLite версии 9.',
+          );
+        }
+        final foreignKeyViolations =
+            await verification.rawQuery('PRAGMA foreign_key_check');
+        if (foreignKeyViolations.isNotEmpty) {
+          throw const FormatException(
+            'Резервная копия содержит нарушения внешних ключей SQLite.',
+          );
+        }
+        final backupTables = await verification.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        );
+        final backupTableNames =
+            backupTables.map((row) => row['name'].toString()).toSet();
+        if (backupTableNames.length != _tableOrder.length ||
+            !_tableOrder.every(backupTableNames.contains)) {
+          throw const FormatException(
+            'Состав таблиц резервной копии не соответствует приложению.',
           );
         }
 
