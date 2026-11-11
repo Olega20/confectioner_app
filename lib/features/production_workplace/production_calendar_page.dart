@@ -50,6 +50,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _sendingDayReport = false;
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
+  bool _statusRefreshInProgress = false;
   DateTime? _quantityApiUnavailableUntil;
 
   @override
@@ -58,7 +59,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load();
     _statusRefreshTimer = Timer.periodic(
-      const Duration(seconds: 15),
+      const Duration(seconds: 30),
       (_) => _refreshSyncStatuses(),
     );
   }
@@ -90,7 +91,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   Future<void> _refreshSyncStatuses() async {
-    if (!mounted || _loading) return;
+    if (!mounted || _loading || _statusRefreshInProgress) return;
+    _statusRefreshInProgress = true;
     if (!_records.any(_hasActiveSync)) {
       // No queue state can have changed; keep the cached list and only
       // continue the throttled quantity reconciliation in the background.
@@ -145,6 +147,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       unawaited(_checkSyncedQuantities(visibleLatest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
+    } finally {
+      _statusRefreshInProgress = false;
     }
   }
 
