@@ -1175,6 +1175,18 @@ class ProductionWorkplaceRepository {
     };
   }
 
+  /// Returns record IDs whose remote deletion was started but not completed.
+  Future<List<int>> getPendingRecordDeletions() async {
+    final db = await _databaseHelper.database;
+    final rows = await db.query(
+      'production_records',
+      columns: ['id'],
+      where: "deletion_state = 'pending'",
+      orderBy: 'updated_at, id',
+    );
+    return rows.map((row) => row['id'] as int).toList();
+  }
+
   /// Stores a durable intent for a remote mutation before the request is sent.
   /// Journal rows live in app_settings so this can be added without discarding
   /// existing local databases or requiring a schema migration.
