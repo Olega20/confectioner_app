@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -25,6 +27,23 @@ void main() {
     await helper.close();
   });
 
+  Future<void> runStage(String name, Future<void> Function() action) async {
+    print('[calendar-test] START: $name');
+    try {
+      await action().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw TimeoutException(
+          'Calendar test stage timed out: $name',
+          const Duration(seconds: 20),
+        ),
+      );
+      print('[calendar-test] DONE: $name');
+    } catch (error) {
+      print('[calendar-test] FAILED: $name ($error)');
+      rethrow;
+    }
+  }
+
   Future<void> addRecord(String date, String title) async {
     await repository.createRecord(
       workDate: date,
@@ -45,62 +64,87 @@ void main() {
   }
 
   Future<void> pumpUntilCalendarUpdates(WidgetTester tester) async {
-    // The page owns a periodic status timer and can keep an indeterminate
-    // progress animation alive. Advance a bounded number of frames instead
-    // of waiting for the entire widget tree to become animation-free.
+    // Never wait for the periodic status timer or indeterminate animations
+    // to settle: advance a bounded number of frames instead.
     for (var frame = 0; frame < 20; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
   }
 
   Future<void> pumpCalendar(WidgetTester tester, DateTime date) async {
-    await tester.pumpWidget(MaterialApp(
-      home: ProductionCalendarPage(
-        initialDate: date,
-        repository: repository,
-        syncService: ProductionWorkplaceSyncService(repository: repository),
-      ),
-    ));
-    await pumpUntilCalendarUpdates(tester);
+    await runStage('mount calendar page', () async {
+      await tester.pumpWidget(MaterialApp(
+        home: ProductionCalendarPage(
+          initialDate: date,
+          repository: repository,
+          syncService: ProductionWorkplaceSyncService(repository: repository),
+        ),
+      ));
+    });
+    await runStage('initial calendar frames', () async {
+      await pumpUntilCalendarUpdates(tester);
+    });
   }
 
-  testWidgets('selected date filters calendar records while history shows all dates', (tester) async {
-    await addRecord('2026-11-11', 'Работа за выбранный день');
-    await addRecord('2026-11-10', 'Работа за предыдущий день');
+  testWidgets(
+    'selected date filters calendar records while history shows all dates',
+    (tester) async {
+      await runStage('create selected-date record', () async {
+        await addRecord('2026-11-11', 'Работа за выбранный день');
+      });
+      await runStage('create previous-date record', () async {
+        await addRecord('2026-11-10', 'Работа за предыдущий день');
+      });
 
-    await pumpCalendar(tester, DateTime(2026, 11, 11));
+      await pumpCalendar(tester, DateTime(2026, 11, 11));
 
-    expect(find.text('Работа за выбранный день'), findsOneWidget);
-    expect(find.text('Работа за предыдущий день'), findsNothing);
+      expect(find.text('Работа за выбранный день'), findsOneWidget);
+      expect(find.text('Работа за предыдущий день'), findsNothing);
 
-    await tester.tap(find.byTooltip('Показать список'));
-    await pumpUntilCalendarUpdates(tester);
+      await runStage('open history view', () async {
+        await tester.tap(find.byTooltip('Показать список'));
+        await pumpUntilCalendarUpdates(tester);
+      });
 
-    expect(find.text('История работ'), findsOneWidget);
-    expect(find.text('Работа за выбранный день'), findsOneWidget);
-    expect(find.text('Работа за предыдущий день'), findsOneWidget);
+      expect(find.text('История работ'), findsOneWidget);
+      expect(find.text('Работа за выбранный день'), findsOneWidget);
+      expect(find.text('Работа за предыдущий день'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Показать календарь'));
-    await pumpUntilCalendarUpdates(tester);
+      await runStage('return to calendar view', () async {
+        await tester.tap(find.byTooltip('Показать календарь'));
+        await pumpUntilCalendarUpdates(tester);
+      });
 
-    expect(find.text('Календарь цеха'), findsOneWidget);
-    expect(find.text('Работа за выбранный день'), findsOneWidget);
-    expect(find.text('Работа за предыдущий день'), findsNothing);
-  });
+      expect(find.text('Календарь цеха'), findsOneWidget);
+      expect(find.text('Работа за выбранный день'), findsOneWidget);
+      expect(find.text('Работа за предыдущий день'), findsNothing);
+    },
+    timeout: const Timeout(Duration(seconds: 90)),
+  );
 
-  testWidgets('selecting a different day updates the calendar filter', (tester) async {
-    await addRecord('2026-11-11', 'Работа за одиннадцатое');
-    await addRecord('2026-11-10', 'Работа за десятое');
+  testWidgets(
+    'selecting a different day updates the calendar filter',
+    (tester) async {
+      await runStage('create eleventh-date record', () async {
+        await addRecord('2026-11-11', 'Работа за одиннадцатое');
+      });
+      await runStage('create tenth-date record', () async {
+        await addRecord('2026-11-10', 'Работа за десятое');
+      });
 
-    await pumpCalendar(tester, DateTime(2026, 11, 11));
+      await pumpCalendar(tester, DateTime(2026, 11, 11));
 
-    expect(find.text('Работа за одиннадцатое'), findsOneWidget);
-    expect(find.text('Работа за десятое'), findsNothing);
+      expect(find.text('Работа за одиннадцатое'), findsOneWidget);
+      expect(find.text('Работа за десятое'), findsNothing);
 
-    await tester.tap(find.text('10').first);
-    await pumpUntilCalendarUpdates(tester);
+      await runStage('select tenth day', () async {
+        await tester.tap(find.text('10').first);
+        await pumpUntilCalendarUpdates(tester);
+      });
 
-    expect(find.text('Работа за десятое'), findsOneWidget);
-    expect(find.text('Работа за одиннадцатое'), findsNothing);
-  });
+      expect(find.text('Работа за десятое'), findsOneWidget);
+      expect(find.text('Работа за одиннадцатое'), findsNothing);
+    },
+    timeout: const Timeout(Duration(seconds: 90)),
+  );
 }
