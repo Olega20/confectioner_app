@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 8,
+      version: 9,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -106,6 +106,11 @@ class DatabaseHelper {
             'CREATE INDEX idx_production_record_items_plan_lookup ON production_record_items(moysklad_plan_id, item_type, record_id)',
           );
         }
+        if (oldVersion < 9) {
+          await db.execute(
+            "ALTER TABLE production_records ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'",
+          );
+        }
       },
     );
     return _database!;
@@ -182,6 +187,7 @@ class DatabaseHelper {
         moysklad_document_id TEXT,
         moysklad_document_href TEXT,
         sync_error TEXT,
+        deletion_state TEXT NOT NULL DEFAULT 'active',
         payload_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

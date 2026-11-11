@@ -484,11 +484,79 @@ class ProductionWorkplaceRepository {
     return {...records.single, 'items': items};
   }
 
+  /// Persists the intent to delete remote documents before issuing any
+  /// destructive MoySklad request. A pending marker survives process death.
+  Future<void> beginRecordDeletion(int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'production_records',
+        columns: ['deletion_state'],
+        where: 'id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('Локальная запись не найдена.');
+      if (rows.single['deletion_state'] != 'remote_deleted') {
+        await txn.update(
+          'production_records',
+          {'deletion_state': 'pending', 'updated_at': _now()},
+          where: 'id = ?',
+          whereArgs: [recordId],
+        );
+      }
+    });
+  }
+
+  /// Called only after every linked remote document was deleted or confirmed
+  /// absent (404). Local deletion is guarded by this durable confirmation.
+  Future<void> completeRecordDeletion(int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'production_records',
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      if (rows.isEmpty) throw StateError('Локальная запись не найдена.');
+      await txn.update(
+        'production_records',
+        {'deletion_state': 'remote_deleted', 'updated_at': _now()},
+        where: 'id = ?',
+        whereArgs: [recordId],
+      );
+    });
+  }
+
   /// Removes a production entry and its local report history only.
   /// This intentionally does not delete documents already created in MoySklad.
   Future<void> deleteRecordLocally(int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
+      final recordRows = await txn.query(
+        'production_records',
+        columns: ['deletion_state'],
+        where: 'id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      if (recordRows.isEmpty) return;
+      final linkedItems = await txn.query(
+        'production_record_items',
+        columns: ['moysklad_document_id'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      final hasRemoteLinks = linkedItems.any(
+        (item) => (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
+      );
+      if (hasRemoteLinks && recordRows.single['deletion_state'] != 'remote_deleted') {
+        throw StateError(
+          'Нельзя удалить локальную запись до подтверждения удаления документов МойСклад.',
+        );
+      }
       await txn.delete(
         'production_reports',
         where: 'record_id = ?',
@@ -510,6 +578,31 @@ class ProductionWorkplaceRepository {
   Future<void> deleteRecordItemLocally(int itemId, int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
+      final itemRows = await txn.query(
+        'production_record_items',
+        columns: ['moysklad_document_id'],
+        where: 'id = ? AND record_id = ?',
+        whereArgs: [itemId, recordId],
+        limit: 1,
+      );
+      if (itemRows.isEmpty) return;
+      final linkedDocumentId =
+          itemRows.single['moysklad_document_id']?.toString().trim() ?? '';
+      if (linkedDocumentId.isNotEmpty) {
+        final recordRows = await txn.query(
+          'production_records',
+          columns: ['deletion_state'],
+          where: 'id = ?',
+          whereArgs: [recordId],
+          limit: 1,
+        );
+        if (recordRows.isEmpty ||
+            recordRows.single['deletion_state'] != 'remote_deleted') {
+          throw StateError(
+            'Нельзя удалить локальную позицию до подтверждения удаления документа МойСклад.',
+          );
+        }
+      }
       await txn.delete(
         'production_record_items',
         where: 'id = ? AND record_id = ?',

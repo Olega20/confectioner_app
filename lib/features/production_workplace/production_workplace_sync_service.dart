@@ -176,6 +176,10 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    // Persist intent before touching remote state. If the app stops after
+    // deleting only some documents, retry resumes safely: 404 means the
+    // remote document is already absent and is treated as completed.
+    await _repository.beginRecordDeletion(recordId);
     final deletedDocumentIds = <String>{};
     for (final item in items) {
       final documentId = _text(item['moysklad_document_id']);
@@ -191,6 +195,7 @@ class ProductionWorkplaceSyncService {
         if (error.statusCode != 404) rethrow;
       }
     }
+    await _repository.completeRecordDeletion(recordId);
   }
 
   bool _isDeletedDocument(Map<String, dynamic> document) =>

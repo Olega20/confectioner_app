@@ -46,6 +46,8 @@ void main() {
     expect(names, isNot(contains('products')));
     expect(names, isNot(contains('suppliers')));
     expect(names, isNot(contains('warehouses')));
+    final recordColumns = await db.rawQuery('PRAGMA table_info(production_records)');
+    expect(recordColumns.map((row) => row['name']), contains('deletion_state'));
   });
 
   test('indexes support pending synchronization and report status queries', () async {
@@ -67,7 +69,7 @@ void main() {
     );
   });
 
-  test('migrates a version 4 database to version 8 indexed sync schema', () async {
+  test('migrates a version 4 database to version 9 indexed sync schema', () async {
     final directory =
         await Directory.systemTemp.createTemp('confectioner_migration_');
     final path = '${directory.path}/confectioner.db';
@@ -123,6 +125,10 @@ void main() {
         'idx_production_record_items_plan_lookup',
       ]),
     );
+    final recordColumns = await migrated.rawQuery(
+      'PRAGMA table_info(production_records)',
+    );
+    expect(recordColumns.map((row) => row['name']), contains('deletion_state'));
     final lockColumns = await migrated.rawQuery(
       'PRAGMA table_info(production_sync_locks)',
     );
