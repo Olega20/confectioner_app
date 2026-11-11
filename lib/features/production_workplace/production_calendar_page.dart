@@ -3,16 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../moysklad/moysklad_api_client.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'production_workplace_notifications.dart';
 import 'production_workplace_repository.dart';
 import 'production_record_edit_page.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_record_details_dialog.dart';
-import 'production_calendar_quantity_reconciliation.dart';
 import 'production_calendar_history_list.dart';
+import 'production_calendar_quantity_reconciliation_service.dart';
 import 'production_workplace_sync_service.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -34,6 +32,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ProductionWorkplaceRepository();
   final ProductionWorkplaceSyncService _syncService =
       ProductionWorkplaceSyncService();
+  late final ProductionCalendarQuantityReconciliationService
+      _quantityReconciliation =
+      ProductionCalendarQuantityReconciliationService(
+    syncService: _syncService,
+    notifications: ProductionWorkplaceNotifications.instance,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
   bool _calendarExpanded = false;
@@ -47,11 +54,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   int? _highlightedRecordId;
   String? _error;
   List<Map<String, dynamic>> _records = [];
-  final Map<String, List<Map<String, dynamic>>> _currentProcessingProducts = {};
-  final Map<int, String> _processingQuantityErrors = {};
-  final Map<String, DateTime> _quantityLastCheckedAt = {};
-  final Set<int> _quantityCheckingItemIds = <int>{};
-  final Set<int> _notifiedMismatchItemIds = <int>{};
   final Set<int> _syncingRecordIds = <int>{};
   final Set<String> _resumeAttemptedQueueKeys = <String>{};
   final Map<String, DateTime> _resumeRetryAfter = <String, DateTime>{};
@@ -59,7 +61,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
   bool _statusRefreshInProgress = false;
-  DateTime? _quantityApiUnavailableUntil;
 
   @override
   void initState() {
@@ -223,114 +224,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _checkSyncedQuantities(
     List<Map<String, dynamic>> records,
-  ) async {
-    final unavailableUntil = _quantityApiUnavailableUntil;
-    if (unavailableUntil != null && DateTime.now().isBefore(unavailableUntil)) {
-      return;
-    }
-    var checkedThisPass = 0;
-    for (final record in records) {
-      if (!_usesProcessingDocument(record)) continue;
-      for (final rawItem in (record['items'] as List? ?? const [])) {
-        if (rawItem is! Map) continue;
-        final itemStatus = rawItem['sync_status']?.toString();
-        final documentId =
-            rawItem['moysklad_document_id']?.toString().trim() ?? '';
-        if (itemStatus == 'sending' || itemStatus == 'checking') {
-          if (documentId.isNotEmpty) {
-            _currentProcessingProducts.remove(documentId);
-            _quantityLastCheckedAt.remove(documentId);
-          }
-          continue;
-        }
-        if (itemStatus != 'synced') continue;
-        final item = Map<String, dynamic>.from(rawItem);
-        final itemId = item['id'] as int?;
-        final lastChecked = _quantityLastCheckedAt[documentId];
-        if (checkedThisPass >= 5) return;
-        if (itemId == null ||
-            documentId.isEmpty ||
-            (lastChecked != null &&
-                DateTime.now().difference(lastChecked) <
-                    const Duration(minutes: 5)) ||
-            !_quantityCheckingItemIds.add(itemId)) {
-          continue;
-        }
-        checkedThisPass++;
-        try {
-          final remoteProducts =
-              await _syncService.getCurrentProcessingProducts(item);
-          _currentProcessingProducts[documentId] = remoteProducts;
-          _processingQuantityErrors.remove(itemId);
-          final differs = ProductionCalendarQuantityReconciliation.productsMismatch(item, remoteProducts);
-          if (differs && _notifiedMismatchItemIds.add(itemId)) {
-            final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
-            final multiplier =
-                (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-            final expected = item['item_type']?.toString() == 'processing'
-                ? (config['outputs'] as List? ?? const [])
-                    .whereType<Map>()
-                    .map((output) => '${output['productName'] ?? 'Продукция'} — '
-                        '${ProductionCalendarQuantityReconciliation.formatQuantity(output['quantity'], output['unit'])}')
-                    .join(', ')
-                : ProductionCalendarQuantityReconciliation.formatQuantity(
-                    (item['quantity'] as num? ?? 0) * multiplier,
-                    multiplier == 1
-                        ? item['quantity_unit']
-                        : config['outputUnit'] ?? item['quantity_unit'],
-                  );
-            final actual = remoteProducts.isEmpty
-                ? 'позиции не найдены'
-                : remoteProducts.map((product) {
-                    final assortment = product['assortment'];
-                    final name = assortment is Map
-                        ? assortment['name']?.toString() ?? 'Продукция'
-                        : 'Продукция';
-                    final unit = ((assortment as Map?)?['uom'] as Map?)?['name'];
-                    return '$name — ${ProductionCalendarQuantityReconciliation.formatQuantity(product['quantity'], unit)}';
-                  }).join(', ');
-            unawaited(
-              ProductionWorkplaceNotifications.instance.showMismatchNotification(
-                itemName: item['item_name']?.toString() ?? 'Работа',
-                expected: expected,
-                actual: actual,
-                workDate: record['work_date']?.toString() ??
-                    record['original_work_date']?.toString() ??
-                    _dateKey(_selectedDate),
-                recordId: record['id'] as int? ?? 0,
-                notificationId: 7102 + itemId,
-              ),
-            );
-          } else if (!differs && _notifiedMismatchItemIds.remove(itemId)) {
-            unawaited(
-              ProductionWorkplaceNotifications.instance.clearMismatchNotification(
-                itemId,
-              ),
-            );
-          }
-        } catch (error) {
-          final message = error.toString();
-          _processingQuantityErrors[itemId] = message;
-          final isTransientApiFailure = error is TimeoutException ||
-              (error is MoySkladApiException &&
-                  (error.statusCode == null ||
-                      error.statusCode == 401 ||
-                      error.statusCode == 403 ||
-                      error.statusCode == 429 ||
-                      error.statusCode! >= 500));
-          if (isTransientApiFailure) {
-            _quantityApiUnavailableUntil =
-                DateTime.now().add(const Duration(minutes: 2));
-            return;
-          }
-        } finally {
-          _quantityLastCheckedAt[documentId] = DateTime.now();
-          _quantityCheckingItemIds.remove(itemId);
-          if (mounted) setState(() {});
-        }
-      }
-    }
-  }
+  ) =>
+      _quantityReconciliation.check(
+        records,
+        fallbackWorkDate: _dateKey(_selectedDate),
+      );
 
   String _dateKey(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
@@ -531,7 +429,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         return false;
       }
       final item = Map<String, dynamic>.from(rawItem);
-      final remoteProducts = _currentProcessingProducts[documentId]!;
+      final remoteProducts = _quantityReconciliation.currentProducts[documentId]!;
       if (remoteProducts.isEmpty) return true;
       final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
       final expectedOutputs = (config['outputs'] as List? ?? const []);
@@ -1501,9 +1399,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                                           ),
                                                           if (_usesProcessingDocument(record) &&
                                                               item['sync_status']?.toString() == 'synced' &&
-                                                              _processingQuantityErrors.containsKey(item['id']))
+                                                              _quantityReconciliation.errors.containsKey(item['id']))
                                                             Text(
-                                                              'Ошибка МойСклад: ${_processingQuantityErrors[item['id']]}',
+                                                              'Ошибка МойСклад: ${_quantityReconciliation.errors[item['id']]}',
                                                               style: TextStyle(
                                                                 color: Theme.of(context).colorScheme.error,
                                                                 fontSize: 11,
