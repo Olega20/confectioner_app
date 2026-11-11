@@ -771,12 +771,16 @@ void main() {
     expect((await repository.getRecordById(recordId))?['deletion_state'], 'pending');
     expect(await repository.getRecordById(recordId), isNotNull);
 
-    await service.deleteRecordDocuments(recordId);
+    // Simulate process death: a new service instance must discover the
+    // durable deletion_state marker and finish both remote and local cleanup.
+    final restartedService = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    );
+    expect(await restartedService.resumePendingRemoteOperations(), 1);
     expect(firstGetCount, 2);
     expect(firstDeleteCount, 1);
     expect(secondDeleteCount, 2);
-    expect((await repository.getRecordById(recordId))?['deletion_state'], 'remote_deleted');
-    await repository.deleteRecordLocally(recordId);
     expect(await repository.getRecordById(recordId), isNull);
   });
 
