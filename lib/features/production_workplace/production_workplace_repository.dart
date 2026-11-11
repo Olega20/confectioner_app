@@ -598,6 +598,28 @@ class ProductionWorkplaceRepository {
   Future<void> deleteRecordItemLocally(int itemId, int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
+      final journalKey = remoteOperationJournalKey(recordId, itemId);
+      final journalRows = await txn.query(
+        'app_settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: [journalKey],
+        limit: 1,
+      );
+      var remoteDeletionConfirmed = false;
+      if (journalRows.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(
+            journalRows.single['setting_value']?.toString() ?? '',
+          );
+          remoteDeletionConfirmed = decoded is Map &&
+              decoded['operation'] == 'delete_item_document' &&
+              decoded['phase'] == 'remote_complete';
+        } on FormatException {
+          remoteDeletionConfirmed = false;
+        }
+      }
+
       final itemRows = await txn.query(
         'production_record_items',
         columns: ['moysklad_document_id', 'sync_status'],
@@ -605,7 +627,16 @@ class ProductionWorkplaceRepository {
         whereArgs: [itemId, recordId],
         limit: 1,
       );
-      if (itemRows.isEmpty) return;
+      if (itemRows.isEmpty) {
+        if (remoteDeletionConfirmed) {
+          await txn.delete(
+            'app_settings',
+            where: 'setting_key = ?',
+            whereArgs: [journalKey],
+          );
+        }
+        return;
+      }
       final recordRows = await txn.query(
         'production_records',
         columns: ['deletion_state'],
@@ -626,12 +657,14 @@ class ProductionWorkplaceRepository {
           item['moysklad_document_id']?.toString().trim() ?? '';
       final itemStatus =
           ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      if (itemStatus.isInFlight) {
+      if (itemStatus.isInFlight && !remoteDeletionConfirmed) {
         throw StateError(
           'Нельзя удалить локальную позицию, пока её синхронизация не завершена.',
         );
       }
-      if (linkedDocumentId.isNotEmpty && deletionState != 'remote_deleted') {
+      if (linkedDocumentId.isNotEmpty &&
+          deletionState != 'remote_deleted' &&
+          !remoteDeletionConfirmed) {
         throw StateError(
           'Нельзя удалить локальную позицию до подтверждения удаления документа МойСклад.',
         );
@@ -675,6 +708,13 @@ class ProductionWorkplaceRepository {
           },
           where: 'id = ?',
           whereArgs: [recordId],
+        );
+      }
+      if (remoteDeletionConfirmed) {
+        await txn.delete(
+          'app_settings',
+          where: 'setting_key = ?',
+          whereArgs: [journalKey],
         );
       }
     });
