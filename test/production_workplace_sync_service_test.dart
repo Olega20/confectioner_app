@@ -232,6 +232,7 @@ void main() {
           .map((item) => item['sync_status']),
       everyElement('synced'),
     );
+    expect(record['sync_status'], 'error');
   });
 
   test('creates a production document from the saved local record', () async {

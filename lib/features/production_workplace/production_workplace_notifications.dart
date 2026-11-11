@@ -60,8 +60,11 @@ class ProductionWorkplaceNotifications {
     // network-constrained worker is the durable fallback; it still probes the
     // MoySklad API before touching either local queue.
     try {
-      // Replace the legacy combined task with two independent workers.
       await Workmanager().cancelByUniqueName(_periodicSyncTaskUniqueName);
+    } catch (_) {}
+    // Register separately: failure to schedule one queue must not suppress
+    // the periodic worker of the other queue.
+    try {
       await Workmanager().registerPeriodicTask(
         _productionPeriodicTaskUniqueName,
         _productionSyncTaskName,
@@ -69,6 +72,8 @@ class ProductionWorkplaceNotifications {
         constraints: Constraints(networkType: NetworkType.connected),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       );
+    } catch (_) {}
+    try {
       await Workmanager().registerPeriodicTask(
         _writeoffPeriodicTaskUniqueName,
         _writeoffSyncTaskName,
@@ -76,10 +81,7 @@ class ProductionWorkplaceNotifications {
         constraints: Constraints(networkType: NetworkType.connected),
         existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       );
-    } catch (_) {
-      // The in-process API monitor remains available if periodic scheduling
-      // is temporarily unavailable on a device.
-    }
+    } catch (_) {}
   }
 
   void startAutoSyncMonitoring() {
