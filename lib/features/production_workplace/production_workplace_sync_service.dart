@@ -233,7 +233,8 @@ class ProductionWorkplaceSyncService {
 
   static bool isRecordSyncing(int recordId, {String? syncScope}) {
     if (syncScope != null) {
-      return _activeQueueKeys.contains('$recordId:$syncScope');
+      return _activeQueueKeys.contains('$recordId:$syncScope') ||
+          _activeQueueKeys.contains('$recordId:all');
     }
     return _activeQueueKeys.any((key) => key.startsWith('$recordId:'));
   }
