@@ -17,6 +17,7 @@ import 'production_calendar_report_composer.dart';
 import 'production_calendar_quantity_reconciliation.dart';
 import 'production_calendar_quantity_reconciliation_service.dart';
 import 'production_workplace_sync_service.dart';
+import 'production_item_sync_status.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
   const ProductionCalendarPage({
@@ -91,22 +92,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   bool _hasActiveSync(Map<String, dynamic> record) {
-    const activeStatuses = {
-      'local',
-      'pending',
-      'pending_update',
-      'pending_check',
-      'sending',
-      'checking',
-      'error',
-    };
-    if (activeStatuses.contains(record['sync_status']?.toString())) {
+    if (ProductionItemSyncStatus.fromStorage(record['sync_status']).isActive) {
       return true;
     }
     return (record['items'] as List? ?? const []).any(
       (item) =>
           item is Map &&
-          activeStatuses.contains(item['sync_status']?.toString()),
+          ProductionItemSyncStatus.fromStorage(item['sync_status']).isActive,
     );
   }
 
@@ -188,8 +180,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         });
         final needsResume = queueItems.any((item) =>
             item is Map &&
-            ['pending_check', 'sending', 'checking']
-                .contains(item['sync_status']?.toString()));
+            ProductionItemSyncStatus.fromStorage(item['sync_status'])
+                .isInFlight);
         if (!needsResume) continue;
         final queueKey = '$recordId:$scope';
         final retryAfter = _resumeRetryAfter[queueKey];
