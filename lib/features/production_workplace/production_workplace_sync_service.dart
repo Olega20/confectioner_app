@@ -280,8 +280,12 @@ class ProductionWorkplaceSyncService {
           _text(operation['document_id'])) {
         continue;
       }
-      await deleteRecordItemDocument(recordId: recordId, item: item);
-      resumed++;
+      try {
+        await deleteRecordItemDocument(recordId: recordId, item: item);
+        resumed++;
+      } catch (_) {
+        // Preserve this entry and continue recovering independent operations.
+      }
     }
     return resumed;
   }
