@@ -853,70 +853,108 @@ class ProductionWorkplaceSyncService {
     required String defaultOrganizationId,
     required String itemType,
     required String externalCode,
-    required int recordId,
-    required int itemId,
     required String employeeName,
     required String employeeRole,
     required String workDate,
   }) {
-    final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
-    final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-    final moySkladQuantity = quantity * multiplier;
-    if (!moySkladQuantity.isFinite || moySkladQuantity <= 0) {
-      throw const FormatException(
-        'Количество для отправки должно быть больше нуля.',
+    if (itemType == 'writeoff') {
+      return _buildWriteoffPayload(
+        item: item,
+        config: config,
+        defaultOrganizationId: defaultOrganizationId,
+        externalCode: externalCode,
+        employeeName: employeeName,
+        employeeRole: employeeRole,
+        workDate: workDate,
       );
     }
+    return _buildProductionPayload(
+      item: item,
+      config: config,
+      defaultOrganizationId: defaultOrganizationId,
+      itemType: itemType,
+      externalCode: externalCode,
+      employeeName: employeeName,
+      employeeRole: employeeRole,
+      workDate: workDate,
+    );
+  }
 
-    final comment = [employeeRole, employeeName]
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .join(' ');
-    final payload = <String, dynamic>{
-      'externalCode': externalCode,
-      'description': comment,
-      'moment': _momentForDate(workDate),
-      'applicable': true,
-    };
-    final configuredOrganizationId = _text(config['organizationId']);
-    final organizationId = configuredOrganizationId.isNotEmpty
-        ? configuredOrganizationId
-        : defaultOrganizationId;
+  Map<String, dynamic> _buildWriteoffPayload({
+    required Map<String, dynamic> item,
+    required Map<String, dynamic> config,
+    required String defaultOrganizationId,
+    required String externalCode,
+    required String employeeName,
+    required String employeeRole,
+    required String workDate,
+  }) {
+    final quantity = _moySkladQuantity(item, config);
+    final comment = _employeeComment(employeeName, employeeRole);
+    final organizationId = _configuredOrganizationId(
+      config,
+      defaultOrganizationId,
+    );
+    final payload = _baseDocumentPayload(
+      externalCode: externalCode,
+      comment: comment,
+      workDate: workDate,
+    );
     if (organizationId.isNotEmpty) {
       payload['organization'] =
           _meta(entityType: 'organization', id: organizationId);
     }
 
-    if (itemType == 'writeoff') {
-      final storeId = _text(config['productsStoreId']);
-      if (storeId.isEmpty) {
-        throw const FormatException(
-          'Для списания выбери склад в настройках шаблона.',
-        );
-      }
-      final rawMeta = config['sourceMeta'];
-      final assortmentMeta = rawMeta is Map
-          ? Map<String, dynamic>.from(rawMeta)
-          : _meta(
-              entityType: 'product',
-              id: _text(item['moysklad_plan_id']),
-            )['meta'];
-      payload['store'] = _meta(entityType: 'store', id: storeId);
-      payload['positions'] = [
-        {
-          'assortment': {'meta': assortmentMeta},
-          'quantity': moySkladQuantity,
-          'reason': comment,
-        },
-      ];
-      return payload;
+    final storeId = _text(config['productsStoreId']);
+    if (storeId.isEmpty) {
+      throw const FormatException(
+        'Для списания выбери склад в настройках шаблона.',
+      );
     }
+    final rawMeta = config['sourceMeta'];
+    final assortmentMeta = rawMeta is Map
+        ? Map<String, dynamic>.from(rawMeta)
+        : _meta(
+            entityType: 'product',
+            id: _text(item['moysklad_plan_id']),
+          )['meta'];
+    payload['store'] = _meta(entityType: 'store', id: storeId);
+    payload['positions'] = [
+      {
+        'assortment': {'meta': assortmentMeta},
+        'quantity': quantity,
+        'reason': comment,
+      },
+    ];
+    return payload;
+  }
 
+  Map<String, dynamic> _buildProductionPayload({
+    required Map<String, dynamic> item,
+    required Map<String, dynamic> config,
+    required String defaultOrganizationId,
+    required String itemType,
+    required String externalCode,
+    required String employeeName,
+    required String employeeRole,
+    required String workDate,
+  }) {
+    final quantity = _moySkladQuantity(item, config);
+    final comment = _employeeComment(employeeName, employeeRole);
+    final organizationId = _configuredOrganizationId(
+      config,
+      defaultOrganizationId,
+    );
     if (organizationId.isEmpty) {
       throw const FormatException(
         'Укажи организацию по умолчанию в настройках рабочего места.',
       );
     }
+    final payload = _baseDocumentPayload(
+      externalCode: externalCode,
+      comment: comment,
+      workDate: workDate,
+    );
     payload['organization'] =
         _meta(entityType: 'organization', id: organizationId);
 
@@ -935,7 +973,7 @@ class ProductionWorkplaceSyncService {
     }
     payload['processingPlan'] =
         _meta(entityType: 'processingplan', id: planId);
-    payload['quantity'] = moySkladQuantity;
+    payload['quantity'] = quantity;
     payload['productsStore'] = _meta(entityType: 'store', id: productsStoreId);
     payload['materialsStore'] = _meta(entityType: 'store', id: materialsStoreId);
 
@@ -970,7 +1008,9 @@ class ProductionWorkplaceSyncService {
                 ? Map<String, dynamic>.from(rawMeta)
                 : _meta(entityType: 'product', id: productId)['meta'];
             final outputQuantity = (output['quantity'] as num?)?.toDouble() ?? 0;
-            if (productId.isEmpty || !outputQuantity.isFinite || outputQuantity <= 0) {
+            if (productId.isEmpty ||
+                !outputQuantity.isFinite ||
+                outputQuantity <= 0) {
               throw const FormatException(
                 'Укажи положительное количество для каждого выходного продукта.',
               );
@@ -1011,8 +1051,6 @@ class ProductionWorkplaceSyncService {
           );
         }
         final scale = processingMaterialQuantity / firstPlanQuantity;
-        // MoySklad's processing quantity is the recipe multiplier, not the
-        // raw input amount. Scale it from the first material in the tech card.
         payload['quantity'] = scale;
         payload['materials'] = [
           for (var index = 0; index < rawMaterials.length; index++)
@@ -1025,19 +1063,19 @@ class ProductionWorkplaceSyncService {
                   : _meta(entityType: 'product', id: productId)['meta'];
               final planQuantity =
                   (material['planQuantity'] as num?)?.toDouble() ?? 0;
-              final quantity = index == 0
+              final materialQuantity = index == 0
                   ? processingMaterialQuantity
                   : planQuantity * scale;
               if (productId.isEmpty ||
-                  !quantity.isFinite ||
-                  quantity <= 0) {
+                  !materialQuantity.isFinite ||
+                  materialQuantity <= 0) {
                 throw const FormatException(
                   'В материалах техкарты есть товар без ссылки или некорректное количество.',
                 );
               }
               return {
                 'assortment': {'meta': materialMeta},
-                'quantity': quantity,
+                'quantity': materialQuantity,
               };
             }(),
         ];
@@ -1045,6 +1083,47 @@ class ProductionWorkplaceSyncService {
     }
     return payload;
   }
+
+  double _moySkladQuantity(
+    Map<String, dynamic> item,
+    Map<String, dynamic> config,
+  ) {
+    final quantity = (item['quantity'] as num?)?.toDouble() ?? 0;
+    final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+    final result = quantity * multiplier;
+    if (!result.isFinite || result <= 0) {
+      throw const FormatException(
+        'Количество для отправки должно быть больше нуля.',
+      );
+    }
+    return result;
+  }
+
+  String _employeeComment(String employeeName, String employeeRole) =>
+      [employeeRole, employeeName]
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .join(' ');
+
+  String _configuredOrganizationId(
+    Map<String, dynamic> config,
+    String defaultOrganizationId,
+  ) {
+    final configured = _text(config['organizationId']);
+    return configured.isNotEmpty ? configured : defaultOrganizationId;
+  }
+
+  Map<String, dynamic> _baseDocumentPayload({
+    required String externalCode,
+    required String comment,
+    required String workDate,
+  }) =>
+      {
+        'externalCode': externalCode,
+        'description': comment,
+        'moment': _momentForDate(workDate),
+        'applicable': true,
+      };
 
   String _momentForDate(String workDate) {
     final parsed = DateTime.tryParse(workDate);
