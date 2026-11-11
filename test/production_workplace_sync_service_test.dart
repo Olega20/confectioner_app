@@ -513,4 +513,102 @@ void main() {
       everyElement('pending_check'),
     );
   });
+  test('recovers an interrupted write-off after the remote document was created', () async {
+    final recordId = await createWriteoffRecord();
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    for (final item in items) {
+      await repository.updateRecordItemSyncStatus(
+        itemId: item['id'] as int,
+        status: ProductionItemSyncStatus.sending.storageValue,
+      );
+    }
+
+    var createRequests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' && uri.path.endsWith('/entity/loss')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': [{
+              'id': 'recovered-loss',
+              'applicable': true,
+              'externalCode': 'lzakup-workplace-$recordId-writeoff',
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/recovered-loss',
+                'type': 'loss',
+                'mediaType': 'application/json',
+              },
+            }],
+          }));
+        }
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          createRequests++;
+          throw StateError('Recovery must not create a second document');
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncWriteoffRecord(recordId);
+
+    expect(result.success, isTrue);
+    expect(result.sentCount, 1);
+    expect(createRequests, 0);
+    final recovered = (await repository.getRecordById(recordId))!;
+    expect(
+      (recovered['items'] as List)
+          .cast<Map>()
+          .map((item) => item['sync_status']),
+      everyElement('synced'),
+    );
+    expect(
+      (recovered['items'] as List)
+          .cast<Map>()
+          .map((item) => item['moysklad_document_id']),
+      everyElement('recovered-loss'),
+    );
+  });
+
+  test('repository rejects invalid transitions from synced to sending', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Проверка статуса',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: writeoffItems(),
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final itemId = ((record['items'] as List).first as Map)['id'] as int;
+    await repository.updateRecordItemSyncStatus(
+      itemId: itemId,
+      status: ProductionItemSyncStatus.synced.storageValue,
+    );
+
+    await expectLater(
+      repository.updateRecordItemSyncStatus(
+        itemId: itemId,
+        status: ProductionItemSyncStatus.sending.storageValue,
+      ),
+      throwsStateError,
+    );
+    final unchanged = (await repository.getRecordById(recordId))!;
+    expect(
+      ((unchanged['items'] as List).first as Map)['sync_status'],
+      'synced',
+    );
+  });
+
 }
