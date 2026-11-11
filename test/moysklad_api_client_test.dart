@@ -180,6 +180,7 @@ void main() {
       final responseCompleter = Completer<MoySkladTransportResponse>();
       final requestStarted = Completer<void>();
       final refreshFinished = Completer<void>();
+      var requestCount = 0;
       final api = MoySkladApiClient(
         databaseHelper: helper,
         tokenReader: () async => 'test-token',
@@ -191,6 +192,7 @@ void main() {
           required connectionTimeout,
           required requestTimeout,
         }) async {
+          requestCount++;
           if (!requestStarted.isCompleted) requestStarted.complete();
           final response = await responseCompleter.future;
           if (!refreshFinished.isCompleted) refreshFinished.complete();
@@ -202,7 +204,12 @@ void main() {
           .getProcessingPlans(cacheFirst: true)
           .timeout(const Duration(seconds: 2));
       expect(cachedResult.single['name'], 'Наполеон');
+      final secondCachedResult = await api
+          .getProcessingPlans(cacheFirst: true)
+          .timeout(const Duration(seconds: 2));
+      expect(secondCachedResult.single['name'], 'Наполеон');
       await requestStarted.future.timeout(const Duration(seconds: 2));
+      expect(requestCount, 1);
       responseCompleter.complete(
         const MoySkladTransportResponse(
           statusCode: 200,
