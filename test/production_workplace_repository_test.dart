@@ -194,6 +194,43 @@ void main() {
     expect(counts['pending_reports'], 0);
   });
 
+  test('record deletion cannot start while a sync lease is active', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'writeoff',
+      title: 'Запись в синхронизации',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_name': 'Сахар', 'quantity': 1, 'quantity_unit': 'кг'},
+      ],
+    );
+    final acquired = await repository.tryAcquireSyncLock(
+      recordId,
+      ownerToken: 'active-sync-test',
+    );
+    expect(acquired, isTrue);
+
+    await expectLater(
+      repository.beginRecordDeletion(recordId),
+      throwsStateError,
+    );
+    expect(
+      (await repository.getRecordById(recordId))?['deletion_state'],
+      'active',
+    );
+
+    await repository.releaseSyncLock(
+      recordId,
+      'active-sync-test',
+    );
+    await repository.beginRecordDeletion(recordId);
+    expect(
+      (await repository.getRecordById(recordId))?['deletion_state'],
+      'pending',
+    );
+  });
+
   test('remote-linked records cannot be deleted locally before remote confirmation', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',

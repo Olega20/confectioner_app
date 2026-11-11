@@ -498,6 +498,26 @@ class ProductionWorkplaceRepository {
       );
       if (rows.isEmpty) throw StateError('Локальная запись не найдена.');
       if (rows.single['deletion_state'] != 'remote_deleted') {
+        final lockRows = await txn.query(
+          'production_sync_locks',
+          columns: ['acquired_at'],
+          where: 'record_id = ?',
+          whereArgs: [recordId],
+        );
+        final now = DateTime.now().toUtc();
+        final hasActiveSync = lockRows.any((lock) {
+          final acquiredAt = DateTime.tryParse(
+            lock['acquired_at']?.toString() ?? '',
+          );
+          return acquiredAt != null &&
+              now.difference(acquiredAt.toUtc()) <
+                  const Duration(minutes: 2);
+        });
+        if (hasActiveSync) {
+          throw StateError(
+            'Нельзя начать удаление записи, пока выполняется её синхронизация.',
+          );
+        }
         await txn.update(
           'production_records',
           {'deletion_state': 'pending', 'updated_at': _now()},
