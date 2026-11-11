@@ -11,8 +11,7 @@ abstract interface class ProductionCalendarReconciliationGateway {
 }
 
 class ProductionWorkplaceReconciliationGateway implements ProductionCalendarReconciliationGateway {
-  ProductionWorkplaceReconciliationGateway({required ProductionWorkplaceSyncService syncService, required ProductionWorkplaceNotifications notifications})
-      : _syncService = syncService, _notifications = notifications;
+  ProductionWorkplaceReconciliationGateway({required this._syncService, required this._notifications});
   final ProductionWorkplaceSyncService _syncService;
   final ProductionWorkplaceNotifications _notifications;
   @override
@@ -25,8 +24,8 @@ class ProductionWorkplaceReconciliationGateway implements ProductionCalendarReco
 }
 
 class ProductionCalendarQuantityReconciliationService {
-  ProductionCalendarQuantityReconciliationService({required ProductionCalendarReconciliationGateway gateway, required void Function() onChanged, DateTime Function()? clock, this.maxRequestsPerPass = 5, this.checkInterval = const Duration(minutes: 5), this.transientFailureBackoff = const Duration(minutes: 2)})
-      : _gateway = gateway, _onChanged = onChanged, _clock = clock ?? DateTime.now;
+  ProductionCalendarQuantityReconciliationService({required this._gateway, required this._onChanged, DateTime Function()? clock, this.maxRequestsPerPass = 5, this.checkInterval = const Duration(minutes: 5), this.transientFailureBackoff = const Duration(minutes: 2)})
+      : _clock = clock ?? DateTime.now;
   final ProductionCalendarReconciliationGateway _gateway;
   final void Function() _onChanged;
   final DateTime Function() _clock;

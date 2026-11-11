@@ -1,0 +1,129 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:confectioner_app/features/production_workplace/production_calendar_day_record_card.dart';
+import 'package:confectioner_app/features/production_workplace/production_calendar_deleted_operation_card.dart';
+import 'package:confectioner_app/features/production_workplace/production_template_position_config_dialog.dart';
+
+void main() {
+  group('Production calendar extracted cards', () {
+    testWidgets('shows a quantity mismatch on a synced production item', (tester) async {
+      final record = <String, dynamic>{
+        'id': 1,
+        'record_type': 'production',
+        'title': 'Торт',
+        'employee_role': 'Кондитер',
+        'employee_name': 'Анна',
+        'items': [
+          {
+            'id': 10,
+            'item_type': 'production',
+            'item_name': 'Бисквит',
+            'quantity': 1,
+            'quantity_unit': 'шт',
+            'sync_status': 'synced',
+            'moysklad_document_id': 'doc-10',
+          },
+        ],
+      };
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ProductionCalendarDayRecordCard(
+            record: record,
+            highlighted: false,
+            expanded: false,
+            syncing: false,
+            remoteProducts: {
+              'doc-10': [
+                {'quantity': 2},
+              ],
+            },
+            reconciliationErrors: const {},
+            checkingItemIds: const {},
+            statusText: 'Синхронизировано',
+            statusColor: Colors.green,
+            onRecordTap: () {},
+            onToggleExpanded: () {},
+            onSync: () {},
+            onSendReport: () {},
+            onEdit: () {},
+            onDelete: () {},
+          ),
+        ),
+      ));
+      expect(find.text('Не совпадает'), findsOneWidget);
+      expect(find.textContaining('2 шт'), findsOneWidget);
+    });
+
+    testWidgets('renders deleted operation label and quantity', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ProductionCalendarDeletedOperationCard(
+            record: const {'employee_role': 'Кондитер', 'employee_name': 'Анна'},
+            item: const {
+              'item_name': 'Крем',
+              'quantity': 3,
+              'quantity_unit': 'кг',
+            },
+          ),
+        ),
+      ));
+      expect(find.text('Удалено в МойСклад'), findsOneWidget);
+      expect(find.textContaining('3 кг'), findsOneWidget);
+    });
+  });
+
+  group('Production template position configuration', () {
+    testWidgets('returns edited coefficient, units, warehouse and MoySklad settings', (tester) async {
+      Map<String, dynamic>? result;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(builder: (context) => ElevatedButton(
+            onPressed: () async {
+              result = await ProductionTemplatePositionConfigDialog.show(
+                context: context,
+                itemName: 'Бисквит',
+                config: const {
+                  'piecesPerWhole': 1,
+                  'entryUnit': 'шт',
+                  'outputUnit': 'кус.',
+                  'defaultQuantity': 0,
+                  'organizationId': 'org-1',
+                  'productsStoreId': 'store-1',
+                  'materialsStoreId': 'store-2',
+                  'needsMoySklad': true,
+                },
+                organizations: const [
+                  {'id': 'org-1', 'name': 'Организация'},
+                ],
+                stores: const [
+                  {'id': 'store-1', 'name': 'Готовая продукция'},
+                  {'id': 'store-2', 'name': 'Материалы'},
+                ],
+                isProcessing: false,
+                isWriteoff: false,
+                defaultOrganizationId: 'org-1',
+              );
+            },
+            child: const Text('Открыть настройки'),
+          )),
+        ),
+      ));
+      await tester.tap(find.text('Открыть настройки'));
+      await tester.pumpAndSettle();
+      expect(find.text('Настройка: Бисквит'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Кусочков / порций на одно целое изделие'), '12');
+      await tester.enterText(find.widgetWithText(TextField, 'Единица ввода сотрудником'), 'шт');
+      await tester.enterText(find.widgetWithText(TextField, 'Единица в МойСклад'), 'кус.');
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(result, isNotNull);
+      expect(result!['piecesPerWhole'], '12');
+      expect(result!['entryUnit'], 'шт');
+      expect(result!['outputUnit'], 'кус.');
+      expect(result!['organizationId'], 'org-1');
+      expect(result!['productsStoreId'], 'store-1');
+      expect(result!['materialsStoreId'], 'store-2');
+      expect(result!['needsMoySklad'], isTrue);
+    });
+  });
+}
