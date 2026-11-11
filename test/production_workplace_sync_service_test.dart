@@ -1038,13 +1038,20 @@ void main() {
     expect(unpostCount, 1);
     expect(updateCount, 1);
     expect(postCount, 0);
+    final journalAfterInterruption =
+        await repository.getPendingRemoteOperationJournals();
+    expect(journalAfterInterruption, hasLength(1));
+    expect(journalAfterInterruption.single['phase'], 'unposted');
 
-    // Recreate the service to model an application restart. Recovery must
-    // derive its next step from the persisted MoySklad document, not memory.
-    await ProductionWorkplaceSyncService(
-      repository: repository,
-      api: api,
-    ).deleteRecordItemDocument(recordId: recordId, item: target);
+    // Recreate the service to model an application restart. Startup recovery
+    // discovers the durable journal and reconciles the remote document.
+    final restartedService =
+        ProductionWorkplaceSyncService(repository: repository, api: api);
+    expect(await restartedService.resumePendingRemoteOperations(), 1);
+    expect(
+      await repository.getPendingRemoteOperationJournals(),
+      isEmpty,
+    );
     expect(applicable, isTrue);
     expect(positions, hasLength(1));
     expect(unpostCount, 1);
