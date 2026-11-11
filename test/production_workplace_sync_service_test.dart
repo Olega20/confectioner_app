@@ -730,6 +730,107 @@ void main() {
     expect(await repository.getRecordById(recordId), isNull);
   });
 
+  test('grouped write-off item deletion recovers after update succeeded but response failed', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Групповое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: writeoffItems().map((item) => {
+        ...item,
+        'moysklad_document_id': 'loss-delete-recovery',
+        'sync_status': 'synced',
+      }).toList(),
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    final target = Map<String, dynamic>.from(items.first);
+    final other = Map<String, dynamic>.from(items.last);
+    var applicable = true;
+    var positions = <Map<String, dynamic>>[
+      {
+        'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-one'}},
+        'quantity': 2,
+      },
+      {
+        'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-two'}},
+        'quantity': 3,
+      },
+    ];
+    var failAfterUpdate = true;
+    var unpostCount = 0;
+    var updateCount = 0;
+    var postCount = 0;
+    String documentBody() => jsonEncode({
+      'id': 'loss-delete-recovery',
+      'applicable': applicable,
+      'positions': positions,
+      'meta': {
+        'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-delete-recovery',
+        'type': 'loss',
+        'mediaType': 'application/json',
+      },
+    });
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (uri.path.endsWith('/entity/loss/loss-delete-recovery') && method == 'GET') {
+          return jsonResponse(200, documentBody());
+        }
+        if (uri.path.endsWith('/entity/loss/loss-delete-recovery/unapplicable') && method == 'POST') {
+          unpostCount++;
+          applicable = false;
+          return jsonResponse(200, documentBody());
+        }
+        if (uri.path.endsWith('/entity/loss/loss-delete-recovery') && method == 'PUT') {
+          updateCount++;
+          final payload = jsonDecode(body!) as Map;
+          positions = (payload['positions'] as List).cast<Map<String, dynamic>>();
+          if (failAfterUpdate) {
+            failAfterUpdate = false;
+            return jsonResponse(503, '{"message":"response lost after update"}');
+          }
+          return jsonResponse(200, documentBody());
+        }
+        if (uri.path.endsWith('/entity/loss/loss-delete-recovery/applicable') && method == 'POST') {
+          postCount++;
+          applicable = true;
+          return jsonResponse(200, documentBody());
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+
+    await expectLater(
+      service.deleteRecordItemDocument(recordId: recordId, item: target),
+      throwsA(isA<MoySkladApiException>()),
+    );
+    expect(applicable, isFalse);
+    expect(positions, hasLength(1));
+    expect(unpostCount, 1);
+    expect(updateCount, 1);
+    expect(postCount, 0);
+
+    await service.deleteRecordItemDocument(recordId: recordId, item: target);
+    expect(applicable, isTrue);
+    expect(positions, hasLength(1));
+    expect(unpostCount, 1);
+    expect(updateCount, 1);
+    expect(postCount, 1);
+    expect(positions.single['assortment']['meta']['href'], contains('product-two'));
+    expect(other['moysklad_plan_id'], isNotEmpty);
+  });
+
   test('grouped write-off update recovers after interruption between unpost and update', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',

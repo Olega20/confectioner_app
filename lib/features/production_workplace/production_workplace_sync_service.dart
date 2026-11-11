@@ -147,22 +147,31 @@ class ProductionWorkplaceSyncService {
       final id = hrefParts.isEmpty ? '' : hrefParts.last;
       return id == targetId;
     });
-    if (matchingIndex < 0) {
-      throw const FormatException(
-        'Не удалось найти позицию в документе МойСклад. Документ не изменён.',
-      );
-    }
-    positions.removeAt(matchingIndex);
-    if (document['applicable'] == true) {
-      await _api.unpostLoss(documentId);
-    }
-    if (positions.isEmpty) {
-      await _api.deleteLoss(documentId);
-    } else {
+    final positionWasPresent = matchingIndex >= 0;
+    if (positionWasPresent) {
+      positions.removeAt(matchingIndex);
+      if (document['applicable'] == true) {
+        await _api.unpostLoss(documentId);
+      }
+      if (positions.isEmpty) {
+        await _api.deleteLoss(documentId);
+        return;
+      }
       await _api.updateLoss(
         documentId: documentId,
         payload: {'positions': positions},
       );
+    } else if (positions.isEmpty) {
+      // A previous attempt may have removed the final position but lost the
+      // response. Treat the already-empty document as an interrupted delete.
+      await _api.deleteLoss(documentId);
+      return;
+    }
+
+    // If an earlier attempt successfully removed the position but failed
+    // before posting, the next attempt sees no matching position and an
+    // unposted document. Posting it completes the interrupted operation.
+    if (document['applicable'] != true) {
       await _api.postLoss(documentId);
     }
   }
