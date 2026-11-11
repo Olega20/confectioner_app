@@ -693,7 +693,10 @@ class ProductionWorkplaceRepository {
     if (typeClause == null) return 0;
     final rows = await db.rawQuery(
       'SELECT COUNT(*) AS item_count FROM production_record_items '
-      'WHERE sync_status IN ($statuses) $typeClause',
+      'WHERE sync_status IN ($statuses) $typeClause '
+      "AND EXISTS (SELECT 1 FROM production_records r "
+      "WHERE r.id = production_record_items.record_id "
+      "AND r.deletion_state = 'active')",
     );
     return (rows.single['item_count'] as num?)?.toInt() ?? 0;
   }
@@ -709,11 +712,12 @@ class ProductionWorkplaceRepository {
       'writeoff' => "AND i.item_type = 'writeoff'",
       _ => 'AND 1 = 0',
     };
-    final where = syncScope == 'all'
+    final pendingCondition = syncScope == 'all'
         ? "sync_status IN ($statuses) OR EXISTS (SELECT 1 FROM production_record_items i "
             "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses))"
         : "EXISTS (SELECT 1 FROM production_record_items i "
             "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses) $typeClause)";
+    final where = "deletion_state = 'active' AND ($pendingCondition)";
     final records = await db.query(
       'production_records',
       where: where,

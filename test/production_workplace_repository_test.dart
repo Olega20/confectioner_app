@@ -544,6 +544,33 @@ void main() {
     expect((await repository.getRecordById(recordId))?['sync_status'], 'synced');
   });
 
+  test('pending queues exclude records whose remote deletion is pending', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Запись ожидает удаления',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+        {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+      ],
+    );
+
+    expect(await repository.getPendingItemCount(), 2);
+    expect(await repository.getPendingRecords(), hasLength(1));
+
+    await repository.beginRecordDeletion(recordId);
+
+    expect(await repository.getPendingItemCount(), 0);
+    expect(await repository.getPendingItemCount(syncScope: 'production'), 0);
+    expect(await repository.getPendingItemCount(syncScope: 'writeoff'), 0);
+    expect(await repository.getPendingRecords(), isEmpty);
+    expect(await repository.getPendingRecords(syncScope: 'production'), isEmpty);
+    expect(await repository.getPendingRecords(syncScope: 'writeoff'), isEmpty);
+    expect(await repository.getRecordById(recordId), isNotNull);
+  });
+
   test('pending record queries isolate production and write-off item types', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
