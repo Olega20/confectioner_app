@@ -136,6 +136,7 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((position) => Map<String, dynamic>.from(position))
         .toList();
+    var documentIsPosted = document['applicable'] == true;
     final config = _decodeMap(item['config_json']);
     final rawMeta = config['sourceMeta'];
     final productId = _text(item['moysklad_plan_id']);
@@ -167,8 +168,9 @@ class ProductionWorkplaceSyncService {
     final positionWasPresent = matchingIndex >= 0;
     if (positionWasPresent) {
       positions.removeAt(matchingIndex);
-      if (document['applicable'] == true) {
+      if (documentIsPosted) {
         await _api.unpostLoss(documentId);
+        documentIsPosted = false;
       }
       if (positions.isEmpty) {
         await _api.deleteLoss(documentId);
@@ -188,7 +190,7 @@ class ProductionWorkplaceSyncService {
     // If an earlier attempt successfully removed the position but failed
     // before posting, the next attempt sees no matching position and an
     // unposted document. Posting it completes the interrupted operation.
-    if (document['applicable'] != true) {
+    if (!documentIsPosted) {
       await _api.postLoss(documentId);
     }
   }
