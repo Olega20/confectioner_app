@@ -9,13 +9,13 @@ import 'database_helper.dart';
 /// Creates a transactionally consistent SQLite snapshot for export.
 class DatabaseBackupService {
   DatabaseBackupService({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
-        _forcePortableSnapshot = false;
+      : this._(databaseHelper ?? DatabaseHelper.instance, false);
 
   /// Exercises the compatibility snapshot path in SQLite FFI tests.
   DatabaseBackupService.forTesting({required DatabaseHelper databaseHelper})
-      : _databaseHelper = databaseHelper,
-        _forcePortableSnapshot = true;
+      : this._(databaseHelper, true);
+
+  DatabaseBackupService._(this._databaseHelper, this._forcePortableSnapshot);
 
   final DatabaseHelper _databaseHelper;
   final bool _forcePortableSnapshot;
