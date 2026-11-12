@@ -268,7 +268,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     try {
       // Load the complete assortment once; later searches use the local cache
       // while MoySklad refreshes it in the background.
-      final rows = await _api.getAssortmentCatalog(cacheFirst: true);
+      final rows = await _api.searchAssortment(query, cacheFirst: true);
       if (!mounted ||
           request != _searchRequest ||
           query != _searchController.text.trim()) {
@@ -301,7 +301,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
         _searchResults = cachedProducts;
         _searching = false;
         _searchError = cachedProducts.isEmpty
-            ? 'Не удалось загрузить каталог МойСклад. Проверь подключение и обнови каталог.'
+            ? 'Не удалось выполнить поиск в каталоге МойСклад. Повтори поиск или обнови каталог. Если ошибка повторится, проверь журнал запросов МойСклад.'
             : null;
       });
     }
