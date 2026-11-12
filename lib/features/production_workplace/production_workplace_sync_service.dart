@@ -31,10 +31,12 @@ enum ProductionSyncScope {
 /// we wait for visibility and verify that exact document by ID. Search by
 /// externalCode is reserved for recovering an ambiguous earlier POST.
 class ProductionWorkplaceSyncService {
+  static const Duration defaultCreationVisibilityDelay = Duration(seconds: 1);
+
   ProductionWorkplaceSyncService({
     ProductionWorkplaceRepository? repository,
     MoySkladApiClient? api,
-    Duration creationVisibilityDelay = const Duration(seconds: 5),
+    Duration creationVisibilityDelay = defaultCreationVisibilityDelay,
     Future<void> Function(Duration delay)? wait,
   })  : _repository = repository ?? ProductionWorkplaceRepository(),
         _api = api ?? MoySkladApiClient(),
@@ -155,7 +157,7 @@ class ProductionWorkplaceSyncService {
     if (_isDeletedDocument(verified) ||
         _text(verified['externalCode']) != expectedExternalCode) {
       throw const FormatException(
-        'МойСклад принял запрос, но через 5 секунд не подтвердил созданный документ. '
+        'МойСклад принял запрос, но через 1 секунду не подтвердил созданный документ. '
         'Повторное создание и сверка заблокированы до подтверждения.',
       );
     }
