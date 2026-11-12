@@ -240,11 +240,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _checkSyncedQuantities(
     List<Map<String, dynamic>> records,
-  ) =>
-      _quantityReconciliation.check(
-        records,
-        fallbackWorkDate: _dateKey(_selectedDate),
-      );
+  ) async {
+    final movedToTrash = await _syncService.reconcileTrashedDocuments(records);
+    if (movedToTrash > 0 && mounted) {
+      setState(() {});
+    }
+    await _quantityReconciliation.check(
+      records,
+      fallbackWorkDate: _dateKey(_selectedDate),
+    );
+  }
 
   String _dateKey(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
