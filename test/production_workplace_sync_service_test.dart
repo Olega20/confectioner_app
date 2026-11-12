@@ -325,14 +325,8 @@ void main() {
         required connectionTimeout,
         required requestTimeout,
       }) async {
-        if (uri.path.endsWith('/entity/loss') && method == 'GET') {
-          return jsonResponse(200, '{"rows":[]}');
-        }
         if (uri.path.endsWith('/entity/loss') && method == 'POST') {
           return jsonResponse(503, '{"message":"loss endpoint down"}');
-        }
-        if (uri.path.endsWith('/entity/processing') && method == 'GET') {
-          return jsonResponse(200, '{"rows":[]}');
         }
         if (uri.path.endsWith('/entity/processing') && method == 'POST') {
           return jsonResponse(200, jsonEncode({
@@ -345,10 +339,17 @@ void main() {
             },
           }));
         }
+        if (method == 'GET' && uri.path.endsWith('/entity/processing/processing-independent')) {
+          return jsonResponse(200, jsonEncode({
+            'id': 'processing-independent',
+            'externalCode': 'lzakup-workplace-$recordId-${((await repository.getRecordById(recordId))!['items'] as List).cast<Map>().firstWhere((x) => x['item_type'] == 'production')['id']}',
+            'applicable': true,
+          }));
+        }
         throw StateError('Unexpected MoySklad request: $method $uri');
       },
     );
-    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api, wait: (_) async {});
 
     final results = await Future.wait([
       service.syncWriteoffRecord(recordId),
@@ -409,9 +410,6 @@ void main() {
         required connectionTimeout,
         required requestTimeout,
       }) async {
-        if (uri.path.endsWith('/entity/loss') && method == 'GET') {
-          return jsonResponse(200, '{"rows":[]}');
-        }
         if (uri.path.endsWith('/entity/loss') && method == 'POST') {
           return jsonResponse(200, jsonEncode({
             'id': 'loss-independent',
@@ -423,10 +421,17 @@ void main() {
             },
           }));
         }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-independent')) {
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-independent',
+            'externalCode': 'lzakup-workplace-$recordId-writeoff',
+            'applicable': true,
+          }));
+        }
         throw StateError('Unexpected MoySklad request: $method $uri');
       },
     );
-    final service = ProductionWorkplaceSyncService(repository: repository, api: api);
+    final service = ProductionWorkplaceSyncService(repository: repository, api: api, wait: (_) async {});
 
     final results = await Future.wait([
       service.syncProductionRecord(recordId),
