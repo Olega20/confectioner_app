@@ -101,7 +101,12 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // Use bounded pumps instead of pumpAndSettle: this page includes an
+    // indeterminate progress indicator while its initial snapshot loads.
+    await tester.pump();
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.text('Локальный журнал операций'), findsOneWidget);
     expect(find.text('Незавершённые удаления'), findsOneWidget);
