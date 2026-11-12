@@ -19,6 +19,7 @@ import 'production_calendar_report_composer.dart';
 import 'production_calendar_quantity_reconciliation.dart';
 import 'production_calendar_quantity_reconciliation_service.dart';
 import 'production_workplace_sync_service.dart';
+import 'production_calendar_sync_coordinator.dart';
 import 'production_item_sync_status.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -772,22 +773,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
 
     setState(() => _syncingRecordIds.addAll(recordIds));
-    var sent = 0;
-    var failed = 0;
     var remaining = 0;
-    for (final recordId in recordIds) {
-      try {
-        final result = await _syncService.syncRecord(recordId);
-        sent += result.sentCount;
-        if (!result.success) failed++;
-      } catch (_) {
-        failed++;
-      } finally {
+    final summary = await const ProductionCalendarSyncCoordinator().syncRecords(
+      recordIds: recordIds,
+      syncRecord: _syncService.syncRecord,
+      onRecordFinished: (recordId) {
         if (mounted) {
           setState(() => _syncingRecordIds.remove(recordId));
         }
-      }
-    }
+      },
+    );
 
     try {
       await ProductionWorkplaceNotifications.instance
@@ -805,8 +800,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Синхронизация завершена. Отправлено документов: $sent. '
-            'Записей с ошибками: $failed. Осталось позиций: $remaining.',
+            'Синхронизация завершена. Отправлено документов: ${summary.sentCount}. '
+            'Записей с ошибками: ${summary.failedRecordCount}. Осталось позиций: $remaining.',
           ),
           duration: const Duration(seconds: 6),
         ),
