@@ -19,6 +19,7 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
   String _organizationName = '';
   List<Map<String, dynamic>> _organizations = [];
   String? _organizationError;
+  String? _storageError;
 
   String _organizationIdOf(Map<String, dynamic> organization) {
     final id = organization['id']?.toString().trim() ?? '';
@@ -39,7 +40,13 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
   }
 
   Future<void> _loadStatus() async {
-    final configured = await _api.isConfigured;
+    var configured = false;
+    String? storageError;
+    try {
+      configured = await _api.isConfigured;
+    } on MoySkladSecureStorageException catch (error) {
+      storageError = error.message;
+    }
     final saved = await _api.getDefaultOrganizationSetting();
     List<Map<String, dynamic>> organizations = [];
     String? organizationError;
@@ -53,6 +60,7 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
     if (!mounted) return;
     setState(() {
       _configured = configured;
+      _storageError = storageError;
       _organizationId = saved['id']?.isNotEmpty == true ? saved['id'] : null;
       _organizationName = saved['name'] ?? '';
       _organizations = organizations
@@ -192,6 +200,16 @@ class _MoySkladSettingsPageState extends State<MoySkladSettingsPage> {
               ),
             ),
           ),
+          if (_storageError != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              color: colors.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_storageError!),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Text(
             _configured ? 'Токен уже сохранён' : 'Введите токен API',
