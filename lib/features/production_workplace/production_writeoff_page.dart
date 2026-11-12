@@ -8,6 +8,7 @@ import 'production_entry_page.dart';
 import 'production_template_editor_page.dart';
 import 'production_card_defaults.dart';
 import 'production_workplace_repository.dart';
+import '../../utils/smart_search.dart';
 
 /// The assortment is the main write-off workflow. Named lists are optional.
 class ProductionWriteoffPage extends StatefulWidget {
@@ -45,6 +46,7 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   Timer? _searchDebounce;
   int _searchRequest = 0;
   bool _searching = false;
+  String? _searchError;
   bool _loading = true;
   bool _startingWriteoff = false;
   String? _error;
@@ -266,12 +268,11 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
         return;
       }
       setState(() {
-        _searchResults = rows.where((row) => row['archived'] != true).toList();
+        _searchResults = matches.where((row) => row['archived'] != true).toList();
         _searching = false;
       });
     } catch (error) {
       if (!mounted || request != _searchRequest) return;
-      final needle = query.toLowerCase();
       final cachedProducts = _favoriteProductCache.values
           .whereType<Map>()
           .map((product) => Map<String, dynamic>.from(product))
@@ -280,12 +281,14 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                 product['code'],
                 product['article'],
                 product['description'],
-              ].any((value) =>
-                  value?.toString().toLowerCase().contains(needle) == true))
+              ].any((value) => value != null) && matchesSmartSearch(query, [
+                product['name'], product['code'], product['article'], product['description'],
+              ]))
           .toList();
       setState(() {
         _searchResults = cachedProducts;
         _searching = false;
+        _searchError = cachedProducts.isEmpty ? 'Не удалось загрузить каталог МойСклад. Проверь подключение и обнови каталог.' : null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -317,8 +320,6 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     }
   }
 
-  List<Map<String, dynamic>> get _filteredProducts =>
-      _search.isNotEmpty ? _searchResults : _products;
 
   Future<void> _toggleFavorite(Map<String, dynamic> product) async {
     final id = _id(product);
@@ -680,9 +681,58 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
     if (mounted) await _load();
   }
 
+  Widget _writeoffProductTile(Map<String, dynamic> product) {
+    final id = _id(product);
+    final selected = _selected.containsKey(id);
+    final favorite = _favoriteIds.contains(id);
+    return Card(
+      child: ListTile(
+        leading: Checkbox(
+          value: selected,
+          onChanged: (_) => _toggleProduct(product),
+        ),
+        title: Text(product['name']?.toString() ?? 'Без названия'),
+        subtitle: Text([
+          if ((product['code']?.toString() ?? '').isNotEmpty)
+            'Код: ${product['code']}',
+          'Ед. изм.: ${_unit(product)}',
+        ].join(' • ')),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'Настройки организации и склада',
+              onPressed: () => _editProductDefaults(product),
+              icon: const Icon(Icons.tune),
+            ),
+            IconButton(
+              tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
+              onPressed: () => _toggleFavorite(product),
+              icon: Icon(
+                favorite ? Icons.star : Icons.star_border,
+                color: favorite ? Theme.of(context).colorScheme.primary : null,
+              ),
+            ),
+          ],
+        ),
+        onLongPress: () => _toggleProduct(product),
+        onTap: _selected.isNotEmpty
+            ? () => _toggleProduct(product)
+            : () {
+                _selected[id] = {
+                  'id': id,
+                  'name': product['name']?.toString() ?? 'Товар',
+                  'config': _config(product),
+                };
+                _startWriteoff(onlyId: id);
+              },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final products = _filteredProducts;
+    final favorites = _products;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Списания'),
@@ -795,71 +845,47 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                                 }),
                             ],
                           ),
+                          if (_search.isNotEmpty) ...[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+                              child: Text('Результаты поиска',
+                                style: Theme.of(context).textTheme.titleMedium),
+                            ),
+                            if (_search.length < 2)
+                              const Padding(
+                                padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                child: Text('Введи минимум 2 символа для поиска.'),
+                              )
+                            else if (_searching)
+                              const Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Center(child: CircularProgressIndicator()),
+                              )
+                            else if (_searchError != null)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                child: Text(_searchError!),
+                              )
+                            else if (_searchResults.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                child: Text('По запросу ничего не найдено.'),
+                              )
+                            else
+                              ..._searchResults.map(_writeoffProductTile),
+                          ],
                           ExpansionTile(
                             initiallyExpanded: false,
                             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                            title: Text(_search.isEmpty ? 'Избранные товары для списания' : 'Результаты поиска'),
+                            title: Text('Избранные товары для списания (${favorites.length})'),
                             children: [
-                              if (products.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                                  child: Text(
-                                    _search.isEmpty
-                                        ? 'Избранных товаров пока нет. Найди товар через поиск и нажми на звезду.'
-                                        : 'Товары не найдены.',
-                                  ),
+                              if (favorites.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+                                  child: Text('Избранных товаров пока нет. Найди товар через поиск и нажми на звезду.'),
                                 )
                               else
-                                ...products.map((product) {
-                                  final id = _id(product);
-                                  final selected = _selected.containsKey(id);
-                                  final favorite = _favoriteIds.contains(id);
-                                  return Card(
-                                    child: ListTile(
-                                      leading: Checkbox(
-                                        value: selected,
-                                        onChanged: (_) => _toggleProduct(product),
-                                      ),
-                                      title: Text(product['name']?.toString() ?? 'Без названия'),
-                                      subtitle: Text(
-                                        [
-                                          if ((product['code']?.toString() ?? '').isNotEmpty)
-                                            'Код: ${product['code']}',
-                                          'Ед. изм.: ${_unit(product)}',
-                                        ].join(' • '),
-                                      ),
-                                      trailing: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            tooltip: 'Настройки организации и склада',
-                                            onPressed: () => _editProductDefaults(product),
-                                            icon: const Icon(Icons.tune),
-                                          ),
-                                          IconButton(
-                                            tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
-                                            onPressed: () => _toggleFavorite(product),
-                                            icon: Icon(
-                                              favorite ? Icons.star : Icons.star_border,
-                                              color: favorite ? Theme.of(context).colorScheme.primary : null,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      onLongPress: () => _toggleProduct(product),
-                                      onTap: _selected.isNotEmpty
-                                          ? () => _toggleProduct(product)
-                                          : () {
-                                              _selected[id] = {
-                                                'id': id,
-                                                'name': product['name']?.toString() ?? 'Товар',
-                                                'config': _config(product),
-                                              };
-                                              _startWriteoff(onlyId: id);
-                                            },
-                                    ),
-                                  );
-                                }),
+                                ...favorites.map(_writeoffProductTile),
                             ],
                           ),
                         ],
