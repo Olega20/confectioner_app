@@ -9,6 +9,7 @@ import 'production_entry_draft_factory.dart';
 import 'production_entry_quantity_validator.dart';
 import 'production_entry_quantity_form.dart';
 import 'production_entry_record_payload_builder.dart';
+import 'production_entry_save_coordinator.dart';
 import 'production_workplace_notifications.dart';
 import 'production_entry_sync_scheduler.dart';
 import '../../widgets/quantity_keyboard.dart';
@@ -739,34 +740,17 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       // operation. Persist every work as its own record, just as if it had
       // been entered and posted separately. Processing and write-off retain
       // their multi-position document semantics.
-      final recordIds = <int>[];
-      if (recordType == 'production' && items.length > 1) {
-        for (final item in items) {
-          recordIds.add(await _repository.createRecord(
-            workDate: _dateKey(_workDate),
-            recordType: recordType,
-            title: item['item_name']?.toString().trim().isNotEmpty == true
-                ? item['item_name'].toString()
-                : 'Работа',
-            employeeName: _employeeName,
-            employeeRole: _employeeRole,
-            items: [item],
-            syncStatus: item['sync_status'] == 'local' ? 'local' : 'not_required',
-          ));
-        }
-      } else {
-        recordIds.add(await _repository.createRecord(
-          workDate: _dateKey(_workDate),
-          recordType: recordType,
-          title: recordType == 'production' && items.length == 1
-              ? (items.single['item_name']?.toString() ?? 'Работа')
-              : (_activeTemplate['name']?.toString() ?? 'Работа'),
-          employeeName: _employeeName,
-          employeeRole: _employeeRole,
-          items: items,
-          syncStatus: hasMoySkladItems ? 'local' : 'not_required',
-        ));
-      }
+      final recordIds = await ProductionEntrySaveCoordinator(
+        repository: _repository,
+      ).save(
+        workDate: _dateKey(_workDate),
+        recordType: recordType,
+        templateTitle: _activeTemplate['name']?.toString() ?? 'Работа',
+        employeeName: _employeeName,
+        employeeRole: _employeeRole,
+        items: items,
+        hasMoySkladItems: hasMoySkladItems,
+      );
 
       if (hasMoySkladItems) {
         // Reminder scheduling is best-effort. It must never interrupt a
