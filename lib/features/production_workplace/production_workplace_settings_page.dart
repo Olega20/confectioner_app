@@ -1,10 +1,3 @@
-import 'dart:convert';
-import 'dart:typed_data';
-
-import '../../data/database_backup_service.dart';
-
-import 'package:file_picker/file_picker.dart';
-
 import 'package:flutter/material.dart';
 
 import '../../app_theme.dart';
@@ -19,7 +12,7 @@ import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_settings_service.dart';
 import 'production_workplace_notifications.dart';
-import 'production_configuration_transfer.dart';
+import 'production_settings_file_transfer_service.dart';
 
 class ProductionWorkplaceSettingsPage extends StatefulWidget {
   const ProductionWorkplaceSettingsPage({
@@ -38,7 +31,6 @@ class ProductionWorkplaceSettingsPage extends StatefulWidget {
 
 class _ProductionWorkplaceSettingsPageState
     extends State<ProductionWorkplaceSettingsPage> {
-  final DatabaseBackupService _databaseBackup = DatabaseBackupService();
   final ProductionWorkplaceRepository _repository =
       ProductionWorkplaceRepository();
   late final ProductionWorkplaceSettingsService _settingsService =
@@ -337,28 +329,20 @@ class _ProductionWorkplaceSettingsPageState
   }
 
 
-  final ProductionConfigurationTransfer _configurationTransfer =
-      ProductionConfigurationTransfer();
+  final ProductionSettingsFileTransferService _fileTransfer =
+      ProductionSettingsFileTransferService();
 
   Future<void> _exportDatabaseBackup() async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final bytes = await _databaseBackup.createBackupBytes();
-      final date = DateTime.now();
-      final stamp = '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}_${date.hour.toString().padLeft(2, '0')}${date.minute.toString().padLeft(2, '0')}';
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Сохранить резервную копию базы данных',
-        fileName: 'confectioner_backup_$stamp.db',
-        type: FileType.custom,
-        allowedExtensions: ['db'],
-        bytes: bytes,
-      );
-      if (!mounted || savedPath == null) return;
+      final byteCount = await _fileTransfer.exportDatabaseBackup();
+      if (!mounted || byteCount == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Резервная копия создана (${(bytes.length / (1024 * 1024)).toStringAsFixed(1)} МБ).',
+            'Резервная копия создана '
+            '(${(byteCount / (1024 * 1024)).toStringAsFixed(1)} МБ).',
           ),
         ),
       );
@@ -377,21 +361,8 @@ class _ProductionWorkplaceSettingsPageState
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['db'],
-        withData: true,
-      );
-      if (picked == null || picked.files.isEmpty || !mounted) return;
-      final bytes = picked.files.single.bytes;
-      if (bytes == null || bytes.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Не удалось прочитать файл резервной копии.'),
-          ),
-        );
-        return;
-      }
+      final bytes = await _fileTransfer.pickDatabaseBackup();
+      if (bytes == null || !mounted) return;
 
       final confirmed = await showDialog<bool>(
         context: context,
@@ -414,7 +385,7 @@ class _ProductionWorkplaceSettingsPageState
       );
       if (confirmed != true || !mounted) return;
 
-      await _databaseBackup.restoreBackupBytes(bytes);
+      await _fileTransfer.restoreDatabaseBackup(bytes);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -435,30 +406,18 @@ class _ProductionWorkplaceSettingsPageState
     }
   }
 
-
   Future<void> _exportConfiguration() async {
     if (!widget.developerMode || _saving) return;
     setState(() => _saving = true);
     try {
-      final data = await _configurationTransfer.createExport();
-      final bytes = Uint8List.fromList(
-        utf8.encode(const JsonEncoder.withIndent('  ').convert(data)),
-      );
-      final date = DateTime.now();
-      final stamp = '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}';
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'Сохранить конфигурацию рабочего места',
-        fileName: 'confectioner_config_$stamp.json',
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        bytes: bytes,
-      );
-      if (!mounted || savedPath == null) return;
+      final data = await _fileTransfer.exportConfiguration();
+      if (!mounted || data == null) return;
+      final summary = data['summary'] as Map;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Экспорт готов: ${data['summary']['templates']} списков и '
-            '${data['summary']['settings']} настроек.',
+            'Экспорт готов: ${summary['templates']} списков и '
+            '${summary['settings']} настроек.',
           ),
         ),
       );
@@ -476,17 +435,8 @@ class _ProductionWorkplaceSettingsPageState
   Future<void> _importConfiguration() async {
     if (!widget.developerMode || _saving) return;
     try {
-      final picked = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        withData: true,
-      );
-      if (picked == null || picked.files.isEmpty || !mounted) return;
-      final bytes = picked.files.single.bytes;
-      if (bytes == null) {
-        throw const FormatException('Не удалось прочитать выбранный файл.');
-      }
-      final data = _configurationTransfer.validateImport(utf8.decode(bytes));
+      final data = await _fileTransfer.pickConfiguration();
+      if (data == null || !mounted) return;
       final templates = data['templates'] as List;
       final settings = data['settings'] as Map;
       final itemCount = templates.fold<int>(
@@ -524,7 +474,7 @@ class _ProductionWorkplaceSettingsPageState
       );
       if (confirmed != true || !mounted) return;
       setState(() => _saving = true);
-      await _configurationTransfer.importConfiguration(data);
+      await _fileTransfer.importConfiguration(data);
       if (!mounted) return;
       await _load();
       if (mounted) {
