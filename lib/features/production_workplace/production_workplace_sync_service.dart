@@ -27,18 +27,24 @@ enum ProductionSyncScope {
 /// Sends locally saved production and write-off records to MoySklad when
 /// the API is reachable. Automatic retries never blindly recreate a document.
 ///
-/// Every record item gets a stable externalCode. Before creating a document,
-/// the service checks MoySklad for that code so a retry after a timeout does
-/// not blindly create a duplicate.
+/// New documents are created first. Only after MoySklad confirms the POST do
+/// we wait for visibility and verify that exact document by ID. Search by
+/// externalCode is reserved for recovering an ambiguous earlier POST.
 class ProductionWorkplaceSyncService {
   ProductionWorkplaceSyncService({
     ProductionWorkplaceRepository? repository,
     MoySkladApiClient? api,
+    Duration creationVisibilityDelay = const Duration(seconds: 5),
+    Future<void> Function(Duration delay)? wait,
   })  : _repository = repository ?? ProductionWorkplaceRepository(),
-        _api = api ?? MoySkladApiClient();
+        _api = api ?? MoySkladApiClient(),
+        _creationVisibilityDelay = creationVisibilityDelay,
+        _wait = wait ?? Future<void>.delayed;
 
   final ProductionWorkplaceRepository _repository;
   final MoySkladApiClient _api;
+  final Duration _creationVisibilityDelay;
+  final Future<void> Function(Duration delay) _wait;
 
   String _text(Object? value) => value?.toString().trim() ?? '';
 
@@ -135,6 +141,35 @@ class ProductionWorkplaceSyncService {
         statusCode == 429 ||
         statusCode >= 500 ||
         (statusCode >= 200 && statusCode < 300);
+  }
+
+  Future<Map<String, dynamic>> _confirmCreatedDocument({
+    required String itemType,
+    required String documentId,
+    required String expectedExternalCode,
+  }) async {
+    await _wait(_creationVisibilityDelay);
+    final verified = itemType == 'writeoff'
+        ? await _api.getLoss(documentId)
+        : await _api.getProcessing(documentId);
+    if (_isDeletedDocument(verified) ||
+        _text(verified['externalCode']) != expectedExternalCode) {
+      throw const FormatException(
+        'МойСклад принял запрос, но через 5 секунд не подтвердил созданный документ. '
+        'Повторное создание и сверка заблокированы до подтверждения.',
+      );
+    }
+    return verified;
+  }
+
+  Future<Map<String, dynamic>?> _recoverAmbiguousDocument({
+    required String itemType,
+    required String externalCode,
+  }) async {
+    await _wait(_creationVisibilityDelay);
+    return itemType == 'writeoff'
+        ? _api.findLossByExternalCode(externalCode)
+        : _api.findProcessingByExternalCode(externalCode);
   }
 
   Future<Map<String, dynamic>> _ensureDocumentPosted({
@@ -432,29 +467,43 @@ class ProductionWorkplaceSyncService {
             document = await _api.getLoss(linkedId);
           }
         } else {
-          document = await _api.findLossByExternalCode(groupedExternalCode);
-          if (document == null && allWriteoffItems.any((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight)) {
-            throw const FormatException(
-              'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
-            );
-          }
-          if (document == null &&
-              allWriteoffItems.any((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) == ProductionItemSyncStatus.deleted)) {
+          final previousStatuses = allWriteoffItems
+              .map((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']))
+              .toList();
+          if (previousStatuses.any((status) => status == ProductionItemSyncStatus.deleted)) {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          if (document == null) {
-            // Persist 'sending' only immediately before the create request.
-            // Failures while building/validating the payload remain safely retryable.
-            for (final itemId in writeoffIds) {
-              await _repository.updateRecordItemSyncStatus(
-                itemId: itemId,
-                status: 'sending',
+          if (previousStatuses.any((status) => status.isInFlight)) {
+            document = await _recoverAmbiguousDocument(
+              itemType: 'writeoff',
+              externalCode: groupedExternalCode,
+            );
+            if (document == null) {
+              throw const FormatException(
+                'Результат предыдущего запроса ещё не подтверждён. Повторное создание заблокировано.',
               );
             }
+          } else {
+            // POST first. Do not run broad/list searches before creating a new document.
+            for (final itemId in writeoffIds) {
+              await _repository.updateRecordItemSyncStatus(itemId: itemId, status: 'sending');
+            }
             groupedCreateAttempted = true;
-            document = await _api.createLoss(groupedPayload);
+            final created = await _api.createLoss(groupedPayload);
+            final createdId = _documentId(created);
+            if (createdId.isEmpty) {
+              throw const FormatException(
+                'МойСклад принял запрос без ID документа. Результат будет восстановлен отдельно.',
+              );
+            }
+            groupedResolvedDocumentId = createdId;
+            document = await _confirmCreatedDocument(
+              itemType: 'writeoff',
+              documentId: createdId,
+              expectedExternalCode: groupedExternalCode,
+            );
           }
         }
         var documentId = _documentId(document);
@@ -662,36 +711,40 @@ class ProductionWorkplaceSyncService {
                 : await _api.getProcessing(linkedDocumentId);
           }
         } else {
-          document = itemType == 'writeoff'
-              ? await _api.findLossByExternalCode(externalCode)
-              : await _api.findProcessingByExternalCode(externalCode);
-          if (document == null &&
-              itemStatus.isInFlight) {
-            throw const FormatException(
-              'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
-            );
-          }
-          if (document == null && itemStatus == ProductionItemSyncStatus.pendingCheck) {
-            throw const FormatException(
-              'Результат предыдущей отправки пока не подтверждён. Повторное создание документа заблокировано.',
-            );
-          }
-          if (document == null && itemStatus == ProductionItemSyncStatus.deleted) {
+          if (itemStatus == ProductionItemSyncStatus.deleted) {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          if (document == null) {
-            // Only mark the operation ambiguous once the create request is
-            // about to be issued. Earlier validation/read failures can retry.
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'sending',
+          if (itemStatus.isInFlight) {
+            document = await _recoverAmbiguousDocument(
+              itemType: itemType,
+              externalCode: externalCode,
             );
+            if (document == null) {
+              throw const FormatException(
+                'Результат предыдущего запроса ещё не подтверждён. Повторное создание заблокировано.',
+              );
+            }
+          } else {
+            // New operation: send POST immediately; no preliminary list/search request.
+            await _repository.updateRecordItemSyncStatus(itemId: itemId, status: 'sending');
             createAttempted = true;
-            document = itemType == 'writeoff'
+            final created = itemType == 'writeoff'
                 ? await _api.createLoss(payload)
                 : await _api.createProcessing(payload);
+            final createdId = _documentId(created);
+            if (createdId.isEmpty) {
+              throw const FormatException(
+                'МойСклад принял запрос без ID документа. Результат будет восстановлен отдельно.',
+              );
+            }
+            resolvedDocumentId = createdId;
+            document = await _confirmCreatedDocument(
+              itemType: itemType,
+              documentId: createdId,
+              expectedExternalCode: externalCode,
+            );
           }
         }
 
