@@ -417,8 +417,8 @@ class ProductionWorkplaceNotifications {
         : 'open_calendar|${firstPendingRecord['original_work_date'] ?? firstPendingRecord['work_date']}|${firstPendingRecord['id']}';
     await _notifications.show(
       id: _pendingNotificationId,
-      title: 'Отчёты Леруа',
-      body: 'Не синхронизировано позиций (работ и списаний): $pendingCount. Нажмите «Синхронизировать» или откройте календарь.',
+      title: 'Отправка завершена',
+      body: 'Остались работы, которые пока не удалось отправить ($pendingCount). Приложение повторит попытку автоматически.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           alert
@@ -434,13 +434,13 @@ class ProductionWorkplaceNotifications {
           actions: [
             AndroidNotificationAction(
               'sync_all',
-              'Синхронизировать',
+              'Повторить отправку',
               showsUserInterface: false,
               cancelNotification: false,
             ),
             AndroidNotificationAction(
               'open_calendar',
-              'Открыть календарь',
+              'Открыть записи',
               showsUserInterface: true,
               cancelNotification: true,
             ),
@@ -463,30 +463,33 @@ class ProductionWorkplaceNotifications {
       await showPendingNotification(totalPending ?? pending, alert: true);
       return;
     }
-    if ((totalPending ?? pending) <= 0) await _cancelReminders();
+    if ((totalPending ?? pending) <= 0) {
+      await _cancelReminders();
+      if (sent <= 0) return;
+    }
     final notificationId = switch (scope) {
       'production' => _productionSyncNotificationId,
       'writeoff' => _writeoffSyncNotificationId,
       _ => _pendingNotificationId,
     };
     final title = switch (scope) {
-      'production' => 'Производство синхронизировано',
-      'writeoff' => 'Списания синхронизированы',
+      'production' => 'Работы отправлены',
+      'writeoff' => 'Списания отправлены',
       _ => 'Отчёты Леруа',
     };
     final subject = switch (scope) {
-      'production' => 'производственных документов',
-      'writeoff' => 'документов списания',
-      _ => 'документов',
+      'production' => 'работ',
+      'writeoff' => 'списаний',
+      _ => 'работ',
     };
     await _notifications.show(
       id: notificationId,
       title: title,
       body: sent > 0
-          ? 'Отправка завершена. Передано $subject: $sent. Откройте календарь для сверки.'
+          ? 'Передано: $sent $subject.'
           : scope == null
-              ? 'Новых работ для отправки нет. Откройте календарь для проверки статусов.'
-              : 'В этой очереди нет новых документов для отправки.',
+              ? 'Новых работ для отправки нет.'
+              : 'Новых работ для отправки нет.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync',
