@@ -1,4 +1,5 @@
 name: Flutter checks
+# Build trigger: keep this workflow runnable on pushes to ai/batch-development.
 
 on:
   workflow_dispatch:
