@@ -420,47 +420,6 @@ class _ProductionTemplateEditorPageState
     });
   }
 
-  Future<void> _startSelectedWriteoff({String? onlyId}) async {
-    if (!_isWriteoff) return;
-    final chosen = onlyId == null
-        ? _selected.entries.toList()
-        : _selected.entries.where((entry) => entry.key == onlyId).toList();
-    if (chosen.isEmpty) return;
-
-    final items = chosen.map((entry) {
-      final selected = entry.value;
-      final config = Map<String, dynamic>.from(
-        selected['config'] as Map? ?? const {},
-      );
-      return <String, dynamic>{
-        'item_type': 'writeoff',
-        'moysklad_plan_id': selected['id']?.toString() ?? entry.key,
-        'moysklad_plan_name': selected['name']?.toString() ?? 'Товар',
-        'item_name': selected['name']?.toString() ?? 'Товар',
-        'source_unit': config['entryUnit']?.toString() ?? 'шт',
-        'quantity_unit': config['outputUnit']?.toString() ?? 'шт',
-        'quantity_multiplier': config['piecesPerWhole'] ?? 1,
-        'default_quantity': config['defaultQuantity'] ?? 0,
-        'config_json': jsonEncode(config),
-      };
-    }).toList();
-
-    final title = chosen.length == 1
-        ? 'Списание: ${chosen.first.value['name']}'
-        : 'Списание выбранных товаров';
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ProductionEntryPage(
-          template: <String, dynamic>{
-            'template_type': 'writeoff',
-            'name': title,
-            'items': items,
-          },
-        ),
-      ),
-    );
-  }
-
   Future<void> _save() async {
     if (_isPersonalSelection) {
       setState(() => _saving = true);
@@ -714,9 +673,11 @@ class _ProductionTemplateEditorPageState
                                     title: Text(
                                       entry.value['name']?.toString() ?? 'Техкарта',
                                     ),
-                                    subtitle: _configSummary(
-                                      Map<String, dynamic>.from(
-                                        entry.value['config'] as Map? ?? const {},
+                                    subtitle: Text(
+                                      _configSummary(
+                                        Map<String, dynamic>.from(
+                                          entry.value['config'] as Map? ?? const {},
+                                        ),
                                       ),
                                     ),
                                     trailing: PopupMenuButton<String>(
