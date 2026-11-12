@@ -639,10 +639,6 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                       }
                                     },
                                     itemBuilder: (_) => [
-                                      const PopupMenuItem(
-                                        value: 'start',
-                                        child: Text('Заполнить обязательные поля'),
-                                      ),
                                       PopupMenuItem(
                                         value: 'single',
                                         child: Text(_isWriteoff ? 'Одно списание' : 'Одна работа'),
