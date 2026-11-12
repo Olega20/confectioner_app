@@ -88,6 +88,23 @@ class ProductionWorkplaceRepository {
     );
   }
 
+  /// Atomically persists a related set of app settings.
+  Future<void> saveSettings(Map<String, String> settings) async {
+    if (settings.isEmpty) return;
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final entry in settings.entries) {
+        batch.insert(
+          'app_settings',
+          {'setting_key': entry.key, 'setting_value': entry.value},
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
   String employeeProfileKey(Map<String, dynamic> profile) {
     final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
     final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
