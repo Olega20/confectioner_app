@@ -59,3 +59,22 @@ flutter build apk --debug
 Пакетные сервисы: ProductionEntryRecordPayloadBuilder, ProductionEntrySaveCoordinator, ProductionCalendarSyncCoordinator и ProductionWorkplaceSettingsService. Для UI диагностики используется ProductionRemoteJournalDiagnosticsPage. Не считать Android/MoySklad checklist выполненным по одному лишь CI.
 
 FilePicker orchestration находится в ProductionSettingsFileTransferService; отдельно проверь сохранение/выбор файлов через Android document providers (SAF), особенно большие DB backups.
+
+## Рабочая копия и GitHub Actions
+
+Текущая рабочая копия пользователя: `D:\src\RMK-local-build`. Для этой разработки всегда использовать ветку `ai/batch-development`; не переключать другие рабочие копии и не вносить изменения в защищённые от этой задачи ветки.
+
+Пример обновления:
+
+```powershell
+Set-Location "D:\src\RMK-local-build"
+git status --short --branch
+git pull --ff-only origin ai/batch-development
+```
+
+GitHub Actions выполняет `flutter pub get`, `flutter analyze --no-fatal-infos`, полный `flutter test --reporter expanded --timeout 30s`, сборку debug APK и загрузку артефакта. Отдельная job собирает signed release APK, если настроены необходимые GitHub Secrets. Проверяй завершённый workflow и SHA коммита, а не только отдельный зелёный шаг.
+
+- Debug artifact: `confectioner-app-debug-apk`.
+- Signed release artifact: `confectioner-app-release-signed` (только если release job реально выполнилась).
+
+Перед установкой APK поверх приложения сравни applicationId и сертификат подписи. Не удаляй приложение и не очищай данные ради установки несовместимой сборки.
