@@ -755,4 +755,25 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('saves related workplace settings as one atomic batch', () async {
+    await repository.saveSettings({
+      'production_workplace_default_organization_id': 'org-1',
+      'production_workplace_default_counterparty_id': 'counterparty-1',
+      'production_workplace_default_products_store_id': 'store-1',
+    });
+
+    expect(
+      await repository.loadSettings(const [
+        'production_workplace_default_organization_id',
+        'production_workplace_default_counterparty_id',
+        'production_workplace_default_products_store_id',
+      ]),
+      {
+        'production_workplace_default_organization_id': 'org-1',
+        'production_workplace_default_counterparty_id': 'counterparty-1',
+        'production_workplace_default_products_store_id': 'store-1',
+      },
+    );
+  });
+
 }
