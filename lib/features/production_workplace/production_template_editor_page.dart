@@ -172,8 +172,8 @@ class _ProductionTemplateEditorPageState
 
       if (await _api.isConfigured) {
         _sourceRows = _isWriteoff
-            ? await _api.getAssortmentCatalog()
-            : await _api.getProcessingPlans();
+            ? await _api.getAssortmentCatalog(cacheFirst: true)
+            : await _api.getProcessingPlans(cacheFirst: true);
         if (_isProcessing) _assortments = await _api.getAssortmentCatalog();
         _stores = await _api.getStores();
         _organizations = await _api.getOrganizations();
@@ -252,12 +252,20 @@ class _ProductionTemplateEditorPageState
     ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
   List<Map<String, dynamic>> get _filteredRows {
-    final query = _search.toLowerCase();
+    final query = _search.trim();
+    // As in the main production-card search, do not dump the whole catalogue
+    // before the user enters at least two characters.
+    if (_isWriteoff && query.length < 2) return [];
     final rows = _sourceRows.where((row) {
       final name = row['name']?.toString() ?? '';
       final code = row['code']?.toString() ?? '';
+      final article = row['article']?.toString() ?? '';
+      final description = row['description']?.toString() ?? '';
       final group = row['pathName']?.toString().trim() ?? '';
-      final matchesQuery = matchesSmartSearch(query, [name, code]);
+      final matchesQuery = matchesSmartSearch(
+        query,
+        [name, code, article, description],
+      );
       final matchesGroup = !_isWriteoff ||
           _selectedGroup == null ||
           group == _selectedGroup;
