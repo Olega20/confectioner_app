@@ -477,6 +477,7 @@ void main() {
     );
     var createRequests = 0;
     Map<String, dynamic>? postedPayload;
+    final requestOrder = <String>[];
 
     final api = MoySkladApiClient(
       databaseHelper: helper,
@@ -489,9 +490,7 @@ void main() {
         required connectionTimeout,
         required requestTimeout,
       }) async {
-        if (method == 'GET' && uri.path.endsWith('/entity/processing')) {
-          return jsonResponse(200, '{"rows":[]}');
-        }
+        requestOrder.add('$method ${uri.path}');
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
           createRequests++;
           postedPayload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
@@ -508,6 +507,14 @@ void main() {
             }),
           );
         }
+        if (method == 'GET' && uri.path.endsWith('/entity/processing/processing-1')) {
+          return jsonResponse(200, jsonEncode({
+            'id': 'processing-1',
+            'externalCode': postedPayload?['externalCode'],
+            'applicable': true,
+            'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-1'},
+          }));
+        }
         throw StateError('Unexpected MoySklad request: $method $uri');
       },
     );
@@ -515,11 +522,15 @@ void main() {
     final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
+      wait: (_) async {},
     ).syncRecord(recordId);
 
     expect(result.success, isTrue);
     expect(result.sentCount, 1);
     expect(createRequests, 1);
+    expect(requestOrder.first, startsWith('POST '));
+    expect(requestOrder[1], startsWith('GET '));
+    expect(requestOrder, hasLength(2));
     expect(
       postedPayload?['processingPlan']['meta']['href'],
       contains('/entity/processingplan/plan-napoleon'),
@@ -538,6 +549,7 @@ void main() {
     final recordId = await createWriteoffRecord();
     var lookupRequests = 0;
     var createRequests = 0;
+    final requestOrder = <String>[];
     Map<String, dynamic>? postedPayload;
 
     final api = MoySkladApiClient(
@@ -551,10 +563,7 @@ void main() {
         required connectionTimeout,
         required requestTimeout,
       }) async {
-        if (method == 'GET' && uri.path.endsWith('/entity/loss')) {
-          lookupRequests++;
-          return jsonResponse(200, '{"rows":[]}');
-        }
+        requestOrder.add('$method ${uri.path}');
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
           createRequests++;
           postedPayload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
@@ -571,6 +580,14 @@ void main() {
             }),
           );
         }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-1')) {
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-1',
+            'externalCode': postedPayload?['externalCode'],
+            'applicable': true,
+            'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-1'},
+          }));
+        }
         throw StateError('Unexpected MoySklad request: $method $uri');
       },
     );
@@ -578,11 +595,15 @@ void main() {
     final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
+      wait: (_) async {},
     ).syncRecord(recordId);
 
     expect(result.success, isTrue);
     expect(result.sentCount, 1);
-    expect(lookupRequests, 1);
+    expect(lookupRequests, 0);
+    expect(requestOrder.first, startsWith('POST '));
+    expect(requestOrder[1], startsWith('GET '));
+    expect(requestOrder, hasLength(2));
     expect(createRequests, 1);
     expect(postedPayload?['positions'], hasLength(2));
     expect(
@@ -621,6 +642,7 @@ void main() {
     final sync = ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
+      wait: (_) async {},
     );
 
     final firstAttempt = await sync.syncRecord(recordId);
@@ -687,6 +709,7 @@ void main() {
     final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
+      wait: (_) async {},
     ).syncWriteoffRecord(recordId);
 
     expect(result.success, isTrue);
