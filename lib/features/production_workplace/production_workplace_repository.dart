@@ -1209,8 +1209,7 @@ class ProductionWorkplaceRepository {
         r.updated_at AS updated_at
       FROM production_record_items i
       INNER JOIN production_records r ON r.id = i.record_id
-      WHERE r.deletion_state = 'active'
-        AND (
+      WHERE (
           i.sync_status IN ('error', 'pending_check', 'pending_update',
                             'pending', 'sending', 'checking')
           OR (i.sync_error IS NOT NULL AND TRIM(i.sync_error) != '')
