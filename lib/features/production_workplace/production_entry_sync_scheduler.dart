@@ -9,8 +9,9 @@ class ProductionEntrySyncScheduler {
   const ProductionEntrySyncScheduler({
     required ProductionWorkplaceRepository repository,
     required ProductionWorkplaceSyncService syncService,
-  })  : _repository = repository,
-        _syncService = syncService;
+  }) : this._(repository, syncService);
+
+  const ProductionEntrySyncScheduler._(this._repository, this._syncService);
 
   final ProductionWorkplaceRepository _repository;
   final ProductionWorkplaceSyncService _syncService;
