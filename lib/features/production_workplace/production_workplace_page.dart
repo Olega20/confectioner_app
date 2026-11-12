@@ -9,7 +9,6 @@ import 'production_take_product_page.dart';
 import 'production_templates_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_settings_page.dart';
-import '../../widgets/app_date_picker.dart';
 
 class ProductionWorkplacePage extends StatefulWidget {
   const ProductionWorkplacePage({super.key, required this.themeController});
@@ -30,7 +29,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   String _firstName = '';
   String _lastName = '';
   String _role = _roles.first;
-  DateTime _selectedDate = DateTime.now();
   bool _developerMode = false;
   int _developerTapCount = 0;
 
@@ -237,7 +235,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   Future<void> _openCalendar() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => ProductionCalendarPage(initialDate: _selectedDate),
+        builder: (_) => ProductionCalendarPage(initialDate: DateTime.now()),
       ),
     );
   }
@@ -251,26 +249,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
         ),
       ),
     );
-  }
-
-  Future<void> _chooseDate() async {
-    final now = DateTime.now();
-    final selected = await showAppDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(now.year - 3),
-      lastDate: DateTime(now.year + 3),
-      title: 'Выберите дату работ',
-    );
-    if (selected != null && mounted) {
-      setState(() => _selectedDate = selected);
-    }
-  }
-
-  String _formatDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    return '$day.$month.${date.year}';
   }
 
   @override
@@ -423,24 +401,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Text(
-                  'Работы по дате',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-                const SizedBox(height: 10),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.calendar_month_outlined),
-                    title: Text(_formatDate(_selectedDate)),
-                    subtitle: const Text(
-                      'Открыть календарь записей за выбранную дату',
-                    ),
-                    trailing: const Icon(Icons.edit_calendar_outlined),
-                    onTap: _chooseDate,
-                  ),
-                ),
 
               ],
             ),
