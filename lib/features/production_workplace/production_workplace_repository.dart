@@ -1195,7 +1195,7 @@ class ProductionWorkplaceRepository {
   /// Returns recent per-item synchronization issues for local diagnostics.
   Future<List<Map<String, dynamic>>> getSyncIssues({int limit = 100}) async {
     final db = await _databaseHelper.database;
-    final safeLimit = limit.clamp(1, 500);
+    final safeLimit = limit.clamp(1, 500).toInt();
     return db.rawQuery(
       '''
       SELECT
