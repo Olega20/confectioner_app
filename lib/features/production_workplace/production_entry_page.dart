@@ -955,10 +955,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                     child: FilledButton.icon(
                       onPressed: _saving
                           ? null
-                          : _currentIndex < _entries.length - 1
-                              ? () => _setCurrentIndex(_currentIndex + 1)
-                              : (_isProcessing && _sourceQuantityActive)
-                                  ? _focusQuantityField
+                          : (_isProcessing && _sourceQuantityActive)
+                              ? _focusQuantityField
+                              : _currentIndex < _entries.length - 1
+                                  ? () => _setCurrentIndex(_currentIndex + 1)
                                   : _saveRecord,
                       icon: _saving
                           ? const SizedBox(
@@ -976,10 +976,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                       label: Text(
                         _saving
                             ? 'Сохранение…'
-                            : _currentIndex < _entries.length - 1
-                                ? 'Следующая техкарта'
-                                : (_isProcessing && _sourceQuantityActive)
-                                    ? 'Далее'
+                            : (_isProcessing && _sourceQuantityActive)
+                                ? 'Далее'
+                                : _currentIndex < _entries.length - 1
+                                    ? 'Следующая техкарта'
                                     : 'Проверить список',
                       ),
                     ),
