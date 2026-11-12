@@ -86,6 +86,8 @@ enum ProductionItemSyncStatus {
         next == deleted,
       synced =>
         next == pendingUpdate ||
+        next == pendingCheck ||
+        next == checking ||
         next == local ||
         next == notRequired ||
         next == deleted,
