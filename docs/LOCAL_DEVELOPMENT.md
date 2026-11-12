@@ -45,7 +45,7 @@ flutter build apk --debug
 4. Проверить импорт/экспорт конфигурации на втором устройстве; профиль и токен МойСклад не должны переноситься.
 5. Проверить календарь: выбранная дата, переход на другой день и история.
 7. Проверить настройки: смена темы/акцентного цвета, сохранение уведомлений, загрузка организаций и складов, экспорт/импорт конфигурации и резервной копии.
-8. Открыть настройки → локальный журнал операций; проверить counts, malformed marker visibility и ручной retry.
+8. Открыть настройки → локальный журнал операций; проверить counts, item-level sync errors, malformed marker visibility и ручной retry.
 9. Проверить офлайн-сохранение, синхронизацию и отсутствие дублей документов.
 10. Проверить crash recovery: начать удаление нескольких документов/позиции группового списания, оборвать приложение после одного удалённого шага, перезапустить и проверить продолжение без дублей.
 11. Оставить приложение с незавершённой операцией без сети, вернуть сеть и вывести приложение на передний план; убедиться, что маркер очищается только после успешной локальной очистки.
@@ -57,3 +57,5 @@ flutter build apk --debug
 
 
 Пакетные сервисы: ProductionEntryRecordPayloadBuilder, ProductionEntrySaveCoordinator, ProductionCalendarSyncCoordinator и ProductionWorkplaceSettingsService. Для UI диагностики используется ProductionRemoteJournalDiagnosticsPage. Не считать Android/MoySklad checklist выполненным по одному лишь CI.
+
+FilePicker orchestration находится в ProductionSettingsFileTransferService; отдельно проверь сохранение/выбор файлов через Android document providers (SAF), особенно большие DB backups.
