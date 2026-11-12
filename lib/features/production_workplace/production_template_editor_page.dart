@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import '../../utils/smart_search.dart';
-import 'production_entry_page.dart';
 import 'production_workplace_repository.dart';
 import 'production_card_defaults.dart';
 import 'production_template_catalog_item_tile.dart';
