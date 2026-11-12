@@ -240,7 +240,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
         builder: (_) => ProductionCalendarPage(initialDate: _selectedDate),
       ),
     );
-    await _loadStatusCounts();
   }
 
   Future<void> _openSettings() async {
@@ -405,7 +404,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                       ListTile(
                         leading: const Icon(Icons.shopping_bag_outlined),
                         title: const Text('Взял товар'),
-                        subtitle: const Text('Сформировать заказ покупателя в МойСклад'),
+                        subtitle: const Text('Зафиксировать получение товара'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.of(context).push<void>(
                           MaterialPageRoute<void>(
@@ -450,33 +449,3 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 }
 
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.isWarning,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool isWarning;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final color = isWarning ? colors.error : colors.primary;
-    return Card(
-      child: ListTile(
-        leading: Icon(icon, color: color),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: onTap == null ? null : const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
-    );
-  }
-}
