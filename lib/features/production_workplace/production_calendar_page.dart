@@ -374,8 +374,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         title: const Text('Удалить запись?'),
         content: Text(
           hasLinkedDocuments
-              ? 'Запись, локальные отчёты и связанные документы МойСклад будут удалены. '
-                  'Проведённые документы сначала будут отменены в МойСклад.'
+              ? 'Запись и связанные данные будут удалены. '
+                  'Уже проведённые операции сначала будут отменены.'
               : 'Запись и её локальные отчёты будут удалены из приложения.',
         ),
         actions: [
@@ -617,7 +617,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (recordIds.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Нет ожидающих операций для синхронизации.')),
+          const SnackBar(content: Text('Все работы уже отправлены.')),
         );
       }
       return;
@@ -626,10 +626,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Синхронизировать всё?'),
+        title: const Text('Отправить все работы?'),
         content: Text(
           'Будет обработано записей: ${recordIds.length}. '
-          'Новые документы и изменения будут отправлены в МойСклад и проведены. '
+          'Сохранённые работы и изменения будут переданы. '
           'Позиции с неподтверждённым результатом сначала проверяются по externalCode.',
         ),
         actions: [
@@ -639,7 +639,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Начать синхронизацию'),
+            child: const Text('Отправить'),
           ),
         ],
       ),
@@ -683,8 +683,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Синхронизация завершена. Отправлено документов: ${summary.sentCount}. '
-            'Записей с ошибками: ${summary.failedRecordCount}. Осталось позиций: $remaining.',
+            'Отправка завершена. Передано: ${summary.sentCount}. '
+            'Записей не удалось отправить: ${summary.failedRecordCount}. Осталось: $remaining.',
           ),
           duration: const Duration(seconds: 6),
         ),
@@ -706,17 +706,17 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       builder: (context) => AlertDialog(
         title: Text(
           hasUnresolvedCreate
-              ? 'Проверить и повторить отправку?'
-              : 'Синхронизировать запись?',
+              ? 'Проверить результат отправки?'
+              : 'Отправить запись?',
         ),
         content: Text(
           hasUnresolvedCreate
               ? 'У некоторых позиций результат прошлой отправки не подтверждён. '
-                  'Сначала проверь в МойСклад, не появились ли эти документы. '
+                  'Сначала проверим, не была ли работа уже получена. '
                   'Продолжая, ты разрешаешь повторную попытку: приложение сначала '
                   'поищет документ по externalCode и только при отсутствии создаст новый. '
                   'Если документ уже создан, но ещё не находится поиском API, возможен дубль.'
-              : 'Списание будет отправлено одним документом, остальные операции — отдельными документами. После отправки документы будут автоматически проведены в МойСклад.',
+              : 'Позиции списания будут переданы вместе, остальные работы — отдельно. Приложение проверит результат и не станет создавать повторные записи.',
         ),
         actions: [
           TextButton(
@@ -789,7 +789,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Синхронизация прервана: $error')),
+        SnackBar(content: Text('Не удалось отправить сейчас. Запись сохранена, попробуем снова автоматически.')),
       );
     }
   }
@@ -913,7 +913,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         title: Text(_listMode ? 'История работ' : 'Календарь цеха'),
         actions: [
           IconButton(
-            tooltip: 'Синхронизировать все ожидающие операции',
+            tooltip: 'Отправить ожидающие работы',
             onPressed: _loading || _syncingRecordIds.isNotEmpty
                 ? null
                 : _syncAllPending,
