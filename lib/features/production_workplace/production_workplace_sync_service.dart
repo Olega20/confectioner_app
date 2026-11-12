@@ -175,6 +175,7 @@ class ProductionWorkplaceSyncService {
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
+    required String expectedExternalCode,
     required Map<String, dynamic> document,
   }) async {
     if (_isDeletedDocument(document)) {
@@ -187,18 +188,20 @@ class ProductionWorkplaceSyncService {
     if (itemType == 'writeoff') {
       await _api.postLoss(documentId);
       final verified = await _api.getLoss(documentId);
-      if (verified['applicable'] != true) {
+      if (verified['applicable'] != true ||
+          _text(verified['externalCode']) != expectedExternalCode) {
         throw const FormatException(
-          'Документ списания создан, но МойСклад не подтвердил проведение.',
+          'Документ списания не прошёл проверку принадлежности или МойСклад не подтвердил проведение.',
         );
       }
       return verified;
     }
     await _api.postProcessing(documentId);
     final verified = await _api.getProcessing(documentId);
-    if (verified['applicable'] != true) {
+    if (verified['applicable'] != true ||
+        _text(verified['externalCode']) != expectedExternalCode) {
       throw const FormatException(
-        'Документ производства создан, но МойСклад не подтвердил проведение.',
+        'Документ производства не прошёл проверку принадлежности или МойСклад не подтвердил проведение.',
       );
     }
     return verified;
@@ -539,6 +542,7 @@ class ProductionWorkplaceSyncService {
         document = await _ensureDocumentPosted(
           itemType: 'writeoff',
           documentId: documentId,
+          expectedExternalCode: groupedExternalCode,
           document: document,
         );
         for (final itemId in writeoffIds) {
@@ -779,6 +783,7 @@ class ProductionWorkplaceSyncService {
         document = await _ensureDocumentPosted(
           itemType: itemType,
           documentId: documentId,
+          expectedExternalCode: externalCode,
           document: document,
         );
         await _repository.updateRecordItemSyncStatus(
