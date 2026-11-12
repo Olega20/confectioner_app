@@ -88,7 +88,16 @@ void main() {
       title: 'Диагностическая запись',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
-      items: const [],
+      items: const [
+        {
+          'item_type': 'manual',
+          'item_name': 'Тестовая позиция',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'sync_status': 'error',
+          'sync_error': 'HTTP 503: service unavailable',
+        },
+      ],
     );
     await repository.beginRecordDeletion(recordId);
     await repository.saveRemoteOperationJournal(
@@ -112,6 +121,9 @@ void main() {
     expect(find.text('Локальный журнал операций'), findsOneWidget);
     expect(find.text('Незавершённые удаления'), findsOneWidget);
     expect(find.text('Запись #$recordId'), findsOneWidget);
+    expect(find.text('Ошибки синхронизации'), findsOneWidget);
+    expect(find.text('Тестовая позиция'), findsOneWidget);
+    expect(find.text('HTTP 503: service unavailable'), findsOneWidget);
     expect(find.text('Журнал удалённых операций'), findsOneWidget);
     expect(find.text('delete document'), findsOneWidget);
   });
