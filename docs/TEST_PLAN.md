@@ -76,3 +76,6 @@ Job ограничен 20 минутами. Исторический CI #595 н�
 - production_entry_quantity_form_test.dart: обычный ввод и переработка.
 
 CI на последнем commit SHA должен быть проверен отдельно. Наличие тестов в репозитории не означает, что они уже исполнены.
+
+- ProductionSettingsFileTransferService владеет FilePicker, кодированием/декодированием конфигурации и вызовами backup export/restore; Android provider compatibility проверяется только на устройстве.
+- Journal diagnostics показывает per-item sync_error, status, pending deletion и raw durable marker metadata; retry вызывает общий recovery service.
