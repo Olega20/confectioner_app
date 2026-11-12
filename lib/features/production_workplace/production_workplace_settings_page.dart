@@ -122,42 +122,28 @@ class _ProductionWorkplaceSettingsPageState
       }
       return;
     }
-    final phone = await _repository.loadSetting(
-      'production_workplace_report_phone',
-    );
-    final channel = await _repository.loadSetting(
-      'production_workplace_report_channel',
-    );
-    final organizationId = await _repository.loadSetting(
-      'production_workplace_default_organization_id',
-    );
-    final organizationName = await _repository.loadSetting(
-      'production_workplace_default_organization_name',
-    );
-    final counterpartyId = await _repository.loadSetting(
-      'production_workplace_default_counterparty_id',
-    );
-    final counterpartyName = await _repository.loadSetting(
-      'production_workplace_default_counterparty_name',
-    );
-    final priceTypeId = await _repository.loadSetting(
-      'production_workplace_default_price_type_id',
-    );
-    final priceTypeName = await _repository.loadSetting(
-      'production_workplace_default_price_type_name',
-    );
-    final productsStoreId = await _repository.loadSetting(
-      'production_workplace_default_products_store_id',
-    );
-    final productsStoreName = await _repository.loadSetting(
-      'production_workplace_default_products_store_name',
-    );
-    final materialsStoreId = await _repository.loadSetting(
-      'production_workplace_default_materials_store_id',
-    );
-    final materialsStoreName = await _repository.loadSetting(
-      'production_workplace_default_materials_store_name',
-    );
+    final phone = storedSettings['production_workplace_report_phone'];
+    final channel = storedSettings['production_workplace_report_channel'];
+    final organizationId =
+        storedSettings['production_workplace_default_organization_id'];
+    final organizationName =
+        storedSettings['production_workplace_default_organization_name'];
+    final counterpartyId =
+        storedSettings['production_workplace_default_counterparty_id'];
+    final counterpartyName =
+        storedSettings['production_workplace_default_counterparty_name'];
+    final priceTypeId =
+        storedSettings['production_workplace_default_price_type_id'];
+    final priceTypeName =
+        storedSettings['production_workplace_default_price_type_name'];
+    final productsStoreId =
+        storedSettings['production_workplace_default_products_store_id'];
+    final productsStoreName =
+        storedSettings['production_workplace_default_products_store_name'];
+    final materialsStoreId =
+        storedSettings['production_workplace_default_materials_store_id'];
+    final materialsStoreName =
+        storedSettings['production_workplace_default_materials_store_name'];
     List<Map<String, dynamic>> organizations = [];
     List<Map<String, dynamic>> stores = [];
     List<Map<String, dynamic>> counterparties = [];
@@ -263,78 +249,76 @@ class _ProductionWorkplaceSettingsPageState
   }
 
   Future<void> _save() async {
-    if (!widget.developerMode) return;
+    if (!widget.developerMode || _saving) return;
     setState(() => _saving = true);
     try {
-await _repository.saveSetting(
-        'production_workplace_report_channel',
-        _channel,
+      final selectedOrganization = _organizations.where(
+        (organization) =>
+            ProductionSettingsEntityIdentity.organizationId(organization) ==
+            _organizationId,
       );
-      final selected = _organizations.where(
-        (organization) => ProductionSettingsEntityIdentity.organizationId(organization) == _organizationId,
-      );
-      final selectedName = selected.isNotEmpty
-          ? selected.first['name']?.toString() ?? ''
+      final selectedOrganizationName = selectedOrganization.isNotEmpty
+          ? selectedOrganization.first['name']?.toString() ?? ''
           : _organizationName;
-await _repository.saveSetting(
-        'production_workplace_default_organization_name',
-        selectedName,
-      );
+
       final selectedCounterparty = _counterparties.where(
-        (item) => ProductionSettingsEntityIdentity.entityId(item) == _counterpartyId,
+        (item) =>
+            ProductionSettingsEntityIdentity.entityId(item) == _counterpartyId,
       );
-      final counterpartyName = selectedCounterparty.isNotEmpty
+      final selectedCounterpartyName = selectedCounterparty.isNotEmpty
           ? selectedCounterparty.first['name']?.toString() ?? ''
           : _counterpartyName;
-await _repository.saveSetting(
-        'production_workplace_default_counterparty_name',
-        counterpartyName,
-      );
+
       final selectedPriceType = _priceTypes.where(
-        (item) => ProductionSettingsEntityIdentity.entityId(item) == _priceTypeId,
+        (item) =>
+            ProductionSettingsEntityIdentity.entityId(item) == _priceTypeId,
       );
-      final priceTypeName = selectedPriceType.isNotEmpty
+      final selectedPriceTypeName = selectedPriceType.isNotEmpty
           ? selectedPriceType.first['name']?.toString() ?? ''
           : _priceTypeName;
-await _repository.saveSetting(
-        'production_workplace_default_price_type_name',
-        priceTypeName,
-      );
-      String selectedStoreName(List<Map<String, dynamic>> stores, String? id, String fallback) {
+
+      String selectedStoreName(
+        List<Map<String, dynamic>> stores,
+        String? id,
+        String fallback,
+      ) {
         for (final store in stores) {
-          if (ProductionSettingsEntityIdentity.storeId(store) == id) return store['name']?.toString() ?? '';
+          if (ProductionSettingsEntityIdentity.storeId(store) == id) {
+            return store['name']?.toString() ?? '';
+          }
         }
         return fallback;
       }
-      final productsName = selectedStoreName(_stores, _productsStoreId, _productsStoreName);
-      final materialsName = selectedStoreName(_stores, _materialsStoreId, _materialsStoreName);
-await _repository.saveSetting(
-        'production_workplace_default_products_store_name',
-        productsName,
-      );
-await _repository.saveSetting(
-        'production_workplace_default_materials_store_name',
-        materialsName,
-      );
+
+      final productsName =
+          selectedStoreName(_stores, _productsStoreId, _productsStoreName);
+      final materialsName =
+          selectedStoreName(_stores, _materialsStoreId, _materialsStoreName);
+
       await _settingsService.saveSettings({
         'production_workplace_report_phone': _phoneController.text.trim(),
         'production_workplace_report_channel': _channel,
         'production_workplace_default_organization_id': _organizationId ?? '',
-        'production_workplace_default_organization_name': selectedName,
+        'production_workplace_default_organization_name':
+            selectedOrganizationName,
         'production_workplace_default_counterparty_id': _counterpartyId ?? '',
-        'production_workplace_default_counterparty_name': counterpartyName,
+        'production_workplace_default_counterparty_name':
+            selectedCounterpartyName,
         'production_workplace_default_price_type_id': _priceTypeId ?? '',
-        'production_workplace_default_price_type_name': priceTypeName,
-        'production_workplace_default_products_store_id': _productsStoreId ?? '',
+        'production_workplace_default_price_type_name': selectedPriceTypeName,
+        'production_workplace_default_products_store_id':
+            _productsStoreId ?? '',
         'production_workplace_default_products_store_name': productsName,
-        'production_workplace_default_materials_store_id': _materialsStoreId ?? '',
+        'production_workplace_default_materials_store_id':
+            _materialsStoreId ?? '',
         'production_workplace_default_materials_store_name': materialsName,
       });
+
       if (!mounted) return;
       setState(() {
-        _organizationName = selectedName;
-        _counterpartyName = counterpartyName;
-        _priceTypeName = priceTypeName;
+        _organizationName = selectedOrganizationName;
+        _counterpartyName = selectedCounterpartyName;
+        _priceTypeName = selectedPriceTypeName;
         _productsStoreName = productsName;
         _materialsStoreName = materialsName;
       });
