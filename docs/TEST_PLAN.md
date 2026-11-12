@@ -82,3 +82,24 @@ CI на последнем commit SHA должен быть проверен о�
 
 - production_report_handoff_service_test.dart: report handoff persists handoff_requested and only moves to confirmed_sent after explicit user confirmation; external share fallback is injected and tested.
 - ProductionCalendarSyncCoordinator and ProductionReportHandoffService now own the calendar's queue and report handoff orchestration; loading/history pagination and quantity reconciliation remain separate responsibilities in the calendar page/services.
+
+## Уточнение CI и недавнего widget test — 2026-11-13
+
+Актуальная последовательность workflow в `.github/workflows/flutter_checks.yml`:
+1. `flutter pub get`;
+2. `flutter analyze --no-fatal-infos`;
+3. `flutter test --reporter expanded --timeout 30s`;
+4. `flutter build apk --debug`;
+5. загрузка debug APK как `confectioner-app-debug-apk`;
+6. отдельная job signed release APK при наличии настроенных GitHub Secrets; артефакт `confectioner-app-release-signed`.
+
+Результат оценивается только по завершённому workflow run, привязанному к последнему commit SHA. Успешный шаг Analyze не означает, что тесты и APK build прошли. Пропущенная из-за отсутствия секретов release job не означает, что signed release APK создан.
+
+Widget test `Application opens the confectioner workplace` учитывает начальную асинхронную проверку соединения: тест продвигает fake clock на пять секунд, даёт завершиться проверке и размонтирует приложение, чтобы периодический timer был отменён. Это не меняет сетевой монитор в production-коде.
+
+### Дополнительные ручные проверки интерфейса
+
+- В обычных настройках изменить видимость каждого из четырёх опциональных пунктов меню; убедиться, что скрытие не удаляет операции и историю, а календарь и отправка работ остаются доступны.
+- Отправить дневной отчёт из календаря и из дополнительной кнопки под календарём; проверить одинаковый сценарий предпросмотра и отправки.
+- Открыть локальный журнал операций, проверить просмотр маркеров и ручное восстановление без потери локальных данных.
+- Проверить индикатор при отсутствии интернета, при доступном интернете и недоступном MoySklad API, а также при восстановлении связи.
