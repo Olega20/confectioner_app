@@ -1538,4 +1538,59 @@ void main() {
   });
 
 
+
+  test('write-off item deletion refuses a foreign loss document', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'writeoff',
+      title: 'Чужое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          ...writeoffItems().first,
+          'moysklad_document_id': 'foreign-loss',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    final saved = (await repository.getRecordById(recordId))!;
+    final item = Map<String, dynamic>.from((saved['items'] as List).single as Map);
+    var mutations = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/loss/foreign-loss')) {
+          return jsonResponse(
+            200,
+            '{"id":"foreign-loss","externalCode":"another-work","applicable":true,"positions":[]}',
+          );
+        }
+        if (method == 'PUT' ||
+            method == 'DELETE' ||
+            (method == 'POST' && uri.path.contains('/applicable'))) {
+          mutations++;
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    await expectLater(
+      ProductionWorkplaceSyncService(repository: repository, api: api)
+          .deleteRecordItemDocument(recordId: recordId, item: item),
+      throwsA(isA<FormatException>()),
+    );
+    expect(mutations, 0);
+  });
+
+
 }
