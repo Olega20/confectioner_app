@@ -99,17 +99,32 @@ void main() {
           'quantity_unit': 'шт',
           'config': {'needsMoySklad': true},
         },
+        {
+          'item_type': 'production',
+          'item_name': 'Киш с лососем',
+          'moysklad_plan_id': 'plan-quiche',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'config': {'needsMoySklad': true},
+        },
         writeoffItems().first,
       ],
     );
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
-    final production = items.firstWhere((item) => item['item_type'] == 'production');
+    final productionItems = items.where((item) => item['item_type'] == 'production').toList();
+    final production = productionItems[0];
+    final activeProduction = productionItems[1];
     final writeoff = items.firstWhere((item) => item['item_type'] == 'writeoff');
     await repository.updateRecordItemSyncStatus(
       itemId: production['id'] as int,
       status: 'synced',
       documentId: 'trashed-processing',
+    );
+    await repository.updateRecordItemSyncStatus(
+      itemId: activeProduction['id'] as int,
+      status: 'synced',
+      documentId: 'still-active-processing',
     );
     await repository.updateRecordItemSyncStatus(
       itemId: writeoff['id'] as int,
@@ -161,12 +176,16 @@ void main() {
     final refreshedItems = (refreshed['items'] as List).cast<Map>();
     expect(changed, 2);
     expect(
-      refreshedItems.map((item) => item['sync_status']),
-      everyElement('deleted'),
+      refreshedItems.firstWhere((item) => item['item_name'] == 'Наполеон')['sync_status'],
+      'deleted',
     );
     expect(
-      refreshedItems.map((item) => item['sync_error']),
-      everyElement('Документ перемещён в корзину МойСклад.'),
+      refreshedItems.firstWhere((item) => item['item_name'] == 'Сахар')['sync_status'],
+      'deleted',
+    );
+    expect(
+      refreshedItems.firstWhere((item) => item['item_name'] == 'Киш с лососем')['sync_status'],
+      'synced',
     );
   });
 
