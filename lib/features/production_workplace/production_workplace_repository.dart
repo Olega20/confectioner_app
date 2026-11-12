@@ -1237,7 +1237,7 @@ class ProductionWorkplaceRepository {
   /// Journal rows live in app_settings so this can be added without discarding
   /// existing local databases or requiring a schema migration.
   String remoteOperationJournalKey(int recordId, int itemId) =>
-      'production_remote_operation_${recordId}_${itemId}';
+      'production_remote_operation_${recordId.toString()}_${itemId.toString()}';
 
   Future<void> saveRemoteOperationJournal({
     required int recordId,
