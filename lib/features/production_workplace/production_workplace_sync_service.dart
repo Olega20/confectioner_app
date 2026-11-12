@@ -47,6 +47,7 @@ class ProductionWorkplaceSyncService {
   final MoySkladApiClient _api;
   final Duration _creationVisibilityDelay;
   final Future<void> Function(Duration delay) _wait;
+  final Map<int, DateTime> _lastTrashCheckAt = <int, DateTime>{};
 
   String _text(Object? value) => value?.toString().trim() ?? '';
 
@@ -129,6 +130,12 @@ class ProductionWorkplaceSyncService {
                 ProductionItemSyncStatus.deleted) {
           continue;
         }
+        final lastTrashCheck = _lastTrashCheckAt[itemId];
+        if (lastTrashCheck != null &&
+            DateTime.now().difference(lastTrashCheck) <
+                const Duration(minutes: 2)) {
+          continue;
+        }
 
         final expectedCodes = itemType == 'writeoff'
             ? <String>{
@@ -146,6 +153,7 @@ class ProductionWorkplaceSyncService {
                 _text(row['id']) == documentId &&
                 _text(row['externalCode']) == code));
           }
+          _lastTrashCheckAt[itemId] = DateTime.now();
         } catch (_) {
           // Lack of access or a temporary API failure is not proof of deletion.
           continue;
