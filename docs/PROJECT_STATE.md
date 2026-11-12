@@ -85,9 +85,9 @@ GitHub Actions workflow выполняет:
 - Реальный аккаунт МойСклад, физическое Android-устройство, энергосбережение OEM, уведомления, FilePicker, миграция реальной пользовательской базы и восстановление большой резервной копии требуют ручной приёмки. Подробный чек-лист — docs/ANDROID_ACCEPTANCE_AND_MOYSKLAD_INTEGRATION.md.
 ## Статус последней декомпозиции
 
-- Настройки: `production_settings_appearance_section.dart` и `production_settings_defaults_section.dart` отделяют UI; `production_settings_backup_section.dart` и `production_settings_notifications_section.dart` были вынесены ранее.
-- Ввод работ: `production_entry_quantity_form.dart` отделяет карточки количеств для производства и переработки; чистая проверка остаётся в `production_entry_quantity_validator.dart`.
-- Календарь: week strip, history list, record cards/dialog, report composer, status presenter, quantity reconciliation и record filter уже отделены. Остаются крупные методы загрузки/восстановления, синхронизации и отправки отчётов.
+- Настройки: appearance/defaults/backup/notifications UI вынесены; чтение/запись связанных параметров идёт через settings service и атомарную транзакцию. FilePicker/confirmation orchestration для backup/configuration ещё остаётся в page.
+- Ввод работ: quantity form, quantity validator, record payload builder и save coordinator вынесены; duplicate confirmation и навигация остаются в page.
+- Календарь: week strip, history list, record cards/dialog, report composer, status presenter, quantity reconciliation, record filter и sequential sync coordinator вынесены. Загрузка/refresh, day report handoff и подтверждение отдельных повторных операций остаются в page.
 
 ## Правило распространения
 
