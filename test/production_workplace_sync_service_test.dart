@@ -83,6 +83,93 @@ void main() {
       );
 
 
+  test('marks only matching linked production and write-off documents found in trash', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Работа с удалёнными документами',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': {'needsMoySklad': true},
+        },
+        writeoffItems().first,
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    final production = items.firstWhere((item) => item['item_type'] == 'production');
+    final writeoff = items.firstWhere((item) => item['item_type'] == 'writeoff');
+    await repository.updateRecordItemSyncStatus(
+      itemId: production['id'] as int,
+      status: 'synced',
+      documentId: 'trashed-processing',
+    );
+    await repository.updateRecordItemSyncStatus(
+      itemId: writeoff['id'] as int,
+      status: 'synced',
+      documentId: 'trashed-loss',
+    );
+
+    final productionCode = 'lzakup-workplace-$recordId-${production['id']}';
+    final writeoffCode = 'lzakup-workplace-$recordId-writeoff';
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        expect(method, 'GET');
+        expect(uri.queryParameters['filter'], startsWith('isDeleted=true;externalCode='));
+        final code = uri.queryParameters['filter']!.split('externalCode=').last;
+        if (uri.path.endsWith('/entity/processing')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': [
+              {'id': 'another-document', 'externalCode': productionCode},
+              {'id': 'trashed-processing', 'externalCode': productionCode},
+            ],
+          }));
+        }
+        if (uri.path.endsWith('/entity/loss')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': code == writeoffCode
+                ? [{'id': 'trashed-loss', 'externalCode': writeoffCode}]
+                : <Map<String, dynamic>>[],
+          }));
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final changed = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).reconcileTrashedDocuments([record]);
+
+    final refreshed = (await repository.getRecordById(recordId))!;
+    final refreshedItems = (refreshed['items'] as List).cast<Map>();
+    expect(changed, 2);
+    expect(
+      refreshedItems.map((item) => item['sync_status']),
+      everyElement('deleted'),
+    );
+    expect(
+      refreshedItems.map((item) => item['sync_error']),
+      everyElement('Документ перемещён в корзину МойСклад.'),
+    );
+  });
+
   test('new document visibility wait defaults to one second', () {
     expect(
       ProductionWorkplaceSyncService.defaultCreationVisibilityDelay,
