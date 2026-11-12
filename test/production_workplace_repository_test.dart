@@ -104,6 +104,75 @@ void main() {
     expect(items.single['config_json'], contains('12'));
   });
 
+  test('editing a saved list persists its name, order and per-card required fields', () async {
+    final templateId = await repository.saveTemplate(
+      name: 'Утренний выпуск',
+      templateType: 'production',
+      items: const [
+        {
+          'item_type': 'production',
+          'moysklad_plan_id': 'plan-sandwich',
+          'moysklad_plan_name': 'Сэндвич с курицей',
+          'quantity_multiplier': 1.0,
+          'default_quantity': 4.0,
+          'quantity_unit': 'шт',
+          'products_store_id': 'store-finished',
+          'products_store_name': 'Готовая продукция',
+          'materials_store_id': 'store-materials',
+          'materials_store_name': 'Сырьё',
+          'config': {
+            'piecesPerWhole': 1.0,
+            'defaultQuantity': 4.0,
+            'outputUnit': 'шт',
+            'productsStoreId': 'store-finished',
+            'productsStoreName': 'Готовая продукция',
+            'materialsStoreId': 'store-materials',
+            'materialsStoreName': 'Сырьё',
+            'organizationId': 'org-1',
+            'organizationName': 'Основная организация',
+          },
+        },
+      ],
+    );
+
+    await repository.saveTemplate(
+      id: templateId,
+      name: 'Утренний выпуск — обновлённый',
+      templateType: 'production',
+      items: const [
+        {
+          'item_type': 'production',
+          'moysklad_plan_id': 'plan-sandwich',
+          'moysklad_plan_name': 'Сэндвич с курицей',
+          'quantity_multiplier': 2.0,
+          'default_quantity': 6.0,
+          'quantity_unit': 'шт',
+          'products_store_id': 'store-new',
+          'products_store_name': 'Новый склад',
+          'config': {
+            'piecesPerWhole': 2.0,
+            'defaultQuantity': 6.0,
+            'outputUnit': 'шт',
+            'productsStoreId': 'store-new',
+            'productsStoreName': 'Новый склад',
+            'organizationId': 'org-1',
+            'organizationName': 'Основная организация',
+          },
+        },
+      ],
+    );
+
+    final updated = (await repository.getTemplates(templateType: 'production'))
+        .singleWhere((template) => template['id'] == templateId);
+    expect(updated['name'], 'Утренний выпуск — обновлённый');
+    final item = (updated['items'] as List).single as Map;
+    expect(item['moysklad_plan_name'], 'Сэндвич с курицей');
+    expect(item['quantity_multiplier'], 2.0);
+    expect(item['default_quantity'], 6.0);
+    expect(item['products_store_id'], 'store-new');
+    expect(item['config_json'], contains('Основная организация'));
+  });
+
   test('persists employee-specific warehouse settings for a tech card', () async {
     const employeeKey = 'vera|fedorovna|кондитер';
     const configs = {
