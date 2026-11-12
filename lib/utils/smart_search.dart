@@ -1,19 +1,25 @@
 /// Matches every query fragment against the combined searchable fields.
 ///
 /// Fragments may occur inside words and in any order, e.g. `сэ ку` matches
-/// `Сэндвич с курицей`.
+/// `Сэндвич с курицей`. Punctuation and ё/е differences are ignored.
 bool matchesSmartSearch(String query, Iterable<Object?> values) {
-  final fragments = query
+  String normalize(String value) => value
       .toLowerCase()
-      .trim()
-      .split(RegExp(r'\s+'))
+      .replaceAll('ё', 'е')
+      .replaceAll(RegExp(r'[^\\p{L}\\p{N}]+', unicode: true), ' ')
+      .trim();
+
+  final fragments = normalize(query)
+      .split(RegExp(r'\\s+'))
       .where((fragment) => fragment.isNotEmpty)
       .toList(growable: false);
   if (fragments.isEmpty) return true;
 
-  final searchableText = values
-      .where((value) => value != null)
-      .map((value) => value.toString().toLowerCase())
-      .join(' ');
-  return fragments.every((fragment) => searchableText.contains(fragment));
+  final searchableText = normalize(
+    values
+        .where((value) => value != null)
+        .map((value) => value.toString())
+        .join(' '),
+  );
+  return fragments.every(searchableText.contains);
 }
