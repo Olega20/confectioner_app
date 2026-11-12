@@ -475,7 +475,7 @@ class ProductionWorkplaceNotifications {
     final title = switch (scope) {
       'production' => 'Работы отправлены',
       'writeoff' => 'Списания отправлены',
-      _ => 'Отчёты Леруа',
+      _ => 'Работы отправлены',
     };
     final subject = switch (scope) {
       'production' => 'работ',
