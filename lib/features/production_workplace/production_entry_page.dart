@@ -305,7 +305,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                           ),
                           if (entry.hasConversion)
                             Text(
-                              'В МойСклад: ${_formatNumber(entry.moySkladQuantity)} ${entry.outputUnit}',
+                              'Будет передано: ${_formatNumber(entry.moySkladQuantity)} ${entry.outputUnit}',
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: Theme.of(context).colorScheme.primary,
@@ -313,8 +313,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                             ),
                           Text(
                             entry.needsMoySklad
-                                ? 'Будет создан и проведён документ МойСклад'
-                                : 'Только запись в календаре, без документа МойСклад',
+                                ? 'Будет отправлено автоматически'
+                                : 'Только запись в календаре',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                           if (entry.needsMoySklad &&
@@ -350,7 +350,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                       ),
                       title: const Text('Проверил пересчёт количества'),
                       subtitle: const Text(
-                        'Например: 10 целых тортов × 12 кусочков = 120 кусочков в МойСклад.',
+                        'Например: 10 целых тортов × 12 кусочков = 120 кусочков в учёте.',
                       ),
                     ),
                   ],
@@ -772,7 +772,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           builder: (context) => AlertDialog(
             title: const Text('Запись сохранена'),
             content: const Text(
-              'Работа сохранена в календаре. Документ МойСклад для этих позиций не создавался.',
+              'Работа сохранена. Для этих позиций отправка не требуется.',
             ),
             actions: [
               FilledButton(
@@ -886,7 +886,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               icon: const Icon(Icons.edit_note_outlined),
             ),
           IconButton(
-            tooltip: 'Открыть каталог МойСклад',
+            tooltip: 'Открыть каталог товаров',
             onPressed: _openCatalog,
             icon: const Icon(Icons.menu_book_outlined),
           ),
