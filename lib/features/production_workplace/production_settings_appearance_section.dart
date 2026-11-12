@@ -89,6 +89,6 @@ class ProductionSettingsAppearanceSection extends StatelessWidget {
                       ],
                     );
                   },
-                ),
+                );
   }
 }
