@@ -493,15 +493,6 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     );
   }
 
-  Future<void> _openCatalog() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ProductionCatalogBrowserPage(
-          catalogType: _isWriteoff ? 'assortment' : 'plans',
-        ),
-      ),
-    );
-  }
 
   Future<void> _saveRecord() async {
     if (_saving) return;
@@ -891,11 +882,6 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               onPressed: _editCurrentList,
               icon: const Icon(Icons.edit_note_outlined),
             ),
-          IconButton(
-            tooltip: 'Открыть каталог товаров',
-            onPressed: _openCatalog,
-            icon: const Icon(Icons.menu_book_outlined),
-          ),
           IconButton(
             tooltip: 'Изменить дату',
             onPressed: _chooseDate,
