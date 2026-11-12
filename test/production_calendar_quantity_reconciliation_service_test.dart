@@ -5,9 +5,17 @@ import 'package:confectioner_app/features/production_workplace/production_calend
 
 class FakeGateway implements ProductionCalendarReconciliationGateway {
   int requests = 0, shown = 0, cleared = 0;
+  final expectedCodes = <String>[];
   Future<List<Map<String, dynamic>>> Function(Map<String, dynamic>)? handler;
   @override
-  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(Map<String, dynamic> item) { requests++; return handler?.call(item) ?? Future.value([{'quantity': item['quantity']}]); }
+  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(
+    Map<String, dynamic> item, {
+    required String expectedExternalCode,
+  }) {
+    requests++;
+    expectedCodes.add(expectedExternalCode);
+    return handler?.call(item) ?? Future.value([{'quantity': item['quantity']}]);
+  }
   @override
   Future<void> showMismatchNotification({required String itemName, required String expected, required String actual, required String workDate, required int recordId, required int notificationId}) async { shown++; }
   @override
@@ -18,6 +26,21 @@ void main() {
  group('ProductionCalendarQuantityReconciliationService', () {
   late FakeGateway gateway; late DateTime now; late ProductionCalendarQuantityReconciliationService service;
   setUp(() { gateway=FakeGateway(); now=DateTime(2026,11,11,12); service=ProductionCalendarQuantityReconciliationService(gateway:gateway,onChanged:(){},clock:()=>now); });
+  test('passes the record-specific externalCode and ignores write-off rows', () async {
+    final row = record(7);
+    (row['items'] as List).add({
+      'id': 70,
+      'item_type': 'writeoff',
+      'sync_status': 'synced',
+      'moysklad_document_id': 'loss-70',
+      'quantity': 99,
+      'quantity_unit': 'шт',
+    });
+    await service.check([row], fallbackWorkDate: '2026-11-11');
+    expect(gateway.requests, 1);
+    expect(gateway.expectedCodes, ['lzakup-workplace-7-7']);
+  });
+
   test('limits each pass to five requests', () async { await service.check(List.generate(8,(i)=>record(i+1)),fallbackWorkDate:'2026-11-11'); expect(gateway.requests,5); });
   test('deduplicates concurrent checks of the same item', () async {
     final gate=Completer<List<Map<String,dynamic>>>(); gateway.handler=(_)=>gate.future;
