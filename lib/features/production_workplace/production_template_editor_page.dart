@@ -62,6 +62,7 @@ class _ProductionTemplateEditorPageState
   @override
   void initState() {
     super.initState();
+    _addingItems = widget.template == null || widget.personalSelectionMode;
     _nameController.text = widget.template?['name']?.toString() ?? '';
     _searchController.addListener(() {
       if (mounted) setState(() => _search = _searchController.text.trim());
@@ -529,10 +530,29 @@ class _ProductionTemplateEditorPageState
   @override
   Widget build(BuildContext context) {
     final rows = _filteredRows;
+    final showCatalog = _addingItems || _isPersonalSelection;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isPersonalSelection ? 'Мои техкарты' : widget.template == null ? 'Новый список' : 'Изменить список'),
+        title: Text(
+          _isPersonalSelection
+              ? 'Мои техкарты'
+              : widget.template == null
+                  ? 'Новый список'
+                  : 'Редактировать список',
+        ),
         actions: [
+          if (showCatalog)
+            TextButton(
+              onPressed: _saving
+                  ? null
+                  : () {
+                      setState(() {
+                        _addingItems = false;
+                        _searchController.clear();
+                      });
+                    },
+              child: const Text('Готово'),
+            ),
           IconButton(
             tooltip: 'Обновить каталог МойСклад',
             onPressed: _loading ? null : _load,
@@ -549,6 +569,7 @@ class _ProductionTemplateEditorPageState
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: TextField(
                       controller: _nameController,
+                      textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(
                         labelText: 'Название списка',
                         hintText: 'Например, понедельник и пятница',
@@ -559,23 +580,31 @@ class _ProductionTemplateEditorPageState
                 else
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Text('Отметь техкарты, которые должны быть в твоём личном перечне. Это не создаёт подборку.'),
+                    child: Text(
+                      'Отметь техкарты, которые должны быть в твоём личном перечне.',
+                    ),
                   ),
                 if (_isProcessing && !_isPersonalSelection)
                   ProductionTemplateProcessingSourceSection(
-                    sourceProductId:_sourceProductId,
-                    sourceProductName:_sourceProductName,
-                    assortments:_assortments,
-                    sourceUnitController:_sourceUnitController,
-                    maxYieldController:_maxYieldController,
-                    onProductChanged:(product){
-                      final meta=product?['meta'];
-                      final uom=product?['uom'];
-                      setState((){
-                        _sourceProductId=product==null?null:_remoteId(product);
-                        _sourceProductName=product?['name']?.toString()??'';
-                        _sourceProductMeta=meta is Map?Map<String,dynamic>.from(meta):null;
-                        if(uom is Map&&uom['name']!=null)_sourceUnitController.text=uom['name'].toString();
+                    sourceProductId: _sourceProductId,
+                    sourceProductName: _sourceProductName,
+                    assortments: _assortments,
+                    sourceUnitController: _sourceUnitController,
+                    maxYieldController: _maxYieldController,
+                    onProductChanged: (product) {
+                      final meta = product?['meta'];
+                      final uom = product?['uom'];
+                      setState(() {
+                        _sourceProductId =
+                            product == null ? null : _remoteId(product);
+                        _sourceProductName =
+                            product?['name']?.toString() ?? '';
+                        _sourceProductMeta = meta is Map
+                            ? Map<String, dynamic>.from(meta)
+                            : null;
+                        if (uom is Map && uom['name'] != null) {
+                          _sourceUnitController.text = uom['name'].toString();
+                        }
                       });
                     },
                   ),
@@ -591,175 +620,202 @@ class _ProductionTemplateEditorPageState
                       ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      labelText: _isWriteoff
-                          ? 'Поиск товаров для списания'
-                          : 'Поиск технологических карт',
-                      prefixIcon: const Icon(Icons.search),
-                    ),
-                  ),
-                ),
-                if (_isWriteoff && _availableGroups.isNotEmpty)
+                if (!showCatalog && !_isPersonalSelection) ...[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: DropdownButtonFormField<String?>(
-                      initialValue: _selectedGroup,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Группа товаров',
-                        prefixIcon: Icon(Icons.folder_outlined),
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Все группы'),
-                        ),
-                        for (final group in _availableGroups)
-                          DropdownMenuItem<String?>(
-                            value: group,
-                            child: Text(group, overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (value) => setState(() => _selectedGroup = value),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Выбрано: ${_selected.length}',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: _selected.isEmpty
-                            ? null
-                            : () => setState(_selected.clear),
-                        icon: const Icon(Icons.clear_all),
-                        label: const Text('Очистить'),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: rows.isEmpty
-                      ? Center(
-                          child: Text(
-                            _loadError == null
-                                ? 'В каталоге ничего не найдено.'
-                                : 'Проверь подключение МойСклад и обнови каталог.',
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: rows.length,
-                          itemBuilder: (context, index) {
-                            final row = rows[index];
-                            final id = _remoteId(row);
-                            if (id.isEmpty) return const SizedBox.shrink();
-                            final selected = _selected.containsKey(id);
-                            return ProductionTemplateCatalogItemTile(
-                              item: row,
-                              selected: selected,
-                              coefficient: selected
-                                  ? (_selected[id]!['config'] as Map)['piecesPerWhole']
-                                  : null,
-                              onSelectionChanged: (value) =>
-                                  _toggleCatalogRow(row, selected: value),
-                              onConfigure: () => _configureItem(id),
-                            );
-                          },
-                        ),
-                ),
-                if (_isWriteoff && _selected.isNotEmpty)
-                  Container(
-                    height: 100,
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: Row(
                       children: [
-                        Text('Добавленные вручную позиции', style: Theme.of(context).textTheme.labelLarge),
-                        const SizedBox(height: 4),
                         Expanded(
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
+                          child: Text(
+                            'Техкарты в списке (${_selected.length})',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() => _addingItems = true),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Добавить техкарты'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: _selected.isEmpty
+                        ? const Center(
+                            child: Text('В списке пока нет техкарт. Добавь их кнопкой выше.'),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                             children: [
                               for (final entry in _selected.entries)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: InputChip(
-                                     label: Text(entry.value['name']?.toString() ?? 'Товар'),
-                                     onPressed: () => _startSelectedWriteoff(onlyId: entry.key),
-                                     onDeleted: () => setState(() => _selected.remove(entry.key)),
-                                   ),
+                                Card(
+                                  child: ListTile(
+                                    leading: const Icon(Icons.receipt_long_outlined),
+                                    title: Text(
+                                      entry.value['name']?.toString() ?? 'Техкарта',
+                                    ),
+                                    subtitle: _configSummary(
+                                      Map<String, dynamic>.from(
+                                        entry.value['config'] as Map? ?? const {},
+                                      ),
+                                    ),
+                                    trailing: PopupMenuButton<String>(
+                                      tooltip: 'Действия с техкартой',
+                                      onSelected: (action) {
+                                        if (action == 'edit') _configureItem(entry.key);
+                                        if (action == 'remove') {
+                                          setState(() => _selected.remove(entry.key));
+                                        }
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                          value: 'edit',
+                                          child: Text('Редактировать обязательные поля'),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'remove',
+                                          child: Text('Убрать из списка'),
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () => _configureItem(entry.key),
+                                  ),
                                 ),
                             ],
                           ),
-                        ),
-                      ],
+                  ),
+                ] else ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        labelText: _isWriteoff
+                            ? 'Поиск товаров'
+                            : 'Поиск техкарт',
+                        hintText: 'Например, сэ ку',
+                        prefixIcon: const Icon(Icons.search),
+                      ),
                     ),
                   ),
+                  if (_isWriteoff && _availableGroups.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: _selectedGroup,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Группа товаров',
+                          prefixIcon: Icon(Icons.folder_outlined),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Все группы'),
+                          ),
+                          for (final group in _availableGroups)
+                            DropdownMenuItem<String?>(
+                              value: group,
+                              child: Text(group, overflow: TextOverflow.ellipsis),
+                            ),
+                        ],
+                        onChanged: (value) =>
+                            setState(() => _selectedGroup = value),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Добавлено: ${_selected.length}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: rows.isEmpty
+                        ? Center(
+                            child: Text(
+                              _search.isEmpty
+                                  ? 'Введи название или часть названия для поиска.'
+                                  : 'По запросу ничего не найдено.',
+                              textAlign: TextAlign.center,
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: rows.length,
+                            itemBuilder: (context, index) {
+                              final row = rows[index];
+                              final id = _remoteId(row);
+                              if (id.isEmpty) return const SizedBox.shrink();
+                              final selected = _selected.containsKey(id);
+                              return ProductionTemplateCatalogItemTile(
+                                item: row,
+                                selected: selected,
+                                coefficient: selected
+                                    ? (_selected[id]!['config'] as Map)['piecesPerWhole']
+                                    : null,
+                                onSelectionChanged: (value) =>
+                                    _toggleCatalogRow(row, selected: value),
+                                onConfigure: () => _configureItem(id),
+                              );
+                            },
+                          ),
+                  ),
+                ],
                 SafeArea(
                   top: false,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    child: _isWriteoff && _selected.isNotEmpty
-                        ? Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _saving ? null : _startSelectedWriteoff,
-                                  icon: const Icon(Icons.remove_circle_outline),
-                                  label: const Text('Списать выбранное'),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: FilledButton.icon(
-                                  onPressed: _saving ? null : _save,
-                                  icon: const Icon(Icons.playlist_add),
-                                  label: const Text('Создать список'),
-                                ),
-                              ),
-                            ],
-                          )
-                        : SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _saving ? null : _save,
-                              icon: _saving
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.save_outlined),
-                              label: Text(
-                                _saving
-                                    ? 'Сохранение…'
-                                    : _isPersonalSelection
-                                        ? 'Сохранить мои техкарты'
-                                        : _isWriteoff
-                                            ? 'Создать список'
-                                            : 'Сохранить список',
-                              ),
-                            ),
-                          ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.save_outlined),
+                        label: Text(
+                          _saving
+                              ? 'Сохранение…'
+                              : _isPersonalSelection
+                                  ? 'Сохранить мои техкарты'
+                                  : widget.template == null
+                                      ? 'Создать список'
+                                      : 'Сохранить изменения',
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
     );
+  }
+
+  String _configSummary(Map<String, dynamic> config) {
+    final parts = <String>[];
+    final quantity = config['defaultQuantity'];
+    final unit = config['outputUnit']?.toString().trim() ?? '';
+    if (quantity != null && quantity.toString() != '0') {
+      parts.add('Количество: $quantity ${unit.isEmpty ? '' : unit}');
+    }
+    final multiplier = config['piecesPerWhole'];
+    if (multiplier != null && multiplier.toString() != '1' && multiplier.toString() != '1.0') {
+      parts.add('Кратность: $multiplier');
+    }
+    final productsStore = config['productsStoreName']?.toString().trim() ?? '';
+    if (productsStore.isNotEmpty) parts.add('Склад продукции: $productsStore');
+    final materialsStore = config['materialsStoreName']?.toString().trim() ?? '';
+    if (materialsStore.isNotEmpty) parts.add('Склад материалов: $materialsStore');
+    final organization = config['organizationName']?.toString().trim() ?? '';
+    if (organization.isNotEmpty) parts.add('Организация: $organization');
+    return parts.isEmpty ? 'Обязательные поля ещё не настроены' : parts.join(' · ');
   }
 }
