@@ -942,6 +942,35 @@ class MoySkladApiClient {
     return rows.single;
   }
 
+  /// Returns only documents explicitly listed by MoySklad as being in trash.
+  /// The caller must still match both the remote ID and externalCode.
+  Future<List<Map<String, dynamic>>> findTrashedProcessingByExternalCode(
+    String externalCode,
+  ) =>
+      _findTrashedDocuments('processing', externalCode);
+
+  Future<List<Map<String, dynamic>>> findTrashedLossByExternalCode(
+    String externalCode,
+  ) =>
+      _findTrashedDocuments('loss', externalCode);
+
+  Future<List<Map<String, dynamic>>> _findTrashedDocuments(
+    String entity,
+    String externalCode,
+  ) async {
+    final encoded = Uri.encodeQueryComponent(externalCode);
+    final response = await _request(
+      '/entity/$entity?filter=isDeleted=true;externalCode=$encoded&limit=100',
+    );
+    return (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .where((row) =>
+            row['externalCode']?.toString() == externalCode &&
+            row['id']?.toString().trim().isNotEmpty == true)
+        .toList();
+  }
+
   Future<Map<String, dynamic>> getProcessing(String documentId) =>
       _request('/entity/processing/$documentId');
 
