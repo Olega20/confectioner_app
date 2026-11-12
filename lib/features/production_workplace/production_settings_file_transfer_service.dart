@@ -48,6 +48,9 @@ class ProductionSettingsFileTransferService {
     return bytes;
   }
 
+  Future<void> restoreDatabaseBackup(Uint8List bytes) =>
+      _databaseBackup.restoreBackupBytes(bytes);
+
   Future<Map<String, dynamic>?> exportConfiguration() async {
     final data = await _configurationTransfer.createExport();
     final bytes = Uint8List.fromList(
