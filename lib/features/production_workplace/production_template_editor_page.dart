@@ -54,6 +54,8 @@ class _ProductionTemplateEditorPageState
   String _employeeKey = '';
   Map<String, dynamic> _employeeTechCardConfigs = {};
   String _defaultOrganizationId = '';
+  String? _listProductsStoreId;
+  String? _listMaterialsStoreId;
 
   bool get _isWriteoff => widget.templateType == 'writeoff';
   bool get _isProcessing => widget.templateType == 'processing';
@@ -167,6 +169,10 @@ class _ProductionTemplateEditorPageState
           'name': item['moysklad_plan_name']?.toString() ?? '',
           'config': config,
         };
+        if (_selected.length == 1) {
+          _listProductsStoreId = config['productsStoreId']?.toString();
+          _listMaterialsStoreId = config['materialsStoreId']?.toString();
+        }
       }
 
       if (await _api.isConfigured) {
@@ -469,7 +475,28 @@ class _ProductionTemplateEditorPageState
     }
     setState(() => _saving = true);
     try {
-      final items = _selected.values.toList();
+      final items = _selected.values.map((item) {
+        final config = Map<String, dynamic>.from(
+          item['config'] as Map? ?? const {},
+        );
+        if (!_isWriteoff && !_isProcessing) {
+          final productsStore = _stores.where(
+            (store) => _remoteId(store) == _listProductsStoreId,
+          );
+          final materialsStore = _stores.where(
+            (store) => _remoteId(store) == _listMaterialsStoreId,
+          );
+          config['productsStoreId'] = _listProductsStoreId;
+          config['productsStoreName'] = productsStore.isEmpty
+              ? ''
+              : productsStore.first['name']?.toString() ?? '';
+          config['materialsStoreId'] = _listMaterialsStoreId;
+          config['materialsStoreName'] = materialsStore.isEmpty
+              ? ''
+              : materialsStore.first['name']?.toString() ?? '';
+        }
+        return {...item, 'config': config};
+      }).toList();
       final maxYield = double.tryParse(_maxYieldController.text.trim().replaceAll(',', '.')) ?? 0;
       if (_isProcessing && (!maxYield.isFinite || maxYield <= 0)) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -598,6 +625,67 @@ class _ProductionTemplateEditorPageState
                     padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Text(
                       'Отметь техкарты, которые должны быть в твоём личном перечне.',
+                    ),
+                  ),
+                if (!_isPersonalSelection &&
+                    !_isWriteoff &&
+                    !_isProcessing)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Column(
+                      children: [
+                        DropdownButtonFormField<String?>(
+                          key: const ValueKey('production-list-products-store'),
+                          initialValue: _listProductsStoreId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Склад продукции',
+                            prefixIcon: Icon(Icons.inventory_2_outlined),
+                          ),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('Не выбран'),
+                            ),
+                            for (final store in _stores)
+                              DropdownMenuItem<String?>(
+                                value: _remoteId(store),
+                                child: Text(
+                                  store['name']?.toString() ?? 'Без названия',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _listProductsStoreId = value),
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String?>(
+                          key: const ValueKey('production-list-materials-store'),
+                          initialValue: _listMaterialsStoreId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Склад материалов',
+                            prefixIcon: Icon(Icons.warehouse_outlined),
+                          ),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('Не выбран'),
+                            ),
+                            for (final store in _stores)
+                              DropdownMenuItem<String?>(
+                                value: _remoteId(store),
+                                child: Text(
+                                  store['name']?.toString() ?? 'Без названия',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _listMaterialsStoreId = value),
+                        ),
+                      ],
                     ),
                   ),
                 if (_isProcessing && !_isPersonalSelection)
