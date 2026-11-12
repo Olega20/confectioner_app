@@ -112,7 +112,12 @@ void main() {
       find.textContaining('HTTP 503: service unavailable'),
       findsOneWidget,
     );
+    await tester.scrollUntilVisible(
+      find.text('Журнал удалённых операций'),
+      300,
+    );
     expect(find.text('Журнал удалённых операций'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('delete document'), 300);
     expect(find.text('delete document'), findsOneWidget);
   });
 }
