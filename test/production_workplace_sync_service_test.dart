@@ -1272,4 +1272,53 @@ void main() {
   });
 
 
+
+  test('temporary 404 for a linked grouped write-off remains pending', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'writeoff',
+      title: 'Отложенное групповое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: writeoffItems().map((item) => {
+        ...item,
+        'moysklad_document_id': 'delayed-loss',
+        'sync_status': 'pending_update',
+      }).toList(),
+    );
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/loss/delayed-loss')) {
+          return jsonResponse(404, '{"message":"temporarily not visible"}');
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncWriteoffRecord(recordId);
+
+    final saved = (await repository.getRecordById(recordId))!;
+    final items = (saved['items'] as List).cast<Map>();
+    expect(result.success, isFalse);
+    expect(items.map((item) => item['sync_status']), everyElement('pending_check'));
+    expect(
+      items.map((item) => item['moysklad_document_id']),
+      everyElement('delayed-loss'),
+    );
+  });
+
+
 }
