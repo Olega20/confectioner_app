@@ -165,8 +165,6 @@ class ProductionWorkplaceSyncService {
           status: ProductionItemSyncStatus.deleted.storageValue,
           error: message,
         );
-        item['sync_status'] = ProductionItemSyncStatus.deleted.storageValue;
-        item['sync_error'] = message;
         changed++;
         recordChanged++;
       }
