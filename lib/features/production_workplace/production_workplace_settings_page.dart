@@ -13,6 +13,7 @@ import 'production_settings_entity_identity.dart';
 import 'production_settings_notifications_section.dart';
 import 'production_settings_appearance_section.dart';
 import 'production_settings_defaults_section.dart';
+import 'production_remote_journal_diagnostics_page.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
@@ -571,6 +572,22 @@ class _ProductionWorkplaceSettingsPageState
           : ListView(
               padding: const EdgeInsets.all(18),
               children: [
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: const Text('Локальный журнал операций'),
+                    subtitle: const Text('Незавершённые операции, ошибки и повтор восстановления'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _saving
+                        ? null
+                        : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const ProductionRemoteJournalDiagnosticsPage(),
+                              ),
+                            ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 ProductionSettingsAppearanceSection(
                   themeController: widget.themeController,
                 ),
