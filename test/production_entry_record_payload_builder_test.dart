@@ -4,10 +4,10 @@ import 'package:confectioner_app/features/production_workplace/production_entry_
 import 'package:confectioner_app/features/production_workplace/production_entry_record_payload_builder.dart';
 
 void main() {
-  late ProductionEntryDraft draft;
+  ProductionEntryDraft? draft;
 
   tearDown(() {
-    draft.dispose();
+    draft?.dispose();
   });
 
   test('builds separate local production item payloads', () {
@@ -20,7 +20,7 @@ void main() {
     )..quantityController.text = '3';
 
     final result = const ProductionEntryRecordPayloadBuilder().build(
-      entries: [draft],
+      entries: [draft!],
       activeTemplate: const {'name': 'Смена'},
       isWriteoff: false,
       isProcessing: false,
