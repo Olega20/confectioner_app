@@ -8,6 +8,7 @@ import 'production_entry_draft.dart';
 import 'production_entry_draft_factory.dart';
 import 'production_entry_quantity_validator.dart';
 import 'production_entry_quantity_form.dart';
+import 'production_entry_record_payload_builder.dart';
 import 'production_workplace_notifications.dart';
 import 'production_entry_sync_scheduler.dart';
 import '../../widgets/quantity_keyboard.dart';
@@ -508,85 +509,16 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
     setState(() => _saving = true);
     try {
-      final recordType = _isWriteoff
-          ? 'writeoff'
-          : _isProcessing
-              ? 'processing'
-              : 'production';
-      final processingSourceConfig = _isProcessing
-          ? Map<String, dynamic>.from(_activeEntries.first.config)
-          : <String, dynamic>{};
-      final processingSourceQuantity = _isProcessing
-          ? (double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)
-          : 0.0;
-      late final List<Map<String, dynamic>> items;
-      if (_isProcessing) {
-        final first = _activeEntries.first;
-        final sourceQuantity = processingSourceQuantity;
-        final sourceUnit = processingSourceConfig['sourceUnit']?.toString() ?? 'кг';
-        final outputs = [
-          for (final entry in _activeEntries)
-            <String, dynamic>{
-              'productId': entry.config['outputProductId'] ?? entry.remoteId,
-              'productName': entry.name,
-              'productMeta': entry.config['outputMeta'],
-              'quantity': entry.moySkladQuantity,
-              'unit': entry.outputUnit,
-            },
-        ];
-        items = [
-          <String, dynamic>{
-            'item_type': 'processing',
-            'item_name': _activeTemplate['name']?.toString() ?? 'Переработка',
-            'moysklad_plan_id': first.templateItem['moysklad_plan_id']?.toString() ??
-                first.config['sourcePlanId']?.toString() ?? '',
-            'moysklad_plan_name': _activeTemplate['name']?.toString() ?? 'Переработка',
-            'quantity': sourceQuantity,
-            'quantity_unit': sourceUnit,
-            'sync_status': 'local',
-            'config': {
-              ...processingSourceConfig,
-              'sourcePlanId': first.templateItem['moysklad_plan_id']?.toString() ??
-                  processingSourceConfig['sourcePlanId'],
-              'sourceProductId': processingSourceConfig['sourceProductId'],
-              'sourceProductName': processingSourceConfig['sourceProductName'],
-              'sourceProductMeta': processingSourceConfig['sourceProductMeta'],
-              'sourceUnit': sourceUnit,
-              'sourceQuantity': sourceQuantity,
-              'outputs': outputs,
-              'piecesPerWhole': 1,
-              'needsMoySklad': true,
-            },
-          },
-        ];
-        // The tech operation consumes the entered source quantity. MoySklad
-        // handles recipe balance/loss itself; do not create a second write-off
-        // document or reduce the source quantity to the sum of outputs.
-      } else {
-        items = _activeEntries.map((entry) {
-          final needsMoySklad = entry.needsMoySklad;
-          return <String, dynamic>{
-            'item_type': needsMoySklad
-                ? (_isWriteoff ? 'writeoff' : 'production')
-                : 'manual',
-            'item_name': entry.name,
-            'moysklad_plan_id': entry.remoteId,
-            'moysklad_plan_name': entry.name,
-            'quantity': entry.enteredQuantity,
-            'quantity_unit': entry.entryUnit,
-            'sync_status': needsMoySklad ? 'local' : 'not_required',
-            'config': {
-              ...entry.config,
-              'piecesPerWhole': entry.multiplier,
-              'needsMoySklad': needsMoySklad,
-              'moySkladQuantity': entry.moySkladQuantity,
-            },
-          };
-        }).toList();
-      }
-      final hasMoySkladItems = items.any(
-        (item) => item['sync_status'] == 'local',
+      final payload = const ProductionEntryRecordPayloadBuilder().build(
+        entries: _activeEntries,
+        activeTemplate: _activeTemplate,
+        isWriteoff: _isWriteoff,
+        isProcessing: _isProcessing,
+        sourceQuantityText: _sourceQuantityController.text,
       );
+      final recordType = payload.recordType;
+      final items = payload.items;
+      final hasMoySkladItems = payload.hasMoySkladItems;
 
       if (recordType == 'writeoff') {
         final duplicates = <String, Map<String, dynamic>>{};
