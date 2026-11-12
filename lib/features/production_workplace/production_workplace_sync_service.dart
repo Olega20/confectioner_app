@@ -36,11 +36,10 @@ class ProductionWorkplaceSyncService {
   ProductionWorkplaceSyncService({
     ProductionWorkplaceRepository? repository,
     MoySkladApiClient? api,
-    Duration creationVisibilityDelay = defaultCreationVisibilityDelay,
+    this._creationVisibilityDelay = defaultCreationVisibilityDelay,
     Future<void> Function(Duration delay)? wait,
   })  : _repository = repository ?? ProductionWorkplaceRepository(),
         _api = api ?? MoySkladApiClient(),
-        _creationVisibilityDelay = creationVisibilityDelay,
         _wait = wait ?? Future<void>.delayed;
 
   final ProductionWorkplaceRepository _repository;
