@@ -533,18 +533,52 @@ class ProductionWorkplaceSyncService {
         continue;
       }
 
-      final linkedDocumentId = _text(item['moysklad_document_id']);
-      final itemStatus = ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      final shouldUpdate = linkedDocumentId.isNotEmpty && itemStatus.needsSync;
-      if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
-        skippedCount++;
-        continue;
-      }
-
+      var linkedDocumentId = _text(item['moysklad_document_id']);
+      var itemStatus = ProductionItemSyncStatus.fromStorage(item['sync_status']);
       final externalCode = 'lzakup-workplace-$recordId-$itemId';
       var createAttempted = false;
       String? resolvedDocumentId;
       try {
+        // A previously stored document ID is not proof of ownership. Validate
+        // its immutable correlation key before either skipping or mutating it.
+        if (linkedDocumentId.isNotEmpty) {
+          final linkedDocument = itemType == 'writeoff'
+              ? await _api.getLoss(linkedDocumentId)
+              : await _api.getProcessing(linkedDocumentId);
+          if (_isDeletedDocument(linkedDocument)) {
+            throw const MoySkladApiException(
+              'Документ находится в корзине МойСклад.',
+              statusCode: 404,
+            );
+          }
+          final linkedExternalCode = _text(linkedDocument['externalCode']);
+          if (linkedExternalCode.isNotEmpty &&
+              linkedExternalCode != externalCode) {
+            // Detach a provably foreign document without changing it remotely.
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: itemStatus == ProductionItemSyncStatus.synced
+                  ? 'local'
+                  : 'error',
+              clearDocumentLink: true,
+            );
+            linkedDocumentId = '';
+            itemStatus = itemStatus == ProductionItemSyncStatus.synced
+                ? ProductionItemSyncStatus.local
+                : ProductionItemSyncStatus.error;
+          } else if (linkedExternalCode.isEmpty && itemStatus.needsSync) {
+            throw const FormatException(
+              'Нельзя безопасно обновить связанный документ: в МойСклад отсутствует externalCode. '
+              'Связь требует ручной проверки.',
+            );
+          }
+        }
+        final shouldUpdate = linkedDocumentId.isNotEmpty && itemStatus.needsSync;
+        if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
+          skippedCount++;
+          continue;
+        }
+
         final payload = ProductionWorkplaceSyncPayloadBuilder.build(
           item: item,
           config: config,
