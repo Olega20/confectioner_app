@@ -97,7 +97,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         title: const Text('Удалить позицию?'),
         content: Text(
           'Будет удалена только «$name». Остальные позиции записи сохранятся. '
-          'Если позиция уже отправлена в МойСклад, соответствующая позиция документа также будет удалена.',
+          'Если позиция уже отправлена, связанная запись также будет удалена.',
         ),
         actions: [
           TextButton(
@@ -402,7 +402,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                       const Padding(
                         padding: EdgeInsets.only(top: 8),
                         child: Text(
-                          'Связанный документ МойСклад будет обновлён после подтверждения.',
+                          'Связанные данные будут обновлены после отправки.',
                         ),
                       ),
                   ],
