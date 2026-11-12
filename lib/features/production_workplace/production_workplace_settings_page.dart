@@ -59,6 +59,10 @@ class _ProductionWorkplaceSettingsPageState
   bool _mismatchNotificationsEnabled = true;
   int _firstReminderMinutes = 15;
   int _repeatReminderMinutes = 120;
+  bool _showProductionLists = true;
+  bool _showProcessing = true;
+  bool _showTakeProduct = true;
+  bool _showWriteoff = true;
 
   @override
   void initState() {
@@ -78,6 +82,10 @@ class _ProductionWorkplaceSettingsPageState
       'production_notification_mismatch_enabled',
       'production_notification_first_delay_minutes',
       'production_notification_repeat_delay_minutes',
+      'production_menu_show_lists',
+      'production_menu_show_processing',
+      'production_menu_show_take_product',
+      'production_menu_show_writeoff',
       'production_workplace_report_phone',
       'production_workplace_report_channel',
       'production_workplace_default_organization_id',
@@ -109,6 +117,10 @@ class _ProductionWorkplaceSettingsPageState
           _mismatchNotificationsEnabled = mismatchNotificationsEnabled != 'false';
           _firstReminderMinutes = firstReminderMinutes;
           _repeatReminderMinutes = repeatReminderMinutes;
+          _showProductionLists = storedSettings['production_menu_show_lists'] != 'false';
+          _showProcessing = storedSettings['production_menu_show_processing'] != 'false';
+          _showTakeProduct = storedSettings['production_menu_show_take_product'] != 'false';
+          _showWriteoff = storedSettings['production_menu_show_writeoff'] != 'false';
           _loading = false;
         });
       }
@@ -165,6 +177,10 @@ class _ProductionWorkplaceSettingsPageState
       _mismatchNotificationsEnabled = mismatchNotificationsEnabled != 'false';
       _firstReminderMinutes = firstReminderMinutes;
       _repeatReminderMinutes = repeatReminderMinutes;
+      _showProductionLists = storedSettings['production_menu_show_lists'] != 'false';
+      _showProcessing = storedSettings['production_menu_show_processing'] != 'false';
+      _showTakeProduct = storedSettings['production_menu_show_take_product'] != 'false';
+      _showWriteoff = storedSettings['production_menu_show_writeoff'] != 'false';
       _phoneController.text = phone ?? '';
       _channel = switch (channel) {
         'telegram' => 'telegram',
@@ -197,6 +213,18 @@ class _ProductionWorkplaceSettingsPageState
       _organizationLoadError = organizationLoadError;
       _loading = false;
     });
+  }
+
+  Future<void> _saveMenuVisibility(String key, bool value) async {
+    try {
+      await _settingsService.saveSettings({key: value.toString()});
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить отображение меню: $error')),
+      );
+      await _load();
+    }
   }
 
   Future<void> _saveNotificationSettings() async {
@@ -515,6 +543,59 @@ class _ProductionWorkplaceSettingsPageState
                                 builder: (_) => const ProductionRemoteJournalDiagnosticsPage(),
                               ),
                             ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                        child: Text(
+                          'Отображаемые пункты меню',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        child: Text(
+                          'Календарь и отправка работ доступны всегда. Здесь можно скрыть ненужные рабочие разделы.',
+                        ),
+                      ),
+                      SwitchListTile(
+                        title: const Text('Списки производства'),
+                        value: _showProductionLists,
+                        onChanged: _saving ? null : (value) {
+                          setState(() => _showProductionLists = value);
+                          _saveMenuVisibility('production_menu_show_lists', value);
+                        },
+                      ),
+                      SwitchListTile(
+                        title: const Text('Переработка'),
+                        value: _showProcessing,
+                        onChanged: _saving ? null : (value) {
+                          setState(() => _showProcessing = value);
+                          _saveMenuVisibility('production_menu_show_processing', value);
+                        },
+                      ),
+                      SwitchListTile(
+                        title: const Text('Взял товар'),
+                        value: _showTakeProduct,
+                        onChanged: _saving ? null : (value) {
+                          setState(() => _showTakeProduct = value);
+                          _saveMenuVisibility('production_menu_show_take_product', value);
+                        },
+                      ),
+                      SwitchListTile(
+                        title: const Text('Списания'),
+                        value: _showWriteoff,
+                        onChanged: _saving ? null : (value) {
+                          setState(() => _showWriteoff = value);
+                          _saveMenuVisibility('production_menu_show_writeoff', value);
+                        },
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
