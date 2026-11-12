@@ -1192,6 +1192,36 @@ class ProductionWorkplaceRepository {
     };
   }
 
+  /// Returns recent per-item synchronization issues for local diagnostics.
+  Future<List<Map<String, dynamic>>> getSyncIssues({int limit = 100}) async {
+    final db = await _databaseHelper.database;
+    final safeLimit = limit.clamp(1, 500);
+    return db.rawQuery(
+      '''
+      SELECT
+        r.id AS record_id,
+        r.title AS record_title,
+        r.work_date AS work_date,
+        i.id AS item_id,
+        i.item_name AS item_name,
+        i.sync_status AS sync_status,
+        i.sync_error AS sync_error,
+        r.updated_at AS updated_at
+      FROM production_record_items i
+      INNER JOIN production_records r ON r.id = i.record_id
+      WHERE r.deletion_state = 'active'
+        AND (
+          i.sync_status IN ('error', 'pending_check', 'pending_update',
+                            'pending', 'sending', 'checking')
+          OR (i.sync_error IS NOT NULL AND TRIM(i.sync_error) != '')
+        )
+      ORDER BY r.updated_at DESC, i.id DESC
+      LIMIT ?
+      ''',
+      [safeLimit],
+    );
+  }
+
   /// Returns record IDs whose remote deletion was started but not completed.
   Future<List<int>> getPendingRecordDeletions() async {
     final db = await _databaseHelper.database;
