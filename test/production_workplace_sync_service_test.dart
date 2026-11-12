@@ -83,6 +83,13 @@ void main() {
       );
 
 
+  test('new document visibility wait defaults to one second', () {
+    expect(
+      ProductionWorkplaceSyncService.defaultCreationVisibilityDelay,
+      const Duration(seconds: 1),
+    );
+  });
+
   test('item deletion treats an already missing remote write-off as complete', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
