@@ -88,9 +88,9 @@ class MoySkladApiClient {
   Future<String?> _readAccessToken() async {
     try {
       return await (_tokenReader?.call() ?? _secureStorage.read(key: _tokenKey));
-    } on PlatformException catch (error) {
-      throw MoySkladSecureStorageException(
-        'Не удалось расшифровать сохранённый токен МойСклад. Защищённое хранилище Android было сброшено при ошибке; введи токен заново. Локальные производственные записи не затронуты.',
+    } on PlatformException {
+      throw const MoySkladSecureStorageException(
+        'Не удалось расшифровать сохранённый токен МойСклад. Восстановление защищённого хранилища включено; введи токен заново. Локальные производственные записи не затронуты.',
       );
     }
   }
