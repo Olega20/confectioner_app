@@ -135,7 +135,7 @@ class ProductionEntryQuantityForm extends StatelessWidget {
                   ],
                   const SizedBox(height: 14),
                   Text(
-                    'Дата: ${workDateLabel}',
+                    'Дата: $workDateLabel',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   Text(
