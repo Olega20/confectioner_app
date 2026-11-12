@@ -259,44 +259,51 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
   }
 
   Future<void> _runSearch(String query, int request) async {
-    if (mounted) setState(() => _searching = true);
+    if (mounted) {
+      setState(() {
+        _searching = true;
+        _searchError = null;
+      });
+    }
     try {
-      final rows = await _api.searchAssortment(query, cacheFirst: true);
+      // Load the complete assortment once; later searches use the local cache
+      // while MoySklad refreshes it in the background.
+      final rows = await _api.getAssortmentCatalog(cacheFirst: true);
       if (!mounted ||
           request != _searchRequest ||
           query != _searchController.text.trim()) {
         return;
       }
+      final matches = rows.where((row) => matchesSmartSearch(query, [
+        row['name'],
+        row['code'],
+        row['article'],
+        row['description'],
+      ])).where((row) => row['archived'] != true).toList();
       setState(() {
-        _searchResults = matches.where((row) => row['archived'] != true).toList();
+        _searchResults = matches;
         _searching = false;
+        _searchError = null;
       });
     } catch (error) {
       if (!mounted || request != _searchRequest) return;
       final cachedProducts = _favoriteProductCache.values
           .whereType<Map>()
           .map((product) => Map<String, dynamic>.from(product))
-          .where((product) => [
-                product['name'],
-                product['code'],
-                product['article'],
-                product['description'],
-              ].any((value) => value != null) && matchesSmartSearch(query, [
-                product['name'], product['code'], product['article'], product['description'],
-              ]))
+          .where((product) => matchesSmartSearch(query, [
+            product['name'],
+            product['code'],
+            product['article'],
+            product['description'],
+          ]))
           .toList();
       setState(() {
         _searchResults = cachedProducts;
         _searching = false;
-        _searchError = cachedProducts.isEmpty ? 'Не удалось загрузить каталог МойСклад. Проверь подключение и обнови каталог.' : null;
+        _searchError = cachedProducts.isEmpty
+            ? 'Не удалось загрузить каталог МойСклад. Проверь подключение и обнови каталог.'
+            : null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(cachedProducts.isEmpty
-              ? 'МойСклад недоступен. В сохранённых товарах совпадений нет.'
-              : 'МойСклад недоступен. Показаны сохранённые товары.'),
-        ),
-      );
     }
   }
 
