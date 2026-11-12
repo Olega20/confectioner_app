@@ -30,6 +30,21 @@ void main() {
       );
     });
 
+    test('synced document may return to pending verification after temporary invisibility', () {
+      expect(
+        ProductionItemSyncStatus.synced.canTransitionTo(
+          ProductionItemSyncStatus.pendingCheck,
+        ),
+        isTrue,
+      );
+      expect(
+        ProductionItemSyncStatus.checking.canTransitionTo(
+          ProductionItemSyncStatus.pendingCheck,
+        ),
+        isTrue,
+      );
+    });
+
     test('editing synced work invalidates its remote snapshot explicitly', () {
       expect(
         ProductionItemSyncStatus.synced.canTransitionTo(
