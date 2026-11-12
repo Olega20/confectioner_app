@@ -151,7 +151,7 @@ void main() {
         if (uri.path.endsWith('/entity/processing')) {
           return jsonResponse(200, jsonEncode({
             'rows': [
-              {'id': 'another-document', 'externalCode': productionCode},
+              {'id': 'another-document', 'externalCode': 'another-workplace-record'},
               {'id': 'trashed-processing', 'externalCode': productionCode},
             ],
           }));
