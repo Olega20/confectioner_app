@@ -505,7 +505,7 @@ class ProductionWorkplaceSyncService {
                     allWriteoffItems.any(
                       (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
                     ))) ||
-            ((groupedResolvedDocumentId != null || linkedId.isNotEmpty) &&
+            ((groupedResolvedDocumentId != null || linkedWriteoffIds.isNotEmpty) &&
                 error is MoySkladApiException &&
                 error.statusCode == 404);
         if (needsResultCheck) retryableFailure = true;
