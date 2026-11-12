@@ -1,0 +1,102 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:confectioner_app/data/database_helper.dart';
+import 'package:confectioner_app/features/production_workplace/production_entry_save_coordinator.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+
+void main() {
+  late DatabaseHelper helper;
+  late ProductionWorkplaceRepository repository;
+  late ProductionEntrySaveCoordinator coordinator;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+
+  setUp(() {
+    helper = DatabaseHelper.forTesting(databasePath: ':memory:');
+    repository = ProductionWorkplaceRepository(databaseHelper: helper);
+    coordinator = ProductionEntrySaveCoordinator(repository: repository);
+  });
+
+  tearDown(() async {
+    await helper.close();
+  });
+
+  test('persists each production item as a separate calendar record', () async {
+    final ids = await coordinator.save(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      templateTitle: 'Смена',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      hasMoySkladItems: true,
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Торт',
+          'quantity': 2,
+          'quantity_unit': 'шт',
+          'sync_status': 'local',
+        },
+        {
+          'item_type': 'manual',
+          'item_name': 'Украшение',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'sync_status': 'not_required',
+        },
+      ],
+    );
+
+    expect(ids, hasLength(2));
+    final first = await repository.getRecordById(ids.first);
+    final second = await repository.getRecordById(ids.last);
+    expect(first!['title'], 'Торт');
+    expect(second!['title'], 'Украшение');
+    expect(first['sync_status'], 'local');
+    expect(second['sync_status'], 'not_required');
+  });
+
+  test('keeps processing as one multi-output record', () async {
+    final ids = await coordinator.save(
+      workDate: '2026-11-12',
+      recordType: 'processing',
+      templateTitle: 'Переработка',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      hasMoySkladItems: true,
+      items: const [
+        {
+          'item_type': 'processing',
+          'item_name': 'Переработка',
+          'quantity': 2.5,
+          'quantity_unit': 'кг',
+          'sync_status': 'local',
+        },
+      ],
+    );
+
+    expect(ids, hasLength(1));
+    final record = await repository.getRecordById(ids.single);
+    expect(record!['record_type'], 'processing');
+    expect((record['items'] as List), hasLength(1));
+  });
+
+  test('rejects empty payloads before writing', () async {
+    await expectLater(
+      coordinator.save(
+        workDate: '2026-11-12',
+        recordType: 'production',
+        templateTitle: 'Смена',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [],
+        hasMoySkladItems: false,
+      ),
+      throwsArgumentError,
+    );
+  });
+}
