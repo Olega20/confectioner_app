@@ -52,10 +52,10 @@ void main() {
     );
 
     expect(ids, hasLength(2));
-    final first = await repository.getRecordById(ids.first);
-    final second = await repository.getRecordById(ids.last);
-    expect(first!['title'], 'Торт');
-    expect(second!['title'], 'Украшение');
+    final first = (await repository.getRecordById(ids.first))!;
+    final second = (await repository.getRecordById(ids.last))!;
+    expect(first['title'], 'Торт');
+    expect(second['title'], 'Украшение');
     expect(first['sync_status'], 'local');
     expect(second['sync_status'], 'not_required');
   });
