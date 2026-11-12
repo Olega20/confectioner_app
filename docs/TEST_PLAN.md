@@ -79,3 +79,6 @@ CI на последнем commit SHA должен быть проверен о�
 
 - ProductionSettingsFileTransferService владеет FilePicker, кодированием/декодированием конфигурации и вызовами backup export/restore; Android provider compatibility проверяется только на устройстве.
 - Journal diagnostics показывает per-item sync_error, status, pending deletion и raw durable marker metadata; retry вызывает общий recovery service.
+
+- production_report_handoff_service_test.dart: report handoff persists handoff_requested and only moves to confirmed_sent after explicit user confirmation; external share fallback is injected and tested.
+- ProductionCalendarSyncCoordinator and ProductionReportHandoffService now own the calendar's queue and report handoff orchestration; loading/history pagination and quantity reconciliation remain separate responsibilities in the calendar page/services.
