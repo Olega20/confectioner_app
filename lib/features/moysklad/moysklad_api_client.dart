@@ -868,9 +868,18 @@ class MoySkladApiClient {
     final rows = (response['rows'] as List? ?? const [])
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
+        // MoySklad may return a broader result set than requested by filter.
+        // Never bind a local record to the first arbitrary row.
+        .where((row) => row['externalCode']?.toString() == externalCode)
         .toList();
     if (rows.isEmpty) return null;
-    return rows.first;
+    if (rows.length != 1) {
+      throw FormatException(
+        'Найдено несколько документов производства с externalCode=$externalCode. '
+        'Автоматическая привязка заблокирована.',
+      );
+    }
+    return rows.single;
   }
 
   Future<Map<String, dynamic>?> findLossByExternalCode(
@@ -883,9 +892,17 @@ class MoySkladApiClient {
     final rows = (response['rows'] as List? ?? const [])
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
+        // Apply the same exact-match rule to write-offs.
+        .where((row) => row['externalCode']?.toString() == externalCode)
         .toList();
     if (rows.isEmpty) return null;
-    return rows.first;
+    if (rows.length != 1) {
+      throw FormatException(
+        'Найдено несколько документов списания с externalCode=$externalCode. '
+        'Автоматическая привязка заблокирована.',
+      );
+    }
+    return rows.single;
   }
 
   Future<Map<String, dynamic>> getProcessing(String documentId) =>
