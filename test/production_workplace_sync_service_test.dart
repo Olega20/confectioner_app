@@ -1111,6 +1111,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'existing-loss',
+      'externalCode': 'lzakup-workplace-$recordId-writeoff',
       'applicable': applicable,
       'name': 'Списание рабочего места',
       'meta': {
