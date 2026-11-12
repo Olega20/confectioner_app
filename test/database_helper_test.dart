@@ -444,4 +444,101 @@ void main() {
     }
   });
 
+  test('migrates a version 1 database through every supported schema step',
+      () async {
+    final directory =
+        await Directory.systemTemp.createTemp('confectioner_migration_v1_');
+    final path = '${directory.path}/confectioner.db';
+    final oldDatabase = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (database, version) async {
+          await database.execute('''
+            CREATE TABLE production_records (
+              id INTEGER PRIMARY KEY,
+              work_date TEXT NOT NULL,
+              record_type TEXT NOT NULL,
+              title TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await database.execute('''
+            CREATE TABLE production_record_items (
+              id INTEGER PRIMARY KEY,
+              record_id INTEGER NOT NULL,
+              sync_status TEXT NOT NULL,
+              item_type TEXT NOT NULL,
+              moysklad_plan_id TEXT
+            )
+          ''');
+          await database.execute('''
+            CREATE TABLE production_reports (
+              id INTEGER PRIMARY KEY,
+              record_id INTEGER NOT NULL,
+              status TEXT NOT NULL
+            )
+          ''');
+          await database.insert('production_records', {
+            'id': 11,
+            'work_date': '2026-11-12',
+            'record_type': 'production',
+            'title': 'Старая запись',
+            'created_at': '2026-11-12T09:00:00.000Z',
+          });
+          await database.insert('production_record_items', {
+            'id': 21,
+            'record_id': 11,
+            'sync_status': 'local',
+            'item_type': 'production',
+            'moysklad_plan_id': 'legacy-plan',
+          });
+          await database.insert('production_reports', {
+            'id': 31,
+            'record_id': 11,
+            'status': 'prepared',
+          });
+        },
+      ),
+    );
+    await oldDatabase.close();
+
+    final migratedHelper = DatabaseHelper.forTesting(databasePath: path);
+    try {
+      final migrated = await migratedHelper.database;
+      final records = await migrated.query(
+        'production_records',
+        where: 'id = ?',
+        whereArgs: [11],
+      );
+      expect(records.single['title'], 'Старая запись');
+      expect(records.single['original_work_date'], '2026-11-12');
+      expect(records.single['deletion_state'], 'active');
+
+      final items = await migrated.query(
+        'production_record_items',
+        where: 'id = ?',
+        whereArgs: [21],
+      );
+      expect(items.single['moysklad_plan_id'], 'legacy-plan');
+      final reports = await migrated.query(
+        'production_reports',
+        where: 'id = ?',
+        whereArgs: [31],
+      );
+      expect(reports.single['status'], 'prepared');
+
+      final locks = await migrated.rawQuery('PRAGMA table_info(production_sync_locks)');
+      expect(locks.map((row) => row['name']), containsAll(['sync_scope', 'owner_token']));
+      final version = await migrated.rawQuery('PRAGMA user_version');
+      expect(version.single.values.single, 9);
+      expect(await migrated.rawQuery('PRAGMA integrity_check').then(
+        (rows) => rows.single.values.single,
+      ), 'ok');
+    } finally {
+      await migratedHelper.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
 }
