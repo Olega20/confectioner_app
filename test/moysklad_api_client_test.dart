@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
 import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
@@ -47,6 +48,24 @@ void main() {
       );
       expect(capturedUri?.path, '/api/remap/1.2/entity/organization');
       expect(capturedUri?.queryParameters['limit'], '1');
+    });
+
+    test('converts Android secure-storage decryption failures into a safe recovery message', () async {
+      final api = MoySkladApiClient(
+        tokenReader: () async => throw PlatformException(
+          code: 'Exception encountered, read',
+          message: 'javax.crypto.BadPaddingException: BAD_DECRYPT',
+        ),
+      );
+
+      await expectLater(
+        api.checkConnection(),
+        throwsA(
+          isA<MoySkladSecureStorageException>()
+              .having((error) => error.message, 'message', contains('введи токен заново'))
+              .having((error) => error.message, 'message', contains('Локальные производственные записи не затронуты')),
+        ),
+      );
     });
 
     test('classifies an invalid token without retrying', () async {
