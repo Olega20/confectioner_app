@@ -499,11 +499,15 @@ class ProductionWorkplaceSyncService {
         final isAmbiguousCreate = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
-        final needsResultCheck = groupedResolvedDocumentId == null &&
-            (isAmbiguousCreate ||
-                allWriteoffItems.any(
-                  (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
-                ));
+        final needsResultCheck =
+            (groupedResolvedDocumentId == null &&
+                (isAmbiguousCreate ||
+                    allWriteoffItems.any(
+                      (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
+                    ))) ||
+            (groupedResolvedDocumentId != null &&
+                error is MoySkladApiException &&
+                error.statusCode == 404);
         if (needsResultCheck) retryableFailure = true;
         // A transient 404 after asynchronous creation is not proof of deletion.
         final remoteWriteoffWasDeleted = allWriteoffItems.any(
@@ -732,7 +736,7 @@ class ProductionWorkplaceSyncService {
         final needsResultCheck =
             (resolvedDocumentId == null &&
                 (isAmbiguousCreate || itemStatus.isInFlight)) ||
-            (resolvedDocumentId != null &&
+            ((resolvedDocumentId != null || linkedDocumentId.isNotEmpty) &&
                 error is MoySkladApiException &&
                 error.statusCode == 404);
         if (needsResultCheck) retryableFailure = true;
