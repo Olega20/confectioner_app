@@ -5,7 +5,10 @@ import 'production_workplace_notifications.dart';
 import 'production_workplace_sync_service.dart';
 
 abstract interface class ProductionCalendarReconciliationGateway {
-  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(Map<String, dynamic> item);
+  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(
+    Map<String, dynamic> item, {
+    required String expectedExternalCode,
+  });
   Future<void> showMismatchNotification({required String itemName, required String expected, required String actual, required String workDate, required int recordId, required int notificationId});
   Future<void> clearMismatchNotification(int itemId);
 }
@@ -15,7 +18,14 @@ class ProductionWorkplaceReconciliationGateway implements ProductionCalendarReco
   final ProductionWorkplaceSyncService _syncService;
   final ProductionWorkplaceNotifications _notifications;
   @override
-  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(Map<String, dynamic> item) => _syncService.getCurrentProcessingProducts(item);
+  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(
+    Map<String, dynamic> item, {
+    required String expectedExternalCode,
+  }) =>
+      _syncService.getCurrentProcessingProducts(
+        item,
+        expectedExternalCode: expectedExternalCode,
+      );
   @override
   Future<void> showMismatchNotification({required String itemName, required String expected, required String actual, required String workDate, required int recordId, required int notificationId}) =>
       _notifications.showMismatchNotification(itemName: itemName, expected: expected, actual: actual, workDate: workDate, recordId: recordId, notificationId: notificationId);
@@ -50,6 +60,8 @@ class ProductionCalendarQuantityReconciliationService {
       if (!_usesProcessingDocument(record)) continue;
       for (final rawItem in (record['items'] as List? ?? const [])) {
         if (rawItem is! Map) continue;
+        final itemType = rawItem['item_type']?.toString();
+        if (itemType != 'production' && itemType != 'processing') continue;
         final status = rawItem['sync_status']?.toString();
         final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
         if (status == 'sending' || status == 'checking') {
@@ -65,7 +77,18 @@ class ProductionCalendarQuantityReconciliationService {
         checkedThisPass++;
         var transientFailure = false;
         try {
-          final remoteProducts = await _gateway.getCurrentProcessingProducts(item);
+          final recordId = record['id'] as int?;
+          if (recordId == null) {
+            throw const FormatException(
+              'Не удалось определить запись для проверки техоперации.',
+            );
+          }
+          final expectedExternalCode =
+              'lzakup-workplace-$recordId-$itemId';
+          final remoteProducts = await _gateway.getCurrentProcessingProducts(
+            item,
+            expectedExternalCode: expectedExternalCode,
+          );
           currentProducts[documentId] = remoteProducts;
           errors.remove(itemId);
           final differs = ProductionCalendarQuantityReconciliation.productsMismatch(item, remoteProducts);
