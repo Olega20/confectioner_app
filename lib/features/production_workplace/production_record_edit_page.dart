@@ -280,16 +280,20 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
             ],
           ),
         );
+        // Queue every saved edit, including when the user chooses
+        // "Later". The network-constrained one-off task waits for connectivity,
+        // while the periodic worker remains the durable fallback after reboot.
+        try {
+          await ProductionWorkplaceNotifications.instance
+              .initializeBackgroundTasks();
+          await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+        } catch (_) {
+          // The local edit is already durable; foreground/periodic recovery
+          // remains available if one-off scheduling is temporarily unavailable.
+        }
         if (send == true && mounted) {
           // Save first, return to the calendar immediately, and perform the
           // network operation independently from the editor route lifecycle.
-          try {
-            await ProductionWorkplaceNotifications.instance
-                .initializeBackgroundTasks();
-            await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
-          } catch (_) {
-            // Foreground sync below remains available without WorkManager.
-          }
           unawaited(_syncSavedRecord(recordId));
         }
       }
