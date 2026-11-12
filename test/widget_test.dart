@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:confectioner_app/app_theme.dart';
 import 'package:confectioner_app/main.dart';
@@ -12,5 +13,12 @@ void main() {
     );
 
     expect(find.byType(ProductionWorkplacePage), findsOneWidget);
+
+    // The global API indicator starts an asynchronous connectivity check.
+    // Let its five-second lookup timeout settle, then unmount the app so its
+    // periodic refresh timer is cancelled before the test ends.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
