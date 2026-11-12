@@ -42,18 +42,19 @@ class _ProductionRemoteJournalDiagnosticsPageState
 
   Future<void> _load() async {
     try {
-      final values = await Future.wait<Object>([
-        _repository.getStatusCounts(),
-        _repository.getPendingRemoteOperationJournals(),
-        _repository.getPendingRecordDeletions(),
-        _repository.getSyncIssues(),
-      ]);
+      // Read SQLite diagnostics sequentially. These reads share one
+      // database connection and do not benefit from concurrent dispatch;
+      // sequential access also avoids starving widget-test/Ffi executors.
+      final counts = await _repository.getStatusCounts();
+      final journals = await _repository.getPendingRemoteOperationJournals();
+      final pendingDeletions = await _repository.getPendingRecordDeletions();
+      final syncIssues = await _repository.getSyncIssues();
       if (!mounted) return;
       setState(() {
-        _counts = values[0] as Map<String, int>;
-        _journals = values[1] as List<Map<String, dynamic>>;
-        _pendingDeletions = values[2] as List<int>;
-        _syncIssues = values[3] as List<Map<String, dynamic>>;
+        _counts = counts;
+        _journals = journals;
+        _pendingDeletions = pendingDeletions;
+        _syncIssues = syncIssues;
         _error = null;
         _loading = false;
       });
