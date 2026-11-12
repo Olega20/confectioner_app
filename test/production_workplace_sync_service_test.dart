@@ -1322,4 +1322,161 @@ void main() {
   });
 
 
+
+  test('calendar reconciliation refuses a foreign processing document', () async {
+    var productReads = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/foreign-processing')) {
+          return jsonResponse(
+            200,
+            '{"id":"foreign-processing","externalCode":"another-work","applicable":true}',
+          );
+        }
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/foreign-processing/products')) {
+          productReads++;
+          return jsonResponse(200, '{"rows":[]}');
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    );
+
+    await expectLater(
+      service.getCurrentProcessingProducts(
+        {'moysklad_document_id': 'foreign-processing'},
+        expectedExternalCode: 'lzakup-workplace-12-34',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(productReads, 0);
+  });
+
+  test('item deletion refuses a foreign processing document', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Чужая техоперация',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Кукис болл',
+          'moysklad_plan_id': 'plan-cookie',
+          'quantity': 10,
+          'quantity_unit': 'шт',
+          'moysklad_document_id': 'foreign-processing',
+          'sync_status': 'synced',
+          'config': {'needsMoySklad': true},
+        },
+      ],
+    );
+    final saved = (await repository.getRecordById(recordId))!;
+    final item = Map<String, dynamic>.from((saved['items'] as List).single as Map);
+    var mutations = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/foreign-processing')) {
+          return jsonResponse(
+            200,
+            '{"id":"foreign-processing","externalCode":"another-work","applicable":true}',
+          );
+        }
+        if (method == 'DELETE' ||
+            (method == 'POST' && uri.path.contains('/applicable'))) {
+          mutations++;
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    await expectLater(
+      ProductionWorkplaceSyncService(repository: repository, api: api)
+          .deleteRecordItemDocument(recordId: recordId, item: item),
+      throwsA(isA<FormatException>()),
+    );
+    expect(mutations, 0);
+  });
+
+  test('whole-record deletion refuses a foreign linked document', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Чужая техоперация',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Кукис болл',
+          'moysklad_plan_id': 'plan-cookie',
+          'quantity': 10,
+          'quantity_unit': 'шт',
+          'moysklad_document_id': 'foreign-processing',
+          'sync_status': 'synced',
+          'config': {'needsMoySklad': true},
+        },
+      ],
+    );
+    var mutations = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/foreign-processing')) {
+          return jsonResponse(
+            200,
+            '{"id":"foreign-processing","externalCode":"another-work","applicable":true}',
+          );
+        }
+        if (method == 'DELETE' ||
+            (method == 'POST' && uri.path.contains('/applicable'))) {
+          mutations++;
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    await expectLater(
+      ProductionWorkplaceSyncService(repository: repository, api: api)
+          .deleteRecordDocuments(recordId),
+      throwsA(isA<FormatException>()),
+    );
+    expect(mutations, 0);
+  });
+
+
 }
