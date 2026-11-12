@@ -749,7 +749,7 @@ void main() {
       }) async {
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-first')) {
           firstGetCount++;
-          if (firstGetCount == 2) return jsonResponse(404, '{"message":"not found"}');
+          if (firstGetCount == 3) return jsonResponse(404, '{"message":"not found"}');
           return jsonResponse(200, jsonEncode({
             'id': 'loss-first',
             'applicable': false,
@@ -790,7 +790,7 @@ void main() {
       api: api,
     );
     expect(await restartedService.resumePendingRemoteOperations(), 1);
-    expect(firstGetCount, 2);
+    expect(firstGetCount, 3);
     expect(firstDeleteCount, 1);
     expect(secondDeleteCount, 2);
     expect(await repository.getRecordById(recordId), isNull);
