@@ -33,6 +33,39 @@ class ProductionRemoteOperationService {
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
 
+  Set<String> _expectedExternalCodes({
+    required int recordId,
+    required Map<String, dynamic> item,
+  }) {
+    final itemId = item['id'];
+    if (itemId is! int) {
+      throw const FormatException(
+        'Не удалось подтвердить принадлежность документа: отсутствует ID локальной позиции.',
+      );
+    }
+    final itemCode = 'lzakup-workplace-$recordId-$itemId';
+    if (_text(item['item_type']) == 'writeoff') {
+      return {
+        itemCode,
+        'lzakup-workplace-$recordId-writeoff',
+      };
+    }
+    return {itemCode};
+  }
+
+  void _assertDocumentOwnership(
+    Map<String, dynamic> document, {
+    required Set<String> expectedExternalCodes,
+  }) {
+    final actual = _text(document['externalCode']);
+    if (actual.isEmpty || !expectedExternalCodes.contains(actual)) {
+      throw const FormatException(
+        'Удаление заблокировано: документ МойСклад не подтверждён как документ этой работы. '
+        'Чужой документ не изменён.',
+      );
+    }
+  }
+
   Future<void> _markRemoteOperationComplete({
     required int recordId,
     required int itemId,
@@ -96,7 +129,17 @@ class ProductionRemoteOperationService {
     );
     if (itemType != 'writeoff') {
       try {
-        await _api.deleteProcessing(documentId);
+        final existing = await _api.getProcessing(documentId);
+        if (!_isDeletedDocument(existing)) {
+          _assertDocumentOwnership(
+            existing,
+            expectedExternalCodes: _expectedExternalCodes(
+              recordId: recordId,
+              item: item,
+            ),
+          );
+          await _api.deleteProcessing(documentId);
+        }
       } on MoySkladApiException catch (error) {
         if (error.statusCode != 404) rethrow;
       }
@@ -137,6 +180,13 @@ class ProductionRemoteOperationService {
       );
       return;
     }
+    _assertDocumentOwnership(
+      document,
+      expectedExternalCodes: _expectedExternalCodes(
+        recordId: recordId,
+        item: item,
+      ),
+    );
     final positions = (document['positions'] as List? ?? const [])
         .whereType<Map>()
         .map((position) => Map<String, dynamic>.from(position))
@@ -366,9 +416,22 @@ class ProductionRemoteOperationService {
       final documentId = _text(item['moysklad_document_id']);
       if (documentId.isEmpty || !deletedDocumentIds.add(documentId)) continue;
       try {
-        if (_text(item['item_type']) == 'writeoff') {
+        final itemType = _text(item['item_type']);
+        if (itemType == 'manual') continue;
+        final existing = itemType == 'writeoff'
+            ? await _api.getLoss(documentId)
+            : await _api.getProcessing(documentId);
+        if (_isDeletedDocument(existing)) continue;
+        _assertDocumentOwnership(
+          existing,
+          expectedExternalCodes: _expectedExternalCodes(
+            recordId: recordId,
+            item: item,
+          ),
+        );
+        if (itemType == 'writeoff') {
           await _api.deleteLoss(documentId);
-        } else if (_text(item['item_type']) != 'manual') {
+        } else {
           await _api.deleteProcessing(documentId);
         }
       } on MoySkladApiException catch (error) {
