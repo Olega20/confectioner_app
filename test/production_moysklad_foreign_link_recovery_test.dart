@@ -73,19 +73,22 @@ void main() {
             body: '{"id":"foreign-processing","externalCode":"another-work","applicable":true}',
           );
         }
-        if (method == 'GET' &&
-            uri.path.endsWith('/entity/processing') &&
-            uri.queryParameters['filter'] != null) {
-          return const MoySkladTransportResponse(
-            statusCode: 200,
-            headers: {'content-type': 'application/json'},
-            body: '{"rows":[]}',
-          );
-        }
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
           createCount++;
           final payload = jsonDecode(body!) as Map<String, dynamic>;
           createdExternalCode = payload['externalCode']?.toString() ?? '';
+          return MoySkladTransportResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode({
+              'id': 'correct-processing',
+              'externalCode': createdExternalCode,
+              'applicable': true,
+            }),
+          );
+        }
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/correct-processing')) {
           return MoySkladTransportResponse(
             statusCode: 200,
             headers: const {'content-type': 'application/json'},
@@ -107,6 +110,7 @@ void main() {
     final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
+      wait: (_) async {},
     ).syncProductionRecord(recordId);
 
     expect(result.success, isTrue);
