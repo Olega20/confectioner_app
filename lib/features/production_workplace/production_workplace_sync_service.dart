@@ -136,13 +136,18 @@ class ProductionWorkplaceSyncService {
               }
             : <String>{'lzakup-workplace-$recordId-$itemId'};
         final matches = <Map<String, dynamic>>[];
-        for (final code in expectedCodes) {
-          final rows = itemType == 'writeoff'
-              ? await _api.findTrashedLossByExternalCode(code)
-              : await _api.findTrashedProcessingByExternalCode(code);
-          matches.addAll(rows.where((row) =>
-              _text(row['id']) == documentId &&
-              _text(row['externalCode']) == code));
+        try {
+          for (final code in expectedCodes) {
+            final rows = itemType == 'writeoff'
+                ? await _api.findTrashedLossByExternalCode(code)
+                : await _api.findTrashedProcessingByExternalCode(code);
+            matches.addAll(rows.where((row) =>
+                _text(row['id']) == documentId &&
+                _text(row['externalCode']) == code));
+          }
+        } catch (_) {
+          // Lack of access or a temporary API failure is not proof of deletion.
+          continue;
         }
         if (matches.length != 1) continue;
 
@@ -155,6 +160,10 @@ class ProductionWorkplaceSyncService {
         item['sync_status'] = ProductionItemSyncStatus.deleted.storageValue;
         item['sync_error'] = message;
         changed++;
+      }
+      if (changed > 0) {
+        await _repository.refreshRecordSyncStatus(recordId);
+      }
       }
     }
     return changed;
