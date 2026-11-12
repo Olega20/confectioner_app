@@ -116,7 +116,14 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // This screen intentionally contains a pull-to-refresh scrollable. Do
+    // not wait for every scheduled frame: an indeterminate progress animation
+    // must not make the widget test wait forever. Let the asynchronous SQLite
+    // reads complete, then render the resulting state.
+    await tester.pump();
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.text('Локальный журнал операций'), findsOneWidget);
     expect(find.text('Незавершённые удаления'), findsOneWidget);
