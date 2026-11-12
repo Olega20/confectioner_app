@@ -1479,4 +1479,63 @@ void main() {
   });
 
 
+
+  test('grouped write-off sync refuses a foreign linked loss document', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'writeoff',
+      title: 'Списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: writeoffItems().map((item) => {
+        ...item,
+        'moysklad_document_id': 'foreign-loss',
+        'sync_status': 'pending_update',
+      }).toList(),
+    );
+    var mutations = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/loss/foreign-loss')) {
+          return jsonResponse(
+            200,
+            '{"id":"foreign-loss","externalCode":"another-work","applicable":true,"positions":[]}',
+          );
+        }
+        if (method == 'PUT' ||
+            method == 'DELETE' ||
+            (method == 'POST' && uri.path.contains('/applicable'))) {
+          mutations++;
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncWriteoffRecord(recordId);
+
+    expect(result.success, isFalse);
+    expect(mutations, 0);
+    final saved = (await repository.getRecordById(recordId))!;
+    expect(
+      (saved['items'] as List)
+          .cast<Map>()
+          .map((item) => item['moysklad_document_id']),
+      everyElement('foreign-loss'),
+    );
+  });
+
+
 }
