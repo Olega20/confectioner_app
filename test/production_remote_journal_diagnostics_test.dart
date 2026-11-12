@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:confectioner_app/data/database_helper.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/features/production_workplace/production_remote_journal_diagnostics_page.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 
 void main() {
   late DatabaseHelper helper;
@@ -77,4 +80,40 @@ void main() {
 
     expect(await repository.getPendingRecordDeletions(), [recordId]);
   });
+  testWidgets('renders durable deletion and operation journal diagnostics',
+      (tester) async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Диагностическая запись',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [],
+    );
+    await repository.beginRecordDeletion(recordId);
+    await repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: 9,
+      operation: const {'action': 'delete_document', 'phase': 'request_sent'},
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProductionRemoteJournalDiagnosticsPage(
+          repository: repository,
+          syncService: ProductionWorkplaceSyncService(
+            repository: repository,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Локальный журнал операций'), findsOneWidget);
+    expect(find.text('Незавершённые удаления'), findsOneWidget);
+    expect(find.text('Запись #$recordId'), findsOneWidget);
+    expect(find.text('Журнал удалённых операций'), findsOneWidget);
+    expect(find.text('delete document'), findsOneWidget);
+  });
+
 }
