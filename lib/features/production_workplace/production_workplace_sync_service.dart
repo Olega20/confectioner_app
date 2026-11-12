@@ -186,11 +186,12 @@ class ProductionWorkplaceSyncService {
     final queueKey = '$recordId:${syncScope.storageKey}';
     if (!_activeQueueKeys.add(queueKey)) {
       return const ProductionSyncResult(
-        success: true,
-        message: 'Синхронизация этой записи уже выполняется.',
+        success: false,
+        message: 'Синхронизация этой записи уже выполняется. Результат ещё не подтверждён.',
         sentCount: 0,
         skippedCount: 1,
         failedCount: 0,
+        retryable: true,
       );
     }
     var lockAcquired = false;
@@ -205,11 +206,12 @@ class ProductionWorkplaceSyncService {
       );
       if (!lockAcquired) {
         return const ProductionSyncResult(
-          success: true,
-          message: 'Эта работа уже обрабатывается другим процессом. Повторный запуск пропущен.',
+          success: false,
+          message: 'Эта работа уже обрабатывается другим процессом. Результат ещё не подтверждён.',
           sentCount: 0,
           skippedCount: 1,
           failedCount: 0,
+          retryable: true,
         );
       }
       // Renew the two-minute lease while this process is alive. If Android
@@ -402,6 +404,12 @@ class ProductionWorkplaceSyncService {
               statusCode: 404,
             );
           }
+          if (_text(existing['externalCode']) != groupedExternalCode) {
+            throw const FormatException(
+              'Связанный документ списания не подтверждает принадлежность этой работе. '
+              'Изменение и проведение заблокированы.',
+            );
+          }
           if (existing['applicable'] == true) {
             await _api.unpostLoss(linkedId);
           }
@@ -497,11 +505,11 @@ class ProductionWorkplaceSyncService {
                   (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
                 ));
         if (needsResultCheck) retryableFailure = true;
-        final remoteWriteoffWasDeleted =
-            allWriteoffItems.any((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) == ProductionItemSyncStatus.deleted) ||
-                (linkedWriteoffIds.isNotEmpty &&
-                    error is MoySkladApiException &&
-                    error.statusCode == 404);
+        // A transient 404 after asynchronous creation is not proof of deletion.
+        final remoteWriteoffWasDeleted = allWriteoffItems.any(
+          (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
+              ProductionItemSyncStatus.deleted,
+        );
         errors.add('Списание: $message');
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
@@ -566,10 +574,10 @@ class ProductionWorkplaceSyncService {
             itemStatus = itemStatus == ProductionItemSyncStatus.synced
                 ? ProductionItemSyncStatus.local
                 : ProductionItemSyncStatus.error;
-          } else if (linkedExternalCode.isEmpty && itemStatus.needsSync) {
+          } else if (linkedExternalCode.isEmpty) {
             throw const FormatException(
-              'Нельзя безопасно обновить связанный документ: в МойСклад отсутствует externalCode. '
-              'Связь требует ручной проверки.',
+              'Нельзя подтвердить принадлежность связанного документа: в МойСклад отсутствует externalCode. '
+              'Изменение и проведение заблокированы до ручной проверки.',
             );
           }
         }
@@ -721,15 +729,17 @@ class ProductionWorkplaceSyncService {
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
-        final needsResultCheck = resolvedDocumentId == null &&
-            (isAmbiguousCreate ||
-                itemStatus.isInFlight);
+        final needsResultCheck =
+            (resolvedDocumentId == null &&
+                (isAmbiguousCreate || itemStatus.isInFlight)) ||
+            (resolvedDocumentId != null &&
+                error is MoySkladApiException &&
+                error.statusCode == 404);
         if (needsResultCheck) retryableFailure = true;
+        // A 404 can be a temporary visibility delay. Never infer deletion
+        // from one failed read; retain the link and retry the same document.
         final remoteDocumentWasDeleted =
-            itemStatus == ProductionItemSyncStatus.deleted ||
-                (linkedDocumentId.isNotEmpty &&
-                    error is MoySkladApiException &&
-                    error.statusCode == 404);
+            itemStatus == ProductionItemSyncStatus.deleted;
         errors.add('${_text(item['item_name'])}: $message');
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
