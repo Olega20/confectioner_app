@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/features/production_workplace/production_entry_draft.dart';
-import '../lib/features/production_workplace/production_entry_quantity_form.dart';
+import 'package:confectioner_app/features/production_workplace/production_entry_draft.dart';
+import 'package:confectioner_app/features/production_workplace/production_entry_quantity_form.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
