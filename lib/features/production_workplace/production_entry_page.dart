@@ -166,7 +166,13 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       _loading = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _entries.isNotEmpty) _focusQuantityField();
+      if (mounted && _entries.isNotEmpty) {
+        if (_isProcessing) {
+          _focusSourceQuantityField();
+        } else {
+          _focusQuantityField();
+        }
+      }
     });
   }
 
@@ -966,7 +972,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                           ? null
                           : _currentIndex < _entries.length - 1
                               ? () => _setCurrentIndex(_currentIndex + 1)
-                              : _saveRecord,
+                              : (_isProcessing && _sourceQuantityActive)
+                                  ? _focusQuantityField
+                                  : _saveRecord,
                       icon: _saving
                           ? const SizedBox(
                               width: 18,
@@ -976,14 +984,18 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                           : Icon(
                               _currentIndex < _entries.length - 1
                                   ? Icons.arrow_forward
-                                  : Icons.fact_check_outlined,
+                                  : (_isProcessing && _sourceQuantityActive)
+                                      ? Icons.arrow_forward
+                                      : Icons.fact_check_outlined,
                             ),
                       label: Text(
                         _saving
                             ? 'Сохранение…'
                             : _currentIndex < _entries.length - 1
                                 ? 'Следующая техкарта'
-                                : 'Проверить список',
+                                : (_isProcessing && _sourceQuantityActive)
+                                    ? 'Далее'
+                                    : 'Проверить список',
                       ),
                     ),
                   ),
