@@ -635,14 +635,9 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
                                   trailing: PopupMenuButton<String>(
                                     tooltip: 'Действия со списком',
                                     onSelected: (value) {
-                                      if (value == 'start') _startSavedList(template);
                                       if (value == 'delete') _deleteList(template);
                                     },
                                     itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: 'start',
-                                        child: Text('Заполнить обязательные поля'),
-                                      ),
                                       PopupMenuItem(
                                         value: 'delete',
                                         child: Text('Удалить список'),
