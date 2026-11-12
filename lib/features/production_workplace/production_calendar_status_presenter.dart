@@ -16,13 +16,13 @@ class ProductionCalendarStatusPresenter {
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
     if (hasDeletedOperations) return 'Не удалось завершить операцию';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Проверяем отправку';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Проверяем отправку';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
     if (items.any((item) =>
         item is Map &&
         item['id'] is int &&
         isQuantityChecking(item['id'] as int))) {
-      return 'Сверяем';
+      return 'Проверяем отправку';
     }
     if (items.any((rawItem) {
       if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
@@ -50,7 +50,7 @@ class ProductionCalendarStatusPresenter {
 
     switch (record['sync_status']?.toString()) {
       case 'checking':
-        return 'Сверяем';
+        return 'Проверяем отправку';
       case 'sending':
         return 'Отправляем';
       case 'synced':
@@ -72,7 +72,7 @@ class ProductionCalendarStatusPresenter {
     required bool Function(int itemId) isQuantityChecking,
   }) {
     final itemId = item['id'] as int?;
-    if (itemId != null && isQuantityChecking(itemId)) return 'Сверяем';
+    if (itemId != null && isQuantityChecking(itemId)) return 'Проверяем отправку';
     switch (item['sync_status']?.toString()) {
       case 'synced':
         return 'Готово';
@@ -82,7 +82,7 @@ class ProductionCalendarStatusPresenter {
         return 'Не удалось завершить операцию. Откройте запись';
       case 'pending_check':
       case 'checking':
-        return 'Сверяем';
+        return 'Проверяем отправку';
       case 'sending':
         return 'Отправляем';
       case 'pending':
@@ -90,7 +90,7 @@ class ProductionCalendarStatusPresenter {
       case 'local':
         return 'Отправим автоматически';
       case 'not_required':
-        return 'Без документа МойСклад';
+        return 'Сохранено';
       default:
         return 'Отправим автоматически';
     }
@@ -119,7 +119,7 @@ class ProductionCalendarStatusPresenter {
     required String status,
   }) {
     final colors = Theme.of(context).colorScheme;
-    if (status == 'Не совпадает') return colors.error;
+    if (status == 'Нужно проверить количество') return colors.error;
     final items = (record['items'] as List? ?? const []);
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
