@@ -114,6 +114,7 @@ class ProductionWorkplaceSyncService {
     for (final record in records) {
       final recordId = record['id'];
       if (recordId is! int) continue;
+      var recordChanged = 0;
       final items = (record['items'] as List? ?? const []);
       for (final rawItem in items) {
         if (rawItem is! Map) continue;
@@ -160,10 +161,10 @@ class ProductionWorkplaceSyncService {
         item['sync_status'] = ProductionItemSyncStatus.deleted.storageValue;
         item['sync_error'] = message;
         changed++;
+        recordChanged++;
       }
-      if (changed > 0) {
+      if (recordChanged > 0) {
         await _repository.refreshRecordSyncStatus(recordId);
-      }
       }
     }
     return changed;
