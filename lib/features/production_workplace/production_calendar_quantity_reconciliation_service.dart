@@ -112,6 +112,15 @@ class ProductionCalendarQuantityReconciliationService {
           }
         } catch (error) {
           errors[itemId] = error.toString();
+          // Never keep displaying cached quantities from a document whose
+          // ownership or availability could not be confirmed.
+          currentProducts.remove(documentId);
+          if (error is FormatException &&
+              _notifiedMismatchItemIds.remove(itemId)) {
+            try {
+              await _gateway.clearMismatchNotification(itemId);
+            } catch (_) {}
+          }
           final transient = error is TimeoutException || (error is MoySkladApiException && (error.statusCode == null || error.statusCode == 401 || error.statusCode == 403 || error.statusCode == 429 || error.statusCode! >= 500));
           if (transient) {
             transientFailure = true;
