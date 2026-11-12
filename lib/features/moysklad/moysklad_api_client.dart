@@ -2,10 +2,20 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../data/database_helper.dart';
+
+class MoySkladSecureStorageException implements Exception {
+  const MoySkladSecureStorageException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class MoySkladApiException implements Exception {
   const MoySkladApiException(
@@ -59,7 +69,13 @@ class MoySkladApiClient {
     this._tokenReader,
     this._transport,
     DatabaseHelper? databaseHelper,
-  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+  })  : _secureStorage = secureStorage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(
+                encryptedSharedPreferences: true,
+                resetOnError: true,
+              ),
+            ),
         _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   static const _tokenKey = 'moysklad_access_token';
@@ -69,8 +85,15 @@ class MoySkladApiClient {
   final MoySkladRequestTransport? _transport;
   final DatabaseHelper _databaseHelper;
 
-  Future<String?> _readAccessToken() =>
-      _tokenReader?.call() ?? _secureStorage.read(key: _tokenKey);
+  Future<String?> _readAccessToken() async {
+    try {
+      return await (_tokenReader?.call() ?? _secureStorage.read(key: _tokenKey));
+    } on PlatformException catch (error) {
+      throw MoySkladSecureStorageException(
+        'Не удалось расшифровать сохранённый токен МойСклад. Защищённое хранилище Android было сброшено при ошибке; введи токен заново. Локальные производственные записи не затронуты.',
+      );
+    }
+  }
 
   Future<MoySkladTransportResponse> _sendWithIo({
     required String method,
@@ -136,14 +159,28 @@ class MoySkladApiClient {
 
   Future<void> saveToken(String token) async {
     final normalized = token.trim();
-    if (normalized.isEmpty) {
-      await _secureStorage.delete(key: _tokenKey);
-    } else {
-      await _secureStorage.write(key: _tokenKey, value: normalized);
+    try {
+      if (normalized.isEmpty) {
+        await _secureStorage.delete(key: _tokenKey);
+      } else {
+        await _secureStorage.write(key: _tokenKey, value: normalized);
+      }
+    } on PlatformException {
+      throw const MoySkladSecureStorageException(
+        'Не удалось сохранить токен в защищённом хранилище Android. Повтори попытку; локальные производственные записи не затрагиваются.',
+      );
     }
   }
 
-  Future<void> clearToken() => _secureStorage.delete(key: _tokenKey);
+  Future<void> clearToken() async {
+    try {
+      await _secureStorage.delete(key: _tokenKey);
+    } on PlatformException {
+      throw const MoySkladSecureStorageException(
+        'Не удалось удалить токен из защищённого хранилища Android.',
+      );
+    }
+  }
 
   static const _defaultOrganizationIdKey = 'moysklad_default_organization_id';
   static const _defaultOrganizationNameKey = 'moysklad_default_organization_name';
