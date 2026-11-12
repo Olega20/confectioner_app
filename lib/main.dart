@@ -9,6 +9,7 @@ import 'data/database_helper.dart';
 import 'features/production_workplace/production_calendar_page.dart';
 import 'features/production_workplace/production_remote_recovery_lifecycle.dart';
 import 'features/production_workplace/production_workplace_notifications.dart';
+import 'widgets/api_connection_indicator.dart';
 import 'features/production_workplace/production_workplace_page.dart';
 
 Future<void> main() async {
@@ -80,6 +81,9 @@ class ConfectionerApp extends StatelessWidget {
             accentColor: themeController.accentColor,
           ),
           home: ProductionWorkplacePage(themeController: themeController),
+          builder: (context, child) => ApiConnectionIndicatorOverlay(
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       );
 }
