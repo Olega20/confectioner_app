@@ -39,6 +39,7 @@ class _ProductionTemplateEditorPageState
 
   bool _loading = true;
   bool _saving = false;
+  bool _addingItems = false;
   String? _loadError;
   List<Map<String, dynamic>> _sourceRows = [];
   List<Map<String, dynamic>> _assortments = [];
@@ -100,8 +101,10 @@ class _ProductionTemplateEditorPageState
       _employeeTechCardConfigs =
           await _repository.loadEmployeeTechCardConfigs(_employeeKey);
       _defaultOrganizationId = (await _repository.loadSetting('production_workplace_default_organization_id') ?? '').trim();
-      final savedItems =
-          widget.template?['items'] as List<Map<String, Object?>>? ?? [];
+      final savedItems = (widget.template?['items'] as List? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, Object?>.from(item))
+          .toList();
       if (_isPersonalSelection) {
         final personalIds = _employeeTechCardConfigs['__personalTechCardIds'];
         if (personalIds is List) {
@@ -122,10 +125,19 @@ class _ProductionTemplateEditorPageState
       for (final item in savedItems) {
         final planId = item['moysklad_plan_id']?.toString() ?? '';
         if (planId.isEmpty) continue;
+        Map<String, dynamic> templateConfig = {};
+        try {
+          final decoded = jsonDecode(item['config_json']?.toString() ?? '{}');
+          if (decoded is Map) {
+            templateConfig = Map<String, dynamic>.from(decoded);
+          }
+        } catch (_) {}
         final savedEmployeeConfig = _employeeTechCardConfigs[planId];
-        final config = savedEmployeeConfig is Map
-            ? Map<String, dynamic>.from(savedEmployeeConfig)
-            : <String, dynamic>{};
+        final config = {
+          ...templateConfig,
+          if (savedEmployeeConfig is Map)
+            ...Map<String, dynamic>.from(savedEmployeeConfig),
+        };
         config.putIfAbsent('productsStoreId', () => null);
         config.putIfAbsent('productsStoreName', () => '');
         config.putIfAbsent('materialsStoreId', () => null);
