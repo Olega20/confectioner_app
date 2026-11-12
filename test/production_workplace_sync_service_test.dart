@@ -1209,4 +1209,67 @@ void main() {
     );
   });
 
+
+  test('temporary 404 for a known linked document stays pending and preserves its ID', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Отложенное подтверждение',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Кукис болл',
+          'moysklad_plan_id': 'plan-cookie',
+          'quantity': 90,
+          'quantity_unit': 'шт',
+          'moysklad_document_id': 'delayed-processing',
+          'sync_status': 'checking',
+          'config': {
+            'needsMoySklad': true,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+      ],
+    );
+    var createRequests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/delayed-processing')) {
+          return jsonResponse(404, '{"message":"temporarily not visible"}');
+        }
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          createRequests++;
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncProductionRecord(recordId);
+
+    final saved = (await repository.getRecordById(recordId))!;
+    final item = ((saved['items'] as List).single as Map);
+    expect(result.success, isFalse);
+    expect(item['sync_status'], 'pending_check');
+    expect(item['moysklad_document_id'], 'delayed-processing');
+    expect(createRequests, 0);
+  });
+
+
 }
