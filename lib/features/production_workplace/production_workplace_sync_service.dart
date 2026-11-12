@@ -104,6 +104,62 @@ class ProductionWorkplaceSyncService {
     return _api.getProcessingProducts(documentId);
   }
 
+  /// Checks linked documents against MoySklad's explicit trash filter.
+  /// A local item is marked deleted only when both document ID and immutable
+  /// externalCode match the trashed row returned by MoySklad.
+  Future<int> reconcileTrashedDocuments(
+    List<Map<String, dynamic>> records,
+  ) async {
+    var changed = 0;
+    for (final record in records) {
+      final recordId = record['id'];
+      if (recordId is! int) continue;
+      final items = (record['items'] as List? ?? const []);
+      for (final rawItem in items) {
+        if (rawItem is! Map) continue;
+        final item = rawItem;
+        final itemId = item['id'];
+        final documentId = _text(item['moysklad_document_id']);
+        final itemType = _text(item['item_type']);
+        if (itemId is! int ||
+            documentId.isEmpty ||
+            itemType == 'manual' ||
+            ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
+                ProductionItemSyncStatus.deleted) {
+          continue;
+        }
+
+        final expectedCodes = itemType == 'writeoff'
+            ? <String>{
+                'lzakup-workplace-$recordId-$itemId',
+                'lzakup-workplace-$recordId-writeoff',
+              }
+            : <String>{'lzakup-workplace-$recordId-$itemId'};
+        final matches = <Map<String, dynamic>>[];
+        for (final code in expectedCodes) {
+          final rows = itemType == 'writeoff'
+              ? await _api.findTrashedLossByExternalCode(code)
+              : await _api.findTrashedProcessingByExternalCode(code);
+          matches.addAll(rows.where((row) =>
+              _text(row['id']) == documentId &&
+              _text(row['externalCode']) == code));
+        }
+        if (matches.length != 1) continue;
+
+        const message = 'Документ перемещён в корзину МойСклад.';
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: ProductionItemSyncStatus.deleted.storageValue,
+          error: message,
+        );
+        item['sync_status'] = ProductionItemSyncStatus.deleted.storageValue;
+        item['sync_error'] = message;
+        changed++;
+      }
+    }
+    return changed;
+  }
+
   /// Durable remote deletion and crash-recovery operations.
   late final ProductionRemoteOperationService _remoteOperationService =
       ProductionRemoteOperationService(repository: _repository, api: _api);
