@@ -14,8 +14,8 @@ class ProductionCalendarStatusPresenter {
     final items = (record['items'] as List? ?? const []);
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
-    if (hasDeletedOperations) return 'Ошибка синхронизации';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Сверяем';
+    if (hasDeletedOperations) return 'Не удалось завершить операцию';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Проверяем отправку';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Сверяем';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
     if (items.any((item) =>
@@ -45,7 +45,7 @@ class ProductionCalendarStatusPresenter {
         (product) => ProductionCalendarQuantityReconciliation.quantityDiffers(item, product),
       );
     })) {
-      return 'Не совпадает';
+      return 'Нужно проверить количество';
     }
 
     switch (record['sync_status']?.toString()) {
@@ -54,16 +54,16 @@ class ProductionCalendarStatusPresenter {
       case 'sending':
         return 'Отправляем';
       case 'synced':
-        return 'Синхронизировано';
+        return 'Готово';
       case 'error':
-        return 'Ошибка синхронизации';
+        return 'Не удалось отправить';
       case 'pending':
       case 'local':
-        return 'Не синхронизировано';
+        return 'Отправим автоматически';
       case 'not_required':
-        return 'Без документа МойСклад';
+        return 'Сохранено';
       default:
-        return 'Локальная запись';
+        return 'Сохранено';
     }
   }
 
@@ -75,11 +75,11 @@ class ProductionCalendarStatusPresenter {
     if (itemId != null && isQuantityChecking(itemId)) return 'Сверяем';
     switch (item['sync_status']?.toString()) {
       case 'synced':
-        return 'Проведено в МойСклад';
+        return 'Готово';
       case 'error':
-        return 'Ошибка отправки';
+        return 'Не удалось отправить';
       case 'deleted':
-        return 'Ошибка синхронизации: документ удалён в МойСклад';
+        return 'Не удалось завершить операцию. Откройте запись';
       case 'pending_check':
       case 'checking':
         return 'Сверяем';
@@ -88,11 +88,11 @@ class ProductionCalendarStatusPresenter {
       case 'pending':
       case 'pending_update':
       case 'local':
-        return 'Ожидает отправки';
+        return 'Отправим автоматически';
       case 'not_required':
         return 'Без документа МойСклад';
       default:
-        return 'Ещё не отправлено';
+        return 'Отправим автоматически';
     }
   }
 
