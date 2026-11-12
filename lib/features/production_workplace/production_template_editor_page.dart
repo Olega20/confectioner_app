@@ -6,6 +6,7 @@ import '../../features/moysklad/moysklad_api_client.dart';
 import '../../utils/smart_search.dart';
 import 'production_entry_page.dart';
 import 'production_workplace_repository.dart';
+import 'production_card_defaults.dart';
 import 'production_template_catalog_item_tile.dart';
 import 'production_template_position_config_dialog.dart';
 import 'production_template_processing_source_section.dart';
@@ -329,35 +330,84 @@ class _ProductionTemplateEditorPageState
     });
   }
   Future<void> _configureItem(String id) async {
-    final selected=_selected[id];
-    if(selected==null)return;
-    final config=Map<String,dynamic>.from(selected['config'] as Map? ?? const {});
-    final result=await ProductionTemplatePositionConfigDialog.show(
-      context:context,itemName:selected['name']?.toString()??'Позиция',
-      config:config,organizations:_organizations,stores:_stores,
-      isProcessing:_isProcessing,isWriteoff:_isWriteoff,
-      defaultOrganizationId:_defaultOrganizationId,
+    final selected = _selected[id];
+    if (selected == null) return;
+    final config = Map<String, dynamic>.from(
+      selected['config'] as Map? ?? const {},
     );
-    if(result==null||!mounted)return;
-    final multiplier=double.tryParse((result['piecesPerWhole']??'').toString().trim().replaceAll(',','.'))??0;
-    final defaultQuantity=double.tryParse((result['defaultQuantity']??'').toString().trim().replaceAll(',','.'))??-1;
-    if(defaultQuantity<0||!defaultQuantity.isFinite){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Количество по умолчанию не может быть отрицательным.')));return;}
-    if(multiplier<=0||!multiplier.isFinite){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Коэффициент должен быть больше нуля.')));return;}
-    final products=_stores.where((row)=>_remoteId(row)==result['productsStoreId']).toList();
-    final materials=_stores.where((row)=>_remoteId(row)==result['materialsStoreId']).toList();
-    final organizations=_organizations.where((row)=>_remoteId(row)==result['organizationId']).toList();
-    setState(()=>_selected[id]={
-      ...selected,'config':{
-        ...config,'piecesPerWhole':multiplier,'defaultQuantity':defaultQuantity,
-        'entryUnit':(result['entryUnit']?.toString().trim().isNotEmpty??false)?result['entryUnit'].toString().trim():'шт',
-        'outputUnit':(result['outputUnit']?.toString().trim().isNotEmpty??false)?result['outputUnit'].toString().trim():'шт',
-        'organizationId':result['organizationId'],
-        'organizationName':organizations.isEmpty?config['organizationName']?.toString()??'':organizations.first['name']?.toString()??'',
-        'productsStoreId':result['productsStoreId'],
-        'productsStoreName':products.isEmpty?'':products.first['name']?.toString()??'',
-        'materialsStoreId':result['materialsStoreId'],
-        'materialsStoreName':materials.isEmpty?'':materials.first['name']?.toString()??'',
-        'needsMoySklad':result['needsMoySklad'],
+    if (!_isWriteoff && !_isProcessing) {
+      final updated = await ProductionCardDefaults.edit(
+        context: context,
+        organizations: _organizations,
+        stores: _stores,
+        initial: config,
+        isWriteoff: false,
+      );
+      if (updated == null || !mounted) return;
+      setState(() {
+        _selected[id] = {
+          ...selected,
+          'config': {
+            ...config,
+            ...updated,
+          },
+        };
+      });
+      return;
+    }
+    final result = await ProductionTemplatePositionConfigDialog.show(
+      context: context,
+      itemName: selected['name']?.toString() ?? 'Позиция',
+      config: config,
+      organizations: _organizations,
+      stores: _stores,
+      isProcessing: _isProcessing,
+      isWriteoff: _isWriteoff,
+      defaultOrganizationId: _defaultOrganizationId,
+    );
+    if (result == null || !mounted) return;
+    final multiplier = double.tryParse(
+      (result['piecesPerWhole'] ?? '').toString().trim().replaceAll(',', '.'),
+    ) ?? 0;
+    final defaultQuantity = double.tryParse(
+      (result['defaultQuantity'] ?? '').toString().trim().replaceAll(',', '.'),
+    ) ?? -1;
+    if (defaultQuantity < 0 || !defaultQuantity.isFinite) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Количество по умолчанию не может быть отрицательным.')),
+      );
+      return;
+    }
+    if (multiplier <= 0 || !multiplier.isFinite) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Коэффициент должен быть больше нуля.')),
+      );
+      return;
+    }
+    final products = _stores.where((row) => _remoteId(row) == result['productsStoreId']).toList();
+    final materials = _stores.where((row) => _remoteId(row) == result['materialsStoreId']).toList();
+    final organizations = _organizations.where((row) => _remoteId(row) == result['organizationId']).toList();
+    setState(() => _selected[id] = {
+      ...selected,
+      'config': {
+        ...config,
+        'piecesPerWhole': multiplier,
+        'defaultQuantity': defaultQuantity,
+        'entryUnit': (result['entryUnit']?.toString().trim().isNotEmpty ?? false)
+            ? result['entryUnit'].toString().trim()
+            : 'шт',
+        'outputUnit': (result['outputUnit']?.toString().trim().isNotEmpty ?? false)
+            ? result['outputUnit'].toString().trim()
+            : 'шт',
+        'organizationId': result['organizationId'],
+        'organizationName': organizations.isEmpty
+            ? config['organizationName']?.toString() ?? ''
+            : organizations.first['name']?.toString() ?? '',
+        'productsStoreId': result['productsStoreId'],
+        'productsStoreName': products.isEmpty ? '' : products.first['name']?.toString() ?? '',
+        'materialsStoreId': result['materialsStoreId'],
+        'materialsStoreName': materials.isEmpty ? '' : materials.first['name']?.toString() ?? '',
+        'needsMoySklad': result['needsMoySklad'],
       },
     });
   }
