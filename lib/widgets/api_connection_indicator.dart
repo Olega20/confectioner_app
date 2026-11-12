@@ -113,8 +113,8 @@ class _ApiConnectionIndicatorOverlayState
           left: canPop ? 56 : 2,
           top: top,
           child: IgnorePointer(
-            child: Tooltip(
-              message: description,
+            child: Semantics(
+              label: description,
               child: Container(
                 width: 12,
                 height: 12,
