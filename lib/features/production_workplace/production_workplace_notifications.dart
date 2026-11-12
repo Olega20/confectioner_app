@@ -392,6 +392,26 @@ class ProductionWorkplaceNotifications {
     await _initializeNotifications();
     if (pendingCount <= 0) return;
     final records = await ProductionWorkplaceRepository().getPendingRecords();
+
+    // Newly created operations need time to complete their multi-step
+    // MoySklad create/lookup/verify/post workflow. Never warn about pending
+    // work during the first five minutes after the newest pending record.
+    DateTime? newestPendingCreation;
+    for (final record in records) {
+      final createdAt = DateTime.tryParse(record['created_at']?.toString() ?? '');
+      if (createdAt != null &&
+          (newestPendingCreation == null ||
+              createdAt.isAfter(newestPendingCreation))) {
+        newestPendingCreation = createdAt;
+      }
+    }
+    if (newestPendingCreation != null &&
+        DateTime.now().difference(newestPendingCreation) <
+            const Duration(minutes: 5)) {
+      await _notifications.cancel(id: _pendingNotificationId);
+      return;
+    }
+
     const pendingStatuses = {
       'local',
       'pending',
