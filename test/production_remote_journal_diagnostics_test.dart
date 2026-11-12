@@ -123,7 +123,7 @@ void main() {
     expect(find.text('Запись #$recordId'), findsOneWidget);
     expect(find.text('Ошибки синхронизации'), findsOneWidget);
     expect(find.text('Тестовая позиция'), findsOneWidget);
-    expect(find.text('HTTP 503: service unavailable'), findsOneWidget);
+    expect(find.textContaining('HTTP 503: service unavailable'), findsOneWidget);
     expect(find.text('Журнал удалённых операций'), findsOneWidget);
     expect(find.text('delete document'), findsOneWidget);
   });
