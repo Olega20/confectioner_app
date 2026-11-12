@@ -4,7 +4,9 @@ import 'production_workplace_repository.dart';
 class ProductionEntrySaveCoordinator {
   ProductionEntrySaveCoordinator({
     required ProductionWorkplaceRepository repository,
-  }) : _repository = repository;
+  }) : this._(repository);
+
+  ProductionEntrySaveCoordinator._(this._repository);
 
   final ProductionWorkplaceRepository _repository;
 
