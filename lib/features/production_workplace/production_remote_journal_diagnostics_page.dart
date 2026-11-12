@@ -32,6 +32,7 @@ class _ProductionRemoteJournalDiagnosticsPageState
   Map<String, int> _counts = const {};
   List<Map<String, dynamic>> _journals = const [];
   List<int> _pendingDeletions = const [];
+  List<Map<String, dynamic>> _syncIssues = const [];
 
   @override
   void initState() {
@@ -45,12 +46,14 @@ class _ProductionRemoteJournalDiagnosticsPageState
         _repository.getStatusCounts(),
         _repository.getPendingRemoteOperationJournals(),
         _repository.getPendingRecordDeletions(),
+        _repository.getSyncIssues(),
       ]);
       if (!mounted) return;
       setState(() {
         _counts = values[0] as Map<String, int>;
         _journals = values[1] as List<Map<String, dynamic>>;
         _pendingDeletions = values[2] as List<int>;
+        _syncIssues = values[3] as List<Map<String, dynamic>>;
         _error = null;
         _loading = false;
       });
@@ -141,6 +144,10 @@ class _ProductionRemoteJournalDiagnosticsPageState
                           trailing: Text('${_pendingDeletions.length}'),
                         ),
                         ListTile(
+                          title: const Text('Позиции с ошибками/проверкой'),
+                          trailing: Text('${_syncIssues.length}'),
+                        ),
+                        ListTile(
                           title: const Text('Маркеры удалённых операций'),
                           trailing: Text('${_journals.length}'),
                         ),
@@ -159,6 +166,34 @@ class _ProductionRemoteJournalDiagnosticsPageState
                         : const Icon(Icons.restart_alt),
                     label: Text(_retrying ? 'Восстановление…' : 'Повторить восстановление'),
                   ),
+                  const SizedBox(height: 20),
+                  Text('Ошибки синхронизации',
+                      style: Theme.of(context).textTheme.titleMedium),
+                  if (_syncIssues.isEmpty)
+                    const ListTile(
+                      leading: Icon(Icons.check_circle_outline),
+                      title: Text('Нет позиций с ошибками'),
+                    )
+                  else
+                    for (final issue in _syncIssues)
+                      Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.error_outline),
+                          title: Text(
+                            issue['item_name']?.toString().isNotEmpty == true
+                                ? issue['item_name'].toString()
+                                : 'Позиция #${issue['item_id']}',
+                          ),
+                          subtitle: Text([
+                            'Запись #${issue['record_id']}: ${issue['record_title'] ?? ''}',
+                            'Статус: ${issue['sync_status'] ?? 'unknown'}',
+                            if (issue['sync_error']?.toString().trim().isNotEmpty == true)
+                              issue['sync_error'].toString(),
+                            if (issue['work_date'] != null)
+                              'Дата: ${issue['work_date']}',
+                          ].join(' · ')),
+                        ),
+                      ),
                   const SizedBox(height: 20),
                   Text('Незавершённые удаления',
                       style: Theme.of(context).textTheme.titleMedium),
