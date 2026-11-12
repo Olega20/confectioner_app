@@ -17,6 +17,7 @@ import 'production_remote_journal_diagnostics_page.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
+import 'production_workplace_settings_service.dart';
 import 'production_workplace_notifications.dart';
 import 'production_configuration_transfer.dart';
 
@@ -40,6 +41,8 @@ class _ProductionWorkplaceSettingsPageState
   final DatabaseBackupService _databaseBackup = DatabaseBackupService();
   final ProductionWorkplaceRepository _repository =
       ProductionWorkplaceRepository();
+  late final ProductionWorkplaceSettingsService _settingsService =
+      ProductionWorkplaceSettingsService(repository: _repository);
   final MoySkladApiClient _api = MoySkladApiClient();
   final TextEditingController _phoneController = TextEditingController();
   String _channel = 'share';
@@ -78,23 +81,33 @@ class _ProductionWorkplaceSettingsPageState
   }
 
   Future<void> _load() async {
-    final notificationsEnabled = await _repository.loadSetting(
+    final storedSettings = await _settingsService.loadSettings(const [
       'production_notifications_enabled',
-    );
+      'production_notification_mismatch_enabled',
+      'production_notification_first_delay_minutes',
+      'production_notification_repeat_delay_minutes',
+      'production_workplace_report_phone',
+      'production_workplace_report_channel',
+      'production_workplace_default_organization_id',
+      'production_workplace_default_organization_name',
+      'production_workplace_default_counterparty_id',
+      'production_workplace_default_counterparty_name',
+      'production_workplace_default_price_type_id',
+      'production_workplace_default_price_type_name',
+      'production_workplace_default_products_store_id',
+      'production_workplace_default_products_store_name',
+      'production_workplace_default_materials_store_id',
+      'production_workplace_default_materials_store_name',
+    ]);
+    final notificationsEnabled = storedSettings['production_notifications_enabled'];
     final mismatchNotificationsEnabled =
-        await _repository.loadSetting('production_notification_mismatch_enabled');
+        storedSettings['production_notification_mismatch_enabled'];
     final firstReminderMinutes = int.tryParse(
-          await _repository.loadSetting(
-                'production_notification_first_delay_minutes',
-              ) ??
-              '15',
+          storedSettings['production_notification_first_delay_minutes'] ?? '15',
         ) ??
         15;
     final repeatReminderMinutes = int.tryParse(
-          await _repository.loadSetting(
-                'production_notification_repeat_delay_minutes',
-              ) ??
-              '120',
+          storedSettings['production_notification_repeat_delay_minutes'] ?? '120',
         ) ??
         120;
     if (!widget.developerMode) {
@@ -211,22 +224,15 @@ class _ProductionWorkplaceSettingsPageState
   Future<void> _saveNotificationSettings() async {
     setState(() => _saving = true);
     try {
-      await _repository.saveSetting(
-        'production_notifications_enabled',
-        _notificationsEnabled ? 'true' : 'false',
-      );
-      await _repository.saveSetting(
-        'production_notification_mismatch_enabled',
-        _mismatchNotificationsEnabled ? 'true' : 'false',
-      );
-      await _repository.saveSetting(
-        'production_notification_first_delay_minutes',
-        _firstReminderMinutes.toString(),
-      );
-      await _repository.saveSetting(
-        'production_notification_repeat_delay_minutes',
-        _repeatReminderMinutes.toString(),
-      );
+      await _settingsService.saveSettings({
+        'production_notifications_enabled': _notificationsEnabled ? 'true' : 'false',
+        'production_notification_mismatch_enabled':
+            _mismatchNotificationsEnabled ? 'true' : 'false',
+        'production_notification_first_delay_minutes':
+            _firstReminderMinutes.toString(),
+        'production_notification_repeat_delay_minutes':
+            _repeatReminderMinutes.toString(),
+      });
       var remindersScheduled = true;
       try {
         await ProductionWorkplaceNotifications.instance.schedulePendingReminders(
@@ -260,11 +266,7 @@ class _ProductionWorkplaceSettingsPageState
     if (!widget.developerMode) return;
     setState(() => _saving = true);
     try {
-      await _repository.saveSetting(
-        'production_workplace_report_phone',
-        _phoneController.text.trim(),
-      );
-      await _repository.saveSetting(
+await _repository.saveSetting(
         'production_workplace_report_channel',
         _channel,
       );
@@ -274,11 +276,7 @@ class _ProductionWorkplaceSettingsPageState
       final selectedName = selected.isNotEmpty
           ? selected.first['name']?.toString() ?? ''
           : _organizationName;
-      await _repository.saveSetting(
-        'production_workplace_default_organization_id',
-        _organizationId ?? '',
-      );
-      await _repository.saveSetting(
+await _repository.saveSetting(
         'production_workplace_default_organization_name',
         selectedName,
       );
@@ -288,11 +286,7 @@ class _ProductionWorkplaceSettingsPageState
       final counterpartyName = selectedCounterparty.isNotEmpty
           ? selectedCounterparty.first['name']?.toString() ?? ''
           : _counterpartyName;
-      await _repository.saveSetting(
-        'production_workplace_default_counterparty_id',
-        _counterpartyId ?? '',
-      );
-      await _repository.saveSetting(
+await _repository.saveSetting(
         'production_workplace_default_counterparty_name',
         counterpartyName,
       );
@@ -302,11 +296,7 @@ class _ProductionWorkplaceSettingsPageState
       final priceTypeName = selectedPriceType.isNotEmpty
           ? selectedPriceType.first['name']?.toString() ?? ''
           : _priceTypeName;
-      await _repository.saveSetting(
-        'production_workplace_default_price_type_id',
-        _priceTypeId ?? '',
-      );
-      await _repository.saveSetting(
+await _repository.saveSetting(
         'production_workplace_default_price_type_name',
         priceTypeName,
       );
@@ -318,22 +308,28 @@ class _ProductionWorkplaceSettingsPageState
       }
       final productsName = selectedStoreName(_stores, _productsStoreId, _productsStoreName);
       final materialsName = selectedStoreName(_stores, _materialsStoreId, _materialsStoreName);
-      await _repository.saveSetting(
-        'production_workplace_default_products_store_id',
-        _productsStoreId ?? '',
-      );
-      await _repository.saveSetting(
+await _repository.saveSetting(
         'production_workplace_default_products_store_name',
         productsName,
       );
-      await _repository.saveSetting(
-        'production_workplace_default_materials_store_id',
-        _materialsStoreId ?? '',
-      );
-      await _repository.saveSetting(
+await _repository.saveSetting(
         'production_workplace_default_materials_store_name',
         materialsName,
       );
+      await _settingsService.saveSettings({
+        'production_workplace_report_phone': _phoneController.text.trim(),
+        'production_workplace_report_channel': _channel,
+        'production_workplace_default_organization_id': _organizationId ?? '',
+        'production_workplace_default_organization_name': selectedName,
+        'production_workplace_default_counterparty_id': _counterpartyId ?? '',
+        'production_workplace_default_counterparty_name': counterpartyName,
+        'production_workplace_default_price_type_id': _priceTypeId ?? '',
+        'production_workplace_default_price_type_name': priceTypeName,
+        'production_workplace_default_products_store_id': _productsStoreId ?? '',
+        'production_workplace_default_products_store_name': productsName,
+        'production_workplace_default_materials_store_id': _materialsStoreId ?? '',
+        'production_workplace_default_materials_store_name': materialsName,
+      });
       if (!mounted) return;
       setState(() {
         _organizationName = selectedName;
