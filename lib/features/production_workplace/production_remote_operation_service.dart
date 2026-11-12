@@ -13,8 +13,9 @@ class ProductionRemoteOperationService {
   ProductionRemoteOperationService({
     required ProductionWorkplaceRepository repository,
     required MoySkladApiClient api,
-  })  : _repository = repository,
-        _api = api;
+  }) : this._(repository, api);
+
+  ProductionRemoteOperationService._(this._repository, this._api);
 
   final ProductionWorkplaceRepository _repository;
   final MoySkladApiClient _api;
