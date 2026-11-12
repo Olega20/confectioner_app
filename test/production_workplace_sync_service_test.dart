@@ -729,6 +729,10 @@ void main() {
         },
       ],
     );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    final firstExternalCode = 'lzakup-workplace-$recordId-${items[0]['id']}';
+    final secondExternalCode = 'lzakup-workplace-$recordId-${items[1]['id']}';
     var firstGetCount = 0;
     var firstDeleteCount = 0;
     var secondDeleteCount = 0;
@@ -746,10 +750,18 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-first')) {
           firstGetCount++;
           if (firstGetCount == 2) return jsonResponse(404, '{"message":"not found"}');
-          return jsonResponse(200, '{"id":"loss-first","applicable":false}');
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-first',
+            'applicable': false,
+            'externalCode': firstExternalCode,
+          }));
         }
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-second')) {
-          return jsonResponse(200, '{"id":"loss-second","applicable":false}');
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-second',
+            'applicable': false,
+            'externalCode': secondExternalCode,
+          }));
         }
         if (method == 'DELETE' && uri.path.endsWith('/entity/loss/loss-first')) {
           firstDeleteCount++;
@@ -898,6 +910,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'loss-delete-success',
+      'externalCode': 'lzakup-workplace-$recordId-writeoff',
       'applicable': applicable,
       'positions': positions,
       'meta': {
@@ -1012,6 +1025,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'loss-delete-recovery',
+      'externalCode': 'lzakup-workplace-$recordId-writeoff',
       'applicable': applicable,
       'positions': positions,
       'meta': {
