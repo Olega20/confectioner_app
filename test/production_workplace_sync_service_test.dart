@@ -167,10 +167,13 @@ void main() {
       },
     );
 
+    // Reload after updating the linked document IDs; the earlier record map
+    // is only a snapshot and does not reflect repository updates.
+    final recordWithLinks = (await repository.getRecordById(recordId))!;
     final changed = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
-    ).reconcileTrashedDocuments([record]);
+    ).reconcileTrashedDocuments([recordWithLinks]);
 
     final refreshed = (await repository.getRecordById(recordId))!;
     final refreshedItems = (refreshed['items'] as List).cast<Map>();
