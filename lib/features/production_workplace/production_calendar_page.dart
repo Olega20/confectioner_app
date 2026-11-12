@@ -927,6 +927,27 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
         ],
       ),
+      bottomNavigationBar: !_listMode &&
+              !_loading &&
+              _records.any((record) => record['record_type'] != 'writeoff')
+          ? SafeArea(
+              minimum: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _sendingDayReport ? null : _sendDayReport,
+                  icon: _sendingDayReport
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_outlined),
+                  label: const Text('Отправить отчёт за день'),
+                ),
+              ),
+            )
+          : null,
       body: Column(
         children: [
           if (!_listMode) ...[
@@ -957,25 +978,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                 icon: Icon(_calendarExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
               ),
             ),
-            if (!_loading &&
-                _records.any((record) => record['record_type'] != 'writeoff'))
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _sendingDayReport ? null : _sendDayReport,
-                    icon: _sendingDayReport
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_outlined),
-                    label: const Text('Отправить работы за день'),
-                  ),
-                ),
-              ),
           ],
           Expanded(
             child: _loading
