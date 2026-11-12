@@ -80,59 +80,76 @@ void main() {
 
     expect(await repository.getPendingRecordDeletions(), [recordId]);
   });
+
   testWidgets('renders durable deletion and operation journal diagnostics',
       (tester) async {
-    final recordId = await repository.createRecord(
-      workDate: '2026-11-12',
-      recordType: 'production',
-      title: 'Диагностическая запись',
-      employeeName: 'Тест',
-      employeeRole: 'Кондитер',
-      items: const [
-        {
-          'item_type': 'manual',
-          'item_name': 'Тестовая позиция',
-          'quantity': 1,
-          'quantity_unit': 'шт',
-          'sync_status': 'error',
-          'sync_error': 'HTTP 503: service unavailable',
-        },
-      ],
-    );
-    await repository.beginRecordDeletion(recordId);
-    await repository.saveRemoteOperationJournal(
-      recordId: recordId,
-      itemId: 9,
-      operation: const {'action': 'delete_document', 'phase': 'request_sent'},
+    // Keep this widget test independent from SQLite. sqflite_ffi dispatches
+    // work outside Flutter's fake-async test clock; awaiting those operations
+    // from initState can leave the widget test pending forever. Repository
+    // persistence is covered by the two database tests above.
+    final diagnosticsRepository = _DiagnosticsRepository(
+      databaseHelper: helper,
     );
 
     await tester.pumpWidget(
       MaterialApp(
         home: ProductionRemoteJournalDiagnosticsPage(
-          repository: repository,
+          repository: diagnosticsRepository,
           syncService: ProductionWorkplaceSyncService(
-            repository: repository,
+            repository: diagnosticsRepository,
           ),
         ),
       ),
     );
-    // This screen intentionally contains a pull-to-refresh scrollable. Do
-    // not wait for every scheduled frame: an indeterminate progress animation
-    // must not make the widget test wait forever. Let the asynchronous SQLite
-    // reads complete, then render the resulting state.
-    await tester.pump();
-    for (var frame = 0; frame < 10; frame++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await tester.pumpAndSettle();
 
     expect(find.text('Локальный журнал операций'), findsOneWidget);
     expect(find.text('Незавершённые удаления'), findsOneWidget);
-    expect(find.text('Запись #$recordId'), findsOneWidget);
+    expect(find.text('Запись #42'), findsOneWidget);
     expect(find.text('Ошибки синхронизации'), findsOneWidget);
     expect(find.text('Тестовая позиция'), findsOneWidget);
-    expect(find.textContaining('HTTP 503: service unavailable'), findsOneWidget);
+    expect(
+      find.textContaining('HTTP 503: service unavailable'),
+      findsOneWidget,
+    );
     expect(find.text('Журнал удалённых операций'), findsOneWidget);
     expect(find.text('delete document'), findsOneWidget);
   });
+}
 
+class _DiagnosticsRepository extends ProductionWorkplaceRepository {
+  _DiagnosticsRepository({required super.databaseHelper});
+
+  @override
+  Future<Map<String, int>> getStatusCounts() async => const {
+        'pending_sync': 1,
+        'pending_reports': 0,
+      };
+
+  @override
+  Future<List<Map<String, dynamic>>> getPendingRemoteOperationJournals() async =>
+      [
+        {
+          'record_id': 42,
+          'item_id': 9,
+          'action': 'delete_document',
+          'phase': 'request_sent',
+          'journal_key': 'production_remote_operation_42_9',
+        },
+      ];
+
+  @override
+  Future<List<int>> getPendingRecordDeletions() async => [42];
+
+  @override
+  Future<List<Map<String, dynamic>>> getSyncIssues({int limit = 100}) async => [
+        {
+          'record_id': 42,
+          'record_title': 'Диагностическая запись',
+          'item_id': 7,
+          'item_name': 'Тестовая позиция',
+          'sync_status': 'error',
+          'sync_error': 'HTTP 503: service unavailable',
+        },
+      ];
 }
