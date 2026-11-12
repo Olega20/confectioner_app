@@ -20,6 +20,7 @@ import 'production_calendar_quantity_reconciliation.dart';
 import 'production_calendar_quantity_reconciliation_service.dart';
 import 'production_workplace_sync_service.dart';
 import 'production_calendar_sync_coordinator.dart';
+import 'production_report_handoff_service.dart';
 import 'production_item_sync_status.dart';
 
 class ProductionCalendarPage extends StatefulWidget {
@@ -45,6 +46,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       widget.repository ?? ProductionWorkplaceRepository();
   late final ProductionWorkplaceSyncService _syncService =
       widget.syncService ?? ProductionWorkplaceSyncService();
+  late final ProductionReportHandoffService _reportHandoff =
+      ProductionReportHandoffService(repository: _repository);
   late final ProductionCalendarQuantityReconciliationService
       _quantityReconciliation =
       ProductionCalendarQuantityReconciliationService(
@@ -509,67 +512,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
     setState(() => _sendingDayReport = true);
     try {
-      final phone = (await _repository.loadSetting(
-                'production_workplace_report_phone',
-              ) ??
-              '')
-          .trim();
-      final channel = (await _repository.loadSetting(
-                'production_workplace_report_channel',
-              ) ??
-              'share')
-          .trim();
-      final reportIds = <({int reportId, int recordId})>[];
-      for (final record in records) {
-        final recordId = record['id'] as int;
-        final reportId = await _repository.saveReport(
-          recordId: recordId,
-          channel: channel,
-          recipient: phone,
-          messageText: message,
-        );
-        reportIds.add((reportId: reportId, recordId: recordId));
-      }
-
-      var opened = false;
-      try {
-        if (channel == 'sms' && phone.isNotEmpty) {
-          final uri = Uri(
-            scheme: 'sms',
-            path: phone,
-            queryParameters: {'body': message},
-          );
-          opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        } else if (channel == 'telegram' && phone.isNotEmpty) {
-          final normalizedPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
-          final uri = Uri.parse(
-            'tg://resolve?phone=${Uri.encodeQueryComponent(normalizedPhone)}'
-            '&text=${Uri.encodeQueryComponent(message)}',
-          );
-          opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-          if (!opened) {
-            final fallback = Uri.https('t.me', '/share/url', {'text': message});
-            opened = await launchUrl(
-              fallback,
-              mode: LaunchMode.externalApplication,
-            );
-          }
-        }
-      } catch (_) {
-        opened = false;
-      }
-
-      if (!opened) {
-        await SharePlus.instance.share(ShareParams(text: message));
-      }
-      for (final entry in reportIds) {
-        await _repository.updateReportStatus(
-          reportId: entry.reportId,
-          recordId: entry.recordId,
-          status: 'handoff_requested',
-          handedOff: true,
-        );
-      }
+      final references = await _reportHandoff.handoff(
+        recordIds: records.map((record) => record['id'] as int).toList(),
+        message: message,
+      );
       if (!mounted) return;
 
       final confirmed = await showDialog<bool>(
@@ -592,14 +538,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         ),
       );
       if (confirmed == true) {
-        for (final entry in reportIds) {
-          await _repository.updateReportStatus(
-            reportId: entry.reportId,
-            recordId: entry.recordId,
-            status: 'confirmed_sent',
-            confirmedSent: true,
-          );
-        }
+        await _reportHandoff.markConfirmedSent(references);
       }
       await _load();
     } catch (error) {
@@ -640,57 +579,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (preview != true || !mounted) return;
 
     final recordId = record['id'] as int;
-    final phone = (await _repository.loadSetting(
-              'production_workplace_report_phone',
-            ) ??
-            '')
-        .trim();
-    final channel = (await _repository.loadSetting(
-              'production_workplace_report_channel',
-            ) ??
-            'share')
-        .trim();
-    final reportId = await _repository.saveReport(
-      recordId: recordId,      channel: channel,
-      recipient: phone,      messageText: message,
-    );
-
-    var opened = false;
-    try {
-      if (channel == 'sms' && phone.isNotEmpty) {
-        final uri = Uri(
-          scheme: 'sms',
-          path: phone,
-          queryParameters: {'body': message},
-        );
-        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else if (channel == 'telegram' && phone.isNotEmpty) {
-        final normalizedPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
-        final uri = Uri.parse(
-          'tg://resolve?phone=${Uri.encodeQueryComponent(normalizedPhone)}'
-          '&text=${Uri.encodeQueryComponent(message)}',
-        );
-        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (!opened) {
-          final fallback = Uri.https('t.me', '/share/url', {'text': message});
-          opened = await launchUrl(
-            fallback,
-            mode: LaunchMode.externalApplication,
-          );
-        }
-      }
-    } catch (_) {
-      opened = false;
-    }
-
-    if (!opened) {
-      await SharePlus.instance.share(ShareParams(text: message));
-    }
-    await _repository.updateReportStatus(
-      reportId: reportId,
-      recordId: recordId,
-      status: 'handoff_requested',
-      handedOff: true,
+    final references = await _reportHandoff.handoff(
+      recordIds: [recordId],
+      message: message,
     );
     if (!mounted) return;
 
@@ -714,12 +605,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ),
     );
     if (confirmed == true) {
-      await _repository.updateReportStatus(
-        reportId: reportId,
-        recordId: recordId,
-        status: 'confirmed_sent',
-        confirmedSent: true,
-      );
+      await _reportHandoff.markConfirmedSent(references);
     }
     await _load();
   }
