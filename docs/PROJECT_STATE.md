@@ -98,7 +98,7 @@ GitHub Actions workflow выполняет:
 
 1. Ввод записи: выделены payload builder и save coordinator; тестируется раздельное сохранение production items и единая processing/writeoff semantics.
 2. Календарь: последовательная очередь синхронизации вынесена в coordinator с независимой обработкой ошибок каждой записи.
-3. Настройки: пакетная загрузка и атомарное сохранение настроек вынесены в settings service; UI-секции уже отделены. Backup/configuration file picker orchestration всё ещё остаётся в settings page.
+3. Настройки: пакетная загрузка и атомарное сохранение настроек вынесены в settings service; UI-секции уже отделены. Backup/configuration FilePicker, serialization и restore/export orchestration вынесены в ProductionSettingsFileTransferService; confirmation и пользовательские уведомления остаются в page.
 4. Диагностика: добавлен экран локального журнала и ручной retry recovery; durable записи и malformed markers отображаются.
 5. Тесты: добавлены тесты payload builder, save coordinator, calendar sync coordinator, journal diagnostics, atomic settings batch и migration v1→v9.
 6. Android device acceptance: не выполнена из этой среды; подробные шаги записаны в docs/ANDROID_ACCEPTANCE_AND_MOYSKLAD_INTEGRATION.md.
