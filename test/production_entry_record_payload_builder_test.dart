@@ -6,6 +6,10 @@ import 'package:confectioner_app/features/production_workplace/production_entry_
 void main() {
   ProductionEntryDraft? draft;
 
+  setUp(() {
+    draft = null;
+  });
+
   tearDown(() {
     draft?.dispose();
   });
@@ -54,7 +58,7 @@ void main() {
     )..quantityController.text = '4';
 
     final result = const ProductionEntryRecordPayloadBuilder().build(
-      entries: [draft],
+      entries: [draft!],
       activeTemplate: const {'name': 'Переработка бисквита'},
       isWriteoff: false,
       isProcessing: true,
