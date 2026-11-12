@@ -790,9 +790,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('Отправить в МойСклад?'),
+          title: const Text('Отправить работу?'),
           content: Text(
-            'Запись сохранена локально. Будет создано ${items.where((item) => item['sync_status'] == 'local').length} отдельных проведённых документов. Имя и должность сотрудника будут записаны в комментарий.\n\nПеред отправкой ещё раз проверь список в МойСклад.',
+            'Запись сохранена. После подтверждения приложение отправит работы. Если выбрать «Позже», отправка произойдёт автоматически, когда появится связь.',
           ),
           actions: [
             TextButton(
@@ -828,7 +828,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         );
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Запись сохранена. Отправим автоматически, когда МойСклад станет доступен.'),
+            content: Text('Запись сохранена. Отправим автоматически, когда появится связь.'),
           ),
         );
       }
