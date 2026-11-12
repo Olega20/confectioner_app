@@ -626,9 +626,7 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
                                   PopupMenuButton<String>(
                                     tooltip: 'Действия со списком',
                                     onSelected: (value) {
-                                      if (value == 'start') {
-                                        _startTemplate(template);
-                                      } else if (value == 'single') {
+                                      if (value == 'single') {
                                         _startSingleItem(template);
                                       } else if (value == 'edit') {
                                         _openEditor(template: template);
