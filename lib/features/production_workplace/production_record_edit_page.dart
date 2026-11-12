@@ -264,9 +264,9 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
           context: context,
           barrierDismissible: false,
           builder: (context) => AlertDialog(
-            title: const Text('Обновить МойСклад?'),
+            title: const Text('Сохранить изменения?'),
             content: const Text(
-              'Изменения сохранены в календаре. После подтверждения приложение обновит связанные документы, а для позиций без документа создаст новые проведённые документы. Повторных документов для уже связанных позиций создавать не будет.',
+              'Изменения сохранены. Приложение обновит уже отправленные работы и добавит новые позиции. Повторные записи создаваться не будут.',
             ),
             actions: [
               TextButton(
@@ -275,7 +275,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Обновить документы'),
+                child: const Text('Отправить сейчас'),
               ),
             ],
           ),
