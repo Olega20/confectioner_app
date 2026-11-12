@@ -30,6 +30,10 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   String _lastName = '';
   String _role = _roles.first;
   bool _developerMode = false;
+  bool _showProductionLists = true;
+  bool _showProcessing = true;
+  bool _showTakeProduct = true;
+  bool _showWriteoff = true;
   int _developerTapCount = 0;
 
   String get _employeeName => [
@@ -98,6 +102,16 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   Future<void> _loadProfile() async {
     try {
       final profile = await _repository.loadProfile();
+      final menuSettings = await _repository.loadSettings(const [
+        'production_menu_show_lists',
+        'production_menu_show_processing',
+        'production_menu_show_take_product',
+        'production_menu_show_writeoff',
+      ]);
+      _showProductionLists = menuSettings['production_menu_show_lists'] != 'false';
+      _showProcessing = menuSettings['production_menu_show_processing'] != 'false';
+      _showTakeProduct = menuSettings['production_menu_show_take_product'] != 'false';
+      _showWriteoff = menuSettings['production_menu_show_writeoff'] != 'false';
       _firstName = profile['firstName'] as String? ?? '';
       _lastName = profile['lastName'] as String? ?? '';
       final savedRole = profile['role'] as String?;
@@ -249,6 +263,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
         ),
       ),
     );
+    await _loadProfile();
   }
 
   @override
@@ -345,51 +360,59 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                 Card(
                   child: Column(
                     children: [
-                      ListTile(
-                        leading: const Icon(Icons.playlist_add_check_outlined),
-                        title: const Text('Списки производства'),
-                        subtitle: const Text('Избранные техкарты и необязательные списки'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openTemplates(
-                          type: 'production',
-                          title: 'Мои техкарты и подборки',
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.sync_alt_outlined),
-                        title: const Text('Переработка'),
-                        subtitle: const Text('Выбери техкарту и сразу запусти технологическую операцию'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openTemplates(
-                          type: 'processing',
-                          title: 'Шаблоны переработки',
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.remove_circle_outline),
-                        title: const Text('Списания'),
-                        subtitle: const Text('Выбор товаров, одиночное списание и необязательные списки'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openTemplates(
-                          type: 'writeoff',
-                          title: 'Списки списаний',
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.shopping_bag_outlined),
-                        title: const Text('Взял товар'),
-                        subtitle: const Text('Зафиксировать получение товара'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ProductionTakeProductPage(),
+                      if (_showProductionLists)
+                        ListTile(
+                          leading: const Icon(Icons.playlist_add_check_outlined),
+                          title: const Text('Списки производства'),
+                          subtitle: const Text('Избранные техкарты и необязательные списки'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openTemplates(
+                            type: 'production',
+                            title: 'Мои техкарты и подборки',
                           ),
                         ),
-                      ),
-                      const Divider(height: 1),
+                      if (_showProductionLists && (_showProcessing || _showWriteoff || _showTakeProduct))
+                        const Divider(height: 1),
+                      if (_showProcessing)
+                        ListTile(
+                          leading: const Icon(Icons.sync_alt_outlined),
+                          title: const Text('Переработка'),
+                          subtitle: const Text('Выбери техкарту и сразу запусти технологическую операцию'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openTemplates(
+                            type: 'processing',
+                            title: 'Шаблоны переработки',
+                          ),
+                        ),
+                      if (_showProcessing && (_showWriteoff || _showTakeProduct))
+                        const Divider(height: 1),
+                      if (_showWriteoff)
+                        ListTile(
+                          leading: const Icon(Icons.remove_circle_outline),
+                          title: const Text('Списания'),
+                          subtitle: const Text('Выбор товаров, одиночное списание и необязательные списки'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openTemplates(
+                            type: 'writeoff',
+                            title: 'Списки списаний',
+                          ),
+                        ),
+                      if (_showWriteoff && _showTakeProduct)
+                        const Divider(height: 1),
+                      if (_showTakeProduct)
+                        ListTile(
+                          leading: const Icon(Icons.shopping_bag_outlined),
+                          title: const Text('Взял товар'),
+                          subtitle: const Text('Зафиксировать получение товара'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const ProductionTakeProductPage(),
+                            ),
+                          ),
+                        ),
+                      if (_showProductionLists || _showProcessing || _showWriteoff || _showTakeProduct)
+                        const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.calendar_month_outlined),
                         title: const Text('Календарь и история'),
