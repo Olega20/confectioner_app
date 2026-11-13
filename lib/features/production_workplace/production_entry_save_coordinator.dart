@@ -24,15 +24,17 @@ class ProductionEntrySaveCoordinator {
     }
 
     final recordIds = <int>[];
-    if (recordType == 'production' && items.length > 1) {
-      // Each production item is an independent calendar operation.
+    if ((recordType == 'production' || recordType == 'writeoff') &&
+        items.length > 1) {
+      // Production and write-off list items are independent calendar
+      // operations and must be sent to MoySklad as separate documents.
       for (final item in items) {
         recordIds.add(await _repository.createRecord(
           workDate: workDate,
           recordType: recordType,
           title: item['item_name']?.toString().trim().isNotEmpty == true
               ? item['item_name'].toString()
-              : 'Работа',
+              : (recordType == 'writeoff' ? 'Списание' : 'Работа'),
           employeeName: employeeName,
           employeeRole: employeeRole,
           items: [item],
@@ -46,7 +48,9 @@ class ProductionEntrySaveCoordinator {
         recordType: recordType,
         title: recordType == 'production' && items.length == 1
             ? (items.single['item_name']?.toString() ?? 'Работа')
-            : templateTitle,
+            : recordType == 'writeoff' && items.length == 1
+                ? (items.single['item_name']?.toString() ?? templateTitle)
+                : templateTitle,
         employeeName: employeeName,
         employeeRole: employeeRole,
         items: items,
