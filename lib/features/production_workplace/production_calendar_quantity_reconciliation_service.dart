@@ -107,7 +107,8 @@ class ProductionCalendarQuantityReconciliationService {
             try {
               await _gateway.showMismatchNotification(itemName: item['item_name']?.toString() ?? 'Работа', expected: expected, actual: actual, workDate: record['work_date']?.toString() ?? record['original_work_date']?.toString() ?? fallbackWorkDate, recordId: record['id'] as int? ?? 0, notificationId: 7102 + itemId);
             } catch (_) {}
-          } else if (!differs && _notifiedMismatchItemIds.remove(itemId)) {
+          } else if (!differs) {
+            _notifiedMismatchItemIds.remove(itemId);
             try { await _gateway.clearMismatchNotification(itemId); } catch (_) {}
           }
         } catch (error) {
