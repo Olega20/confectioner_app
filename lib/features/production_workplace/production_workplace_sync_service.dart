@@ -539,6 +539,9 @@ class ProductionWorkplaceSyncService {
           ..['externalCode'] = groupedExternalCode
           ..['positions'] = positionPayloads;
         Map<String, dynamic>? document;
+        final previousStatuses = allWriteoffItems
+            .map((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']))
+            .toList();
         final linkedId = linkedWriteoffIds.isEmpty
             ? ''
             : linkedWriteoffIds.single;
@@ -613,9 +616,6 @@ class ProductionWorkplaceSyncService {
             }
           }
         } else {
-          final previousStatuses = allWriteoffItems
-              .map((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']))
-              .toList();
           if (previousStatuses.any((status) => status == ProductionItemSyncStatus.deleted)) {
             throw const FormatException(
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
