@@ -48,6 +48,45 @@ void main() {
     expect(await repository.loadSettings(const []), isEmpty);
   });
 
+  test('rejects duplicate template names case-insensitively within the same type', () async {
+    await repository.saveTemplate(
+      name: 'Списание смены',
+      templateType: 'writeoff',
+      items: const [],
+    );
+
+    await expectLater(
+      repository.saveTemplate(
+        name: 'списание СМЕНЫ',
+        templateType: 'writeoff',
+        items: const [],
+      ),
+      throwsA(isA<DuplicateProductionTemplateNameException>()),
+    );
+
+    // The same name is valid for another template category.
+    await repository.saveTemplate(
+      name: 'Списание смены',
+      templateType: 'production',
+      items: const [],
+    );
+  });
+
+  test('allows a template to keep its own name when edited', () async {
+    final id = await repository.saveTemplate(
+      name: 'Списание смены',
+      templateType: 'writeoff',
+      items: const [],
+    );
+
+    await repository.saveTemplate(
+      id: id,
+      name: 'Списание смены',
+      templateType: 'writeoff',
+      items: const [],
+    );
+  });
+
   test('template edits do not rewrite historical records', () async {
     final templateId = await repository.saveTemplate(
       name: 'Понедельник и пятница',
