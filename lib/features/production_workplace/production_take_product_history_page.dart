@@ -25,7 +25,7 @@ class _ProductionTakeProductHistoryPageState
   bool _calendarMode = true;
   bool _loading = true;
   String? _error;
-  final Map<String, List<Map<String, dynamic>>> _positionsByOrder = {};
+  final Map<String, List<Map<String, dynamic>>> _positionsByDemand = {};
   final Set<String> _loadingPositions = {};
   final Map<String, String> _positionErrors = {};
 
@@ -46,7 +46,7 @@ class _ProductionTakeProductHistoryPageState
       if (!mounted) return;
       setState(() {
         _demands = demands;
-        _positionsByOrder.clear();
+        _positionsByDemand.clear();
         _loadingPositions.clear();
         _positionErrors.clear();
         _loading = false;
@@ -60,27 +60,27 @@ class _ProductionTakeProductHistoryPageState
     }
   }
 
-  Future<void> _loadPositions(String orderId) async {
-    if (orderId.isEmpty ||
-        _positionsByOrder.containsKey(orderId) ||
+  Future<void> _loadPositions(String demandId) async {
+    if (demandId.isEmpty ||
+        _positionsByDemand.containsKey(demandId) ||
         _loadingPositions.contains(demandId)) {
       return;
     }
     setState(() {
-      _loadingPositions.add(orderId);
-      _positionErrors.remove(orderId);
+      _loadingPositions.add(demandId);
+      _positionErrors.remove(demandId);
     });
     try {
-      final positions = await _api.getDemandPositions(orderId);
+      final positions = await _api.getDemandPositions(demandId);
       if (!mounted) return;
       setState(() {
-        _positionsByOrder[orderId] = positions;
-        _loadingPositions.remove(orderId);
+        _positionsByDemand[demandId] = positions;
+        _loadingPositions.remove(demandId);
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _loadingPositions.remove(orderId);
+        _loadingPositions.remove(demandId);
         _positionErrors[demandId] = error.toString();
       });
     }
@@ -118,9 +118,9 @@ class _ProductionTakeProductHistoryPageState
   Widget _demandCard(Map<String, dynamic> demand) {
     final moment = _moment(demand);
     final demandId = demand['id']?.toString().trim() ?? '';
-    final positions = _positionsByOrder[demandId] ?? const [];
-    final loadingPositions = _loadingPositions.contains(orderId);
-    final positionError = _positionErrors[orderId];
+    final positions = _positionsByDemand[demandId] ?? const [];
+    final loadingPositions = _loadingPositions.contains(demandId);
+    final positionError = _positionErrors[demandId];
     final number = demand['name']?.toString().trim();
     const status = 'Документ создан';
     return Card(
@@ -152,7 +152,7 @@ class _ProductionTakeProductHistoryPageState
                 icon: const Icon(Icons.refresh),
               ),
             )
-          else if (!_positionsByOrder.containsKey(orderId))
+          else if (!_positionsByDemand.containsKey(demandId))
             const ListTile(title: Text('Откройте отгрузку, чтобы загрузить позиции'))
           else if (positions.isEmpty)
             const ListTile(title: Text('В отгрузке нет позиций'))
@@ -258,7 +258,7 @@ class _ProductionTakeProductHistoryPageState
                                       child: Align(
                                         alignment: Alignment.centerLeft,
                                         child: Text(
-                                          'Заказы за ${_date(_selectedDate)}',
+                                          'Отгрузки за ${_date(_selectedDate)}',
                                           style: Theme.of(context).textTheme.titleMedium,
                                         ),
                                       ),
