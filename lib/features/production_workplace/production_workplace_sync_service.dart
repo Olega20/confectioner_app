@@ -745,9 +745,6 @@ class ProductionWorkplaceSyncService {
         failedCount++;
         final message = error.toString();
         retryableFailure = retryableFailure || _isRetryableSyncError(error);
-        final isAmbiguousCreate = groupedCreateAttempted &&
-            groupedResolvedDocumentId == null &&
-            _isAmbiguousCreateFailure(error);
         final needsResultCheck =
             groupedCreateAttempted ||
             groupedDocumentMutationAttempted ||
