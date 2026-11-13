@@ -559,10 +559,16 @@ class _ProductionTemplateEditorPageState
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
-    } catch (error) {
+    } on DuplicateProductionTemplateNameException {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось сохранить список: $error')),
+          const SnackBar(content: Text('Это имя уже занято. Выбери другое.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось сохранить список. Попробуй ещё раз.')),
         );
       }
     } finally {
