@@ -26,67 +26,16 @@ class ProductionCalendarQuantityReconciliation {
 
   static String formatQuantity(Object? quantity, Object? unit) {
     final value = _roundedQuantity(quantity);
-    final formatted = value == value.roundToDouble()
-        ? value.round().toString()
-        : value
-            .toStringAsFixed(_quantityDecimalPlaces)
-            .replaceFirst(RegExp(r'0+$'), '')
-            .replaceFirst(RegExp(r'\., '');
-    return '$formatted ${unit?.toString() ?? ''}'.trim();
-  }
-
-  static bool productsMismatch(
-    Map<String, dynamic> item,
-    List<Map<String, dynamic>> remoteProducts,
-  ) {
-    if (remoteProducts.isEmpty) return true;
-    final config = decodeConfig(item['config_json']);
-    if (item['item_type']?.toString() == 'processing') {
-      final expectedOutputs = (config['outputs'] as List? ?? const []);
-      if (expectedOutputs.length != remoteProducts.length) return true;
+    var formatted = value.toStringAsFixed(_quantityDecimalPlaces);
+    while (formatted.contains('.') && formatted.endsWith('0')) {
+      formatted = formatted.substring(0, formatted.length - 1);
     }
-    return remoteProducts.any((product) => quantityDiffers(item, product));
-  }
-
-  static bool quantityDiffers(
-    Map<String, dynamic> item,
-    Map<String, dynamic> remoteProduct,
-  ) {
-    final config = decodeConfig(item['config_json']);
-    var expectedQuantity =
-        ((item['quantity'] as num?)?.toDouble() ?? 0) *
-            ((config['piecesPerWhole'] as num?)?.toDouble() ?? 1);
-    if (item['item_type']?.toString() == 'processing') {
-      final assortment = remoteProduct['assortment'];
-      final meta = assortment is Map ? assortment['meta'] : null;
-      final href = meta is Map ? meta['href']?.toString() ?? '' : '';
-      final productIdParts =
-          href.split('/').where((part) => part.isNotEmpty).toList();
-      final remoteProductId =
-          productIdParts.isEmpty ? '' : productIdParts.last;
-      final outputs = (config['outputs'] as List? ?? const [])
-          .whereType<Map>()
-          .map((output) => Map<String, dynamic>.from(output))
-          .toList();
-      final matchingOutput = outputs.cast<Map<String, dynamic>?>().firstWhere(
-            (output) =>
-                output != null &&
-                output['productId']?.toString() == remoteProductId,
-            orElse: () => null,
-          );
-      if (matchingOutput == null) return true;
-      expectedQuantity =
-          (matchingOutput['quantity'] as num?)?.toDouble() ?? 0;
+    if (formatted.endsWith('.')) {
+      formatted = formatted.substring(0, formatted.length - 1);
     }
-    final remoteQuantity =
-        (remoteProduct['quantity'] as num?)?.toDouble() ??
-            double.tryParse(remoteProduct['quantity']?.toString() ?? '') ??
-            0;
-    return _roundedQuantity(expectedQuantity) !=
-        _roundedQuantity(remoteQuantity);
-  }
-}
-), '');
+    if (value == value.roundToDouble()) {
+      formatted = value.round().toString();
+    }
     return '$formatted ${unit?.toString() ?? ''}'.trim();
   }
 
