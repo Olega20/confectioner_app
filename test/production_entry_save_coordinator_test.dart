@@ -60,6 +60,49 @@ void main() {
     expect(second['sync_status'], 'not_required');
   });
 
+  test('persists each write-off list item as a separate calendar record', () async {
+    final ids = await coordinator.save(
+      workDate: '2026-11-12',
+      recordType: 'writeoff',
+      templateTitle: 'Списание за смену',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      hasMoySkladItems: true,
+      items: [
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Мука',
+          'moysklad_plan_id': 'product-flour',
+          'quantity': 3,
+          'quantity_unit': 'кг',
+          'sync_status': 'local',
+          'config': {'needsMoySklad': true},
+        },
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Сахар',
+          'moysklad_plan_id': 'product-sugar',
+          'quantity': 2,
+          'quantity_unit': 'кг',
+          'sync_status': 'local',
+          'config': {'needsMoySklad': true},
+        },
+      ],
+    );
+
+    expect(ids, hasLength(2));
+    final first = (await repository.getRecordById(ids.first))!;
+    final second = (await repository.getRecordById(ids.last))!;
+    expect(first['record_type'], 'writeoff');
+    expect(second['record_type'], 'writeoff');
+    expect(first['title'], 'Мука');
+    expect(second['title'], 'Сахар');
+    expect((first['items'] as List), hasLength(1));
+    expect((second['items'] as List), hasLength(1));
+    expect(first['sync_status'], 'local');
+    expect(second['sync_status'], 'local');
+  });
+
   test('keeps processing as one multi-output record', () async {
     final ids = await coordinator.save(
       workDate: '2026-11-12',
