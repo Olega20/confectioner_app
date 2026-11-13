@@ -254,6 +254,17 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     );
   }
 
+  Future<void> _openDayReport() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ProductionCalendarPage(
+          initialDate: DateTime.now(),
+          sendDayReportOnOpen: true,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openSettings() async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -419,6 +430,14 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                         subtitle: const Text('Посмотреть и при необходимости исправить записи'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: _openCalendar,
+                      ),
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.send_outlined),
+                        title: const Text('Отправить работы за день'),
+                        subtitle: const Text('Сформировать и передать общий отчёт за день'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _openDayReport,
                       ),
                     ],
                   ),
