@@ -20,7 +20,7 @@ class ProductionTakeProductHistoryPage extends StatefulWidget {
 class _ProductionTakeProductHistoryPageState
     extends State<ProductionTakeProductHistoryPage> {
   final MoySkladApiClient _api = MoySkladApiClient();
-  List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _demands = [];
   DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
   bool _calendarMode = true;
   bool _loading = true;
@@ -41,11 +41,11 @@ class _ProductionTakeProductHistoryPageState
       _error = null;
     });
     try {
-      final orders =
-          await _api.getCustomerOrdersForCounterparty(widget.counterpartyId);
+      final demands =
+          await _api.getDemandsForCounterparty(widget.counterpartyId);
       if (!mounted) return;
       setState(() {
-        _orders = orders;
+        _demands = demands;
         _positionsByOrder.clear();
         _loadingPositions.clear();
         _positionErrors.clear();
@@ -63,7 +63,7 @@ class _ProductionTakeProductHistoryPageState
   Future<void> _loadPositions(String orderId) async {
     if (orderId.isEmpty ||
         _positionsByOrder.containsKey(orderId) ||
-        _loadingPositions.contains(orderId)) {
+        _loadingPositions.contains(demandId)) {
       return;
     }
     setState(() {
@@ -71,7 +71,7 @@ class _ProductionTakeProductHistoryPageState
       _positionErrors.remove(orderId);
     });
     try {
-      final positions = await _api.getCustomerOrderPositions(orderId);
+      final positions = await _api.getDemandPositions(orderId);
       if (!mounted) return;
       setState(() {
         _positionsByOrder[orderId] = positions;
@@ -81,13 +81,13 @@ class _ProductionTakeProductHistoryPageState
       if (!mounted) return;
       setState(() {
         _loadingPositions.remove(orderId);
-        _positionErrors[orderId] = error.toString();
+        _positionErrors[demandId] = error.toString();
       });
     }
   }
 
-  DateTime? _moment(Map<String, dynamic> order) {
-    final raw = order['moment']?.toString() ?? order['created']?.toString();
+  DateTime? _moment(Map<String, dynamic> demand) {
+    final raw = demand['moment']?.toString() ?? demand['created']?.toString();
     if (raw == null || raw.isEmpty) return null;
     return DateTime.tryParse(raw)?.toLocal();
   }
@@ -104,38 +104,38 @@ class _ProductionTakeProductHistoryPageState
     return '${(amount / 100).toStringAsFixed(2)} ₽';
   }
 
-  List<Map<String, dynamic>> get _ordersForSelectedDate => _orders.where((order) {
-        final moment = _moment(order);
+  List<Map<String, dynamic>> get _demandsForSelectedDate => _demands.where((demand) {
+        final moment = _moment(demand);
         return moment != null && DateUtils.isSameDay(moment, _selectedDate);
       }).toList();
 
-  Set<DateTime> get _orderDates => _orders
+  Set<DateTime> get _demandDates => _demands
       .map(_moment)
       .whereType<DateTime>()
       .map(DateUtils.dateOnly)
       .toSet();
 
-  Widget _orderCard(Map<String, dynamic> order) {
-    final moment = _moment(order);
-    final orderId = order['id']?.toString().trim() ?? '';
-    final positions = _positionsByOrder[orderId] ?? const [];
+  Widget _demandCard(Map<String, dynamic> demand) {
+    final moment = _moment(demand);
+    final demandId = demand['id']?.toString().trim() ?? '';
+    final positions = _positionsByOrder[demandId] ?? const [];
     final loadingPositions = _loadingPositions.contains(orderId);
     final positionError = _positionErrors[orderId];
-    final number = order['name']?.toString().trim();
-    final status = order['applicable'] == true ? 'Проведён' : 'Не проведён';
+    final number = demand['name']?.toString().trim();
+    const status = 'Документ создан';
     return Card(
       child: ExpansionTile(
         onExpansionChanged: (expanded) {
-          if (expanded) _loadPositions(orderId);
+          if (expanded) _loadPositions(demandId);
         },
         leading: const Icon(Icons.shopping_bag_outlined),
         title: Text(
-          number?.isNotEmpty == true ? 'Заказ №$number' : 'Заказ покупателя',
+          number?.isNotEmpty == true ? 'Отгрузка №$number' : 'Отгрузка',
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         subtitle: Text(
           '${moment == null ? 'Дата не указана' : '${_date(moment)} ${_time(moment)}'}'
-          ' • $status • ${_money(order['sum'])}',
+          ' • $status • ${_money(demand['sum'])}',
         ),
         children: [
           if (loadingPositions)
@@ -145,17 +145,17 @@ class _ProductionTakeProductHistoryPageState
             )
           else if (positionError != null)
             ListTile(
-              title: Text('Не удалось загрузить состав заказа: $positionError'),
+              title: Text('Не удалось загрузить состав отгрузки: $positionError'),
               trailing: IconButton(
                 tooltip: 'Повторить',
-                onPressed: () => _loadPositions(orderId),
+                onPressed: () => _loadPositions(demandId),
                 icon: const Icon(Icons.refresh),
               ),
             )
           else if (!_positionsByOrder.containsKey(orderId))
-            const ListTile(title: Text('Откройте заказ, чтобы загрузить позиции'))
+            const ListTile(title: Text('Откройте отгрузку, чтобы загрузить позиции'))
           else if (positions.isEmpty)
-            const ListTile(title: Text('В заказе нет позиций'))
+            const ListTile(title: Text('В отгрузке нет позиций'))
           else
             for (final position in positions)
               Builder(builder: (context) {
@@ -184,7 +184,7 @@ class _ProductionTakeProductHistoryPageState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('История заказов'),
+        title: const Text('История отгрузок'),
         actions: [
           IconButton(
             tooltip: 'Календарь',
@@ -238,9 +238,9 @@ class _ProductionTakeProductHistoryPageState
                       ),
                     ),
                     Expanded(
-                      child: _orders.isEmpty
+                      child: _demands.isEmpty
                           ? const Center(
-                              child: Text('Заказов по этому контрагенту пока нет.'),
+                              child: Text('Отгрузок по этому контрагенту пока нет.'),
                             )
                           : _calendarMode
                               ? Column(
@@ -264,12 +264,12 @@ class _ProductionTakeProductHistoryPageState
                                       ),
                                     ),
                                     Expanded(
-                                      child: _ordersForSelectedDate.isEmpty
-                                          ? const Center(child: Text('На эту дату заказов нет.'))
+                                      child: _demandsForSelectedDate.isEmpty
+                                          ? const Center(child: Text('На эту дату отгрузок нет.'))
                                           : ListView(
                                               padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                                              children: _ordersForSelectedDate
-                                                  .map(_orderCard)
+                                              children: _demandsForSelectedDate
+                                                  .map(_demandCard)
                                                   .toList(),
                                             ),
                                     ),
@@ -278,7 +278,7 @@ class _ProductionTakeProductHistoryPageState
                               : ListView(
                                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                                   children: [
-                                    for (final date in (_orderDates.toList()..sort((a, b) => b.compareTo(a)))) ...[
+                                    for (final date in (_demandDates.toList()..sort((a, b) => b.compareTo(a)))) ...[
                                       Padding(
                                         padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
                                         child: Text(
@@ -288,11 +288,11 @@ class _ProductionTakeProductHistoryPageState
                                               ),
                                         ),
                                       ),
-                                      for (final order in _orders.where((item) {
+                                      for (final demand in _demands.where((item) {
                                         final moment = _moment(item);
                                         return moment != null && DateUtils.isSameDay(moment, date);
                                       }))
-                                        _orderCard(order),
+                                        _demandCard(demand),
                                     ],
                                   ],
                                 ),
