@@ -367,21 +367,23 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
 
   Future<void> _startPlan(Map<String, dynamic> plan) async {
     if (_openingPlanId != null) return;
-    await _ensureStoresAndOrganizations();
-    if (!mounted) return;
     final planId = _remoteId(plan);
     if (planId.isEmpty) return;
-    if (_stores.isEmpty || _organizations.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('В МойСклад не найдена организация или склад. Нельзя создать техоперацию.'),
-        ),
-      );
-      return;
-    }
 
+    // Lock immediately, before any asynchronous store or plan loading.
     setState(() => _openingPlanId = planId);
     try {
+      await _ensureStoresAndOrganizations();
+      if (!mounted) return;
+      if (_stores.isEmpty || _organizations.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('В МойСклад не найдена организация или склад. Нельзя создать техоперацию.'),
+          ),
+        );
+        return;
+      }
+
       final lines = await Future.wait([
         _api.getProcessingPlanProducts(planId, cacheFirst: true),
         _api.getProcessingPlanMaterials(planId, cacheFirst: true),
