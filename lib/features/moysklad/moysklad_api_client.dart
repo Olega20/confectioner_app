@@ -1253,7 +1253,7 @@ class MoySkladApiClient {
       throw const MoySkladApiException('Не выбран контрагент по умолчанию.');
     }
     final agentHref = '$_baseUrl/entity/counterparty/$id';
-    final filter = Uri.encodeQueryComponent('agent=$agentHref');
+    final filter = Uri.encodeQueryComponent('agent=$agentHref;applicable=true');
     return _getRows(
       '/entity/demand?filter=$filter&order=moment,desc&expand=agent,store',
       pageSize: 100,
