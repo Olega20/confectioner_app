@@ -493,12 +493,12 @@ class ProductionWorkplaceNotifications {
       _ => _pendingNotificationId,
     };
     final title = switch (scope) {
-      'production' => 'Техоперации отправлены',
+      'production' => 'Производство отправлено',
       'writeoff' => 'Списания отправлены',
       _ => 'Синхронизация завершена',
     };
     final subject = switch (scope) {
-      'production' => 'техопераций',
+      'production' => 'операций производства',
       'writeoff' => 'списаний',
       _ => 'операций',
     };
