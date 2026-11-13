@@ -59,6 +59,12 @@ void main() {
     now=now.add(const Duration(minutes:6)); await service.check([record(1)],fallbackWorkDate:'2026-11-11'); expect(gateway.shown,1);
     mismatch=false; now=now.add(const Duration(minutes:6)); await service.check([record(1)],fallbackWorkDate:'2026-11-11'); expect(gateway.cleared,1);
   });
+  test('clears a stale notification after the first verified matching check', () async {
+    gateway.handler = (_) async => [{'quantity': 1}];
+    await service.check([record(1)], fallbackWorkDate: '2026-11-11');
+    expect(gateway.shown, 0);
+    expect(gateway.cleared, 1);
+  });
   test('stores permanent API errors and allows later checks', () async {
     gateway.handler=(_) async => throw const MoySkladApiException('bad request',statusCode:400);
     await service.check([record(1)],fallbackWorkDate:'2026-11-11'); expect(service.errors[1],contains('bad request'));
