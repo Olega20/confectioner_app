@@ -27,12 +27,14 @@ class ProductionCalendarPage extends StatefulWidget {
     this.initialRecordId,
     this.repository,
     this.syncService,
+    this.sendDayReportOnOpen = false,
   });
 
   final DateTime? initialDate;
   final int? initialRecordId;
   final ProductionWorkplaceRepository? repository;
   final ProductionWorkplaceSyncService? syncService;
+  final bool sendDayReportOnOpen;
 
   @override
   State<ProductionCalendarPage> createState() => _ProductionCalendarPageState();
@@ -82,7 +84,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   void initState() {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
-    _load();
+    _load().then((_) {
+      if (widget.sendDayReportOnOpen && mounted) {
+        unawaited(_sendDayReport());
+      }
+    });
     _historyScrollController.addListener(_onHistoryScroll);
     _statusRefreshTimer = Timer.periodic(
       const Duration(seconds: 30),
