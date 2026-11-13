@@ -31,7 +31,7 @@ enum ProductionSyncScope {
 /// we wait for visibility and verify that exact document by ID. Search by
 /// externalCode is reserved for recovering an ambiguous earlier POST.
 class ProductionWorkplaceSyncService {
-  static const Duration defaultCreationVisibilityDelay = Duration(seconds: 1);
+  static const Duration defaultCreationVisibilityDelay = Duration(seconds: 5);
 
   ProductionWorkplaceSyncService({
     ProductionWorkplaceRepository? repository,
@@ -77,6 +77,37 @@ class ProductionWorkplaceSyncService {
       if (href.isNotEmpty) return href;
     }
     return null;
+  }
+
+  String _positionAssortmentHref(Map<String, dynamic> position) {
+    final assortment = position['assortment'];
+    if (assortment is! Map) return '';
+    final meta = assortment['meta'];
+    if (meta is! Map) return '';
+    return _text(meta['href']);
+  }
+
+  bool _lossPositionsMatch(
+    List<Map<String, dynamic>> actual,
+    List<Map<String, dynamic>> expected,
+  ) {
+    if (actual.length != expected.length) return false;
+    final remaining = List<Map<String, dynamic>>.from(actual);
+    for (final expectedPosition in expected) {
+      final expectedHref = _positionAssortmentHref(expectedPosition);
+      final expectedQuantity = (expectedPosition['quantity'] as num?)?.toDouble();
+      if (expectedHref.isEmpty || expectedQuantity == null) return false;
+      final matchIndex = remaining.indexWhere((actualPosition) {
+        final actualQuantity =
+            (actualPosition['quantity'] as num?)?.toDouble();
+        return _positionAssortmentHref(actualPosition) == expectedHref &&
+            actualQuantity != null &&
+            (actualQuantity - expectedQuantity).abs() < 0.000001;
+      });
+      if (matchIndex < 0) return false;
+      remaining.removeAt(matchIndex);
+    }
+    return remaining.isEmpty;
   }
 
   /// Reads the live finished-product quantities for one linked workplace item.
@@ -459,6 +490,7 @@ class ProductionWorkplaceSyncService {
           .toSet();
       groupedWriteoffItemIds.addAll(writeoffIds);
       var groupedCreateAttempted = false;
+      var groupedDocumentMutationAttempted = false;
       String? groupedResolvedDocumentId;
       try {
         final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
@@ -511,11 +543,20 @@ class ProductionWorkplaceSyncService {
             ? ''
             : linkedWriteoffIds.single;
         if (linkedId.isNotEmpty) {
+          final recoveringUncertainOperation = previousStatuses.any(
+            (status) => status.isInFlight,
+          );
           for (final itemId in writeoffIds) {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'sending',
             );
+          }
+          if (recoveringUncertainOperation) {
+            // The previous POST/PUT may already have succeeded. Never repeat
+            // a mutation until the exact linked document and its positions
+            // have been verified.
+            await _wait(_creationVisibilityDelay);
           }
           final existing = await _api.getLoss(linkedId);
           if (_isDeletedDocument(existing)) {
@@ -530,17 +571,46 @@ class ProductionWorkplaceSyncService {
               'Изменение и проведение заблокированы.',
             );
           }
-          if (existing['applicable'] == true) {
-            await _api.unpostLoss(linkedId);
-          }
-          final existingName = _text(existing['name']);
-          if (existingName.isNotEmpty) groupedPayload['name'] = existingName;
-          document = await _api.updateLoss(
-            documentId: linkedId,
-            payload: groupedPayload,
+          final existingPositions = await _api.getLossPositions(linkedId);
+          final positionsMatch = _lossPositionsMatch(
+            existingPositions,
+            positionPayloads,
           );
-          if (_documentId(document).isEmpty) {
+          if (recoveringUncertainOperation && !positionsMatch) {
+            throw const FormatException(
+              'Результат предыдущей отправки/изменения не подтверждён: позиции документа не совпадают. '
+              'Повторное изменение заблокировано во избежание дублирования.',
+            );
+          }
+          if (positionsMatch) {
+            document = existing;
+          } else {
+            if (existing['applicable'] == true) {
+              groupedDocumentMutationAttempted = true;
+              await _api.unpostLoss(linkedId);
+            }
+            final existingName = _text(existing['name']);
+            if (existingName.isNotEmpty) groupedPayload['name'] = existingName;
+            groupedDocumentMutationAttempted = true;
+            document = await _api.updateLoss(
+              documentId: linkedId,
+              payload: groupedPayload,
+            );
+            if (_documentId(document).isEmpty) {
+              document = await _api.getLoss(linkedId);
+            }
+            await _wait(_creationVisibilityDelay);
             document = await _api.getLoss(linkedId);
+            if (_text(document['externalCode']) != groupedExternalCode ||
+                !_lossPositionsMatch(
+                  await _api.getLossPositions(linkedId),
+                  positionPayloads,
+                )) {
+              throw const FormatException(
+                'МойСклад не подтвердил точный состав обновлённого списания. '
+                'Повторное изменение заблокировано.',
+              );
+            }
           }
         } else {
           final previousStatuses = allWriteoffItems
@@ -561,6 +631,30 @@ class ProductionWorkplaceSyncService {
                 'Результат предыдущего запроса ещё не подтверждён. Повторное создание заблокировано.',
               );
             }
+            final recoveredId = _documentId(document);
+            if (recoveredId.isEmpty) {
+              throw const FormatException(
+                'Найденное списание не содержит ID. Повторное создание заблокировано.',
+              );
+            }
+            groupedResolvedDocumentId = recoveredId;
+            for (final itemId in writeoffIds) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'pending_check',
+                documentId: recoveredId,
+                documentHref: _documentHref(document),
+              );
+            }
+            if (!_lossPositionsMatch(
+              await _api.getLossPositions(recoveredId),
+              positionPayloads,
+            )) {
+              throw const FormatException(
+                'Найденный документ не совпадает с отправленным списком позиций. '
+                'Повторное создание заблокировано.',
+              );
+            }
           } else {
             // POST first. Do not run broad/list searches before creating a new document.
             for (final itemId in writeoffIds) {
@@ -575,11 +669,31 @@ class ProductionWorkplaceSyncService {
               );
             }
             groupedResolvedDocumentId = createdId;
+            // Persist the returned ID before waiting for visibility/verification.
+            // If the follow-up GET fails or Android kills the process, retry
+            // must recover this exact document rather than issue another POST.
+            for (final itemId in writeoffIds) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'pending_check',
+                documentId: createdId,
+                documentHref: _documentHref(created),
+              );
+            }
             document = await _confirmCreatedDocument(
               itemType: 'writeoff',
               documentId: createdId,
               expectedExternalCode: groupedExternalCode,
             );
+            if (!_lossPositionsMatch(
+              await _api.getLossPositions(createdId),
+              positionPayloads,
+            )) {
+              throw const FormatException(
+                'МойСклад создал документ, но состав позиций не совпал с отправленным списком. '
+                'Повторное создание заблокировано.',
+              );
+            }
           }
         }
         var documentId = _documentId(document);
@@ -635,14 +749,17 @@ class ProductionWorkplaceSyncService {
             groupedResolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
         final needsResultCheck =
-            (groupedResolvedDocumentId == null &&
-                (isAmbiguousCreate ||
-                    allWriteoffItems.any(
-                      (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
-                    ))) ||
+            groupedCreateAttempted ||
+            groupedDocumentMutationAttempted ||
+            allWriteoffItems.any(
+              (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
+            ) ||
             ((groupedResolvedDocumentId != null || linkedWriteoffIds.isNotEmpty) &&
                 error is MoySkladApiException &&
-                error.statusCode == 404);
+                (error.statusCode == null ||
+                    error.statusCode == 404 ||
+                    error.statusCode == 429 ||
+                    error.statusCode! >= 500));
         if (needsResultCheck) retryableFailure = true;
         // A transient 404 after asynchronous creation is not proof of deletion.
         final remoteWriteoffWasDeleted = allWriteoffItems.any(
