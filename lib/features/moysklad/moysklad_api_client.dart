@@ -1243,9 +1243,9 @@ class MoySkladApiClient {
     return response;
   }
 
-  /// Customer orders belonging to the selected employee counterparty.
+  /// Posted shipments belonging to the selected employee counterparty.
   /// Positions are loaded with assortment and unit details for the history view.
-  Future<List<Map<String, dynamic>>> getCustomerOrdersForCounterparty(
+  Future<List<Map<String, dynamic>>> getDemandsForCounterparty(
     String counterpartyId,
   ) async {
     final id = counterpartyId.trim();
@@ -1254,34 +1254,35 @@ class MoySkladApiClient {
     }
     final agentHref = '$_baseUrl/entity/counterparty/$id';
     final filter = Uri.encodeQueryComponent('agent=$agentHref');
-    final orders = await _getRows(
-      '/entity/customerorder?filter=$filter&order=moment,desc&expand=agent,store',
+    return _getRows(
+      '/entity/demand?filter=$filter&order=moment,desc&expand=agent,store',
       pageSize: 100,
     );
-    return orders;
   }
 
-  Future<List<Map<String, dynamic>>> getCustomerOrderPositions(
-    String orderId,
-  ) =>
+  Future<List<Map<String, dynamic>>> getDemandPositions(String demandId) =>
       _getRows(
-        '/entity/customerorder/$orderId/positions?expand=assortment,assortment.uom',
+        '/entity/demand/$demandId/positions?expand=assortment,assortment.uom',
         pageSize: 100,
       );
 
-  /// Creates an unposted customer order for products selected by a workplace employee.
-  Future<Map<String, dynamic>> createDraftCustomerOrder({
+  /// Creates a shipment for products selected by a workplace employee and
+  /// guarantees that the returned document is posted before reporting success.
+  ///
+  /// MoySklad stores document moment with minute precision in MSK.
+  Future<Map<String, dynamic>> createPostedDemand({
     required String organizationId,
     required String counterpartyId,
     required String storeId,
     required List<Map<String, dynamic>> lines,
+    DateTime? moment,
   }) async {
     if (organizationId.trim().isEmpty ||
         counterpartyId.trim().isEmpty ||
         storeId.trim().isEmpty ||
         lines.isEmpty) {
       throw const MoySkladApiException(
-        'Для заказа нужны организация, контрагент, склад и хотя бы один товар.',
+        'Для отгрузки нужны организация, контрагент, склад и хотя бы один товар.',
       );
     }
 
@@ -1296,10 +1297,10 @@ class MoySkladApiClient {
           : double.tryParse(rawVat?.toString() ?? '')?.round() ?? 0;
       if (productId.isEmpty || quantity <= 0 || price < 0) {
         throw const MoySkladApiException(
-          'Проверь товары, количество и цену в заказе.',
+          'Проверь товары, количество и цену в отгрузке.',
         );
       }
-      final position = <String, dynamic>{
+      positions.add({
         'assortment': {
           'meta': {
             'href': '$_baseUrl/entity/product/$productId',
@@ -1312,37 +1313,71 @@ class MoySkladApiClient {
         'discount': 0,
         'vat': vat,
         'vatEnabled': line['vatEnabled'] == true,
-      };
-      positions.add(position);
+      });
     }
 
-    final payload = <String, dynamic>{
-      'description': 'Заказ создан сотрудником через рабочее место цеха. Документ оставлен непроведённым.',
-      'applicable': false,
-      'organization': {
-        'meta': {
-          'href': '$_baseUrl/entity/organization/$organizationId',
-          'type': 'organization',
-          'mediaType': 'application/json',
+    final documentMoment = moment ?? DateTime.now();
+    String two(int value) => value.toString().padLeft(2, '0');
+    final momentValue =
+        '${documentMoment.year}-${two(documentMoment.month)}-${two(documentMoment.day)} '
+        '${two(documentMoment.hour)}:${two(documentMoment.minute)}:00';
+
+    final created = await _request(
+      '/entity/demand',
+      method: 'POST',
+      requestBody: {
+        'description': 'Отгрузка создана сотрудником через рабочее место цеха.',
+        'moment': momentValue,
+        'applicable': true,
+        'organization': {
+          'meta': {
+            'href': '$_baseUrl/entity/organization/$organizationId',
+            'type': 'organization',
+            'mediaType': 'application/json',
+          },
         },
-      },
-      'agent': {
-        'meta': {
-          'href': '$_baseUrl/entity/counterparty/$counterpartyId',
-          'type': 'counterparty',
-          'mediaType': 'application/json',
+        'agent': {
+          'meta': {
+            'href': '$_baseUrl/entity/counterparty/$counterpartyId',
+            'type': 'counterparty',
+            'mediaType': 'application/json',
+          },
         },
-      },
-      'store': {
-        'meta': {
-          'href': '$_baseUrl/entity/store/$storeId',
-          'type': 'store',
-          'mediaType': 'application/json',
+        'store': {
+          'meta': {
+            'href': '$_baseUrl/entity/store/$storeId',
+            'type': 'store',
+            'mediaType': 'application/json',
+          },
         },
+        'positions': positions,
       },
-      'positions': positions,
-    };
-    return _request('/entity/customerorder', method: 'POST', requestBody: payload);
+    );
+
+    final demandId = created['id']?.toString().trim() ??
+        ((created['meta'] as Map?)?['href']?.toString().split('/').last ?? '');
+    if (demandId.isEmpty) {
+      throw const MoySkladApiException(
+        'МойСклад принял создание отгрузки, но не вернул её идентификатор. '
+        'Проверь историю перед повторной отправкой, чтобы не создать дубль.',
+      );
+    }
+
+    var confirmed = created;
+    if (confirmed['applicable'] != true) {
+      await _request(
+        '/entity/demand/$demandId/applicable',
+        method: 'POST',
+      );
+      confirmed = await _request('/entity/demand/$demandId');
+    }
+    if (confirmed['applicable'] != true) {
+      throw MoySkladApiException(
+        'Отгрузка $demandId создана, но МойСклад не подтвердил её проведение. '
+        'Проверь документ в МойСклад; не отправляй его повторно.',
+      );
+    }
+    return confirmed;
   }
 
   /// Creates an unposted inventory document and adds the selected products.
