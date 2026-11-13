@@ -732,10 +732,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           }
         }
       }
-      // A production list is a convenient input form, not one calendar
-      // operation. Persist every work as its own record, just as if it had
-      // been entered and posted separately. Processing and write-off retain
-      // their multi-position document semantics.
+      // A production or write-off list is a convenient input form, not one
+      // calendar operation. Persist each item as its own record so every
+      // item creates and syncs its own MoySklad document. Processing remains
+      // one operation because its outputs belong to the same document.
       final recordIds = await ProductionEntrySaveCoordinator(
         repository: _repository,
       ).save(
