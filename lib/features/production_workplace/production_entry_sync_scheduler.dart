@@ -25,8 +25,7 @@ class ProductionEntrySyncScheduler {
     unawaited(() async {
       try {
         await ProductionWorkplaceNotifications.instance
-            .initializeBackgroundTasks();
-        await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
+            .enqueueSyncScope(isWriteoff ? 'writeoff' : 'production');
       } catch (_) {
         // Continue with foreground synchronization if WorkManager is unavailable.
       }
