@@ -39,6 +39,103 @@ void main() {
       );
     });
 
+    test('ignores quantity differences hidden by the displayed precision', () {
+      final item = <String, dynamic>{
+        'item_type': 'processing',
+        'quantity': 3,
+        'config_json':
+            '{"outputs":[{"productId":"product-1","quantity":3,"unit":"кг"}]}',
+      };
+      final remoteProducts = <Map<String, dynamic>>[
+        {
+          'quantity': 3.000002,
+          'assortment': {
+            'name': 'Креветка',
+            'meta': {
+              'href':
+                  'https://api.moysklad.ru/api/remap/1.2/entity/product/product-1',
+            },
+          },
+        },
+      ];
+
+      expect(
+        ProductionCalendarQuantityReconciliation.productsMismatch(
+          item,
+          remoteProducts,
+        ),
+        isFalse,
+      );
+      expect(
+        ProductionCalendarQuantityReconciliation.formatQuantity(
+          3.000002,
+          'кг',
+        ),
+        '3 кг',
+      );
+    });
+
+    test('detects quantity differences visible at three decimal places', () {
+      final item = <String, dynamic>{
+        'item_type': 'processing',
+        'config_json':
+            '{"outputs":[{"productId":"product-1","quantity":3,"unit":"кг"}]}',
+      };
+
+      expect(
+        ProductionCalendarQuantityReconciliation.productsMismatch(
+          item,
+          [
+            {
+              'quantity': 3.002,
+              'assortment': {
+                'meta': {
+                  'href':
+                      'https://api.moysklad.ru/api/remap/1.2/entity/product/product-1',
+                },
+              },
+            },
+          ],
+        ),
+        isTrue,
+      );
+    });
+
+    test('matches multiple processing outputs by product ID, independent of order', () {
+      final item = <String, dynamic>{
+        'item_type': 'processing',
+        'config_json':
+            '{"outputs":[{"productId":"product-1","quantity":2},{"productId":"product-2","quantity":1}]}',
+      };
+
+      expect(
+        ProductionCalendarQuantityReconciliation.productsMismatch(
+          item,
+          [
+            {
+              'quantity': 1.000001,
+              'assortment': {
+                'meta': {
+                  'href':
+                      'https://api.moysklad.ru/api/remap/1.2/entity/product/product-2',
+                },
+              },
+            },
+            {
+              'quantity': 2.000001,
+              'assortment': {
+                'meta': {
+                  'href':
+                      'https://api.moysklad.ru/api/remap/1.2/entity/product/product-1',
+                },
+              },
+            },
+          ],
+        ),
+        isFalse,
+      );
+    });
+
     test('treats missing remote products as a mismatch', () {
       expect(
         ProductionCalendarQuantityReconciliation.productsMismatch(
