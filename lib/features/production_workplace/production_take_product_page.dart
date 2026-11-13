@@ -4,7 +4,7 @@ import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
 import 'production_take_product_history_page.dart';
 
-/// Employee shopping flow: creates a customer-order draft in MoySklad.
+/// Employee shopping flow: creates a posted shipment in MoySklad.
 class ProductionTakeProductPage extends StatefulWidget {
   const ProductionTakeProductPage({super.key});
 
@@ -242,7 +242,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     });
   }
 
-  Future<void> _sendOrder() async {
+  Future<void> _createShipment() async {
     if (_organizationId.isEmpty ||
         _counterpartyId.isEmpty ||
         _priceTypeId.isEmpty ||
@@ -262,9 +262,9 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Отправить заказ?'),
+        title: const Text('Создать отгрузку?'),
         content: Text(
-          'Будет создан непроведённый заказ покупателя в МойСклад. '
+          'Будет создана и проведена отгрузка в МойСклад. Остатки на складе уменьшатся сразу. '
           'Товаров: ${_selected.length}. Сумма: ${_money(_total)}. '
           'Склад: ${_storeName(_effectiveStoreId)}.',
         ),
@@ -275,7 +275,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Создать заказ'),
+            child: const Text('Создать отгрузку'),
           ),
         ],
       ),
@@ -283,7 +283,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     if (confirmed != true || !mounted) return;
     setState(() => _sending = true);
     try {
-      final result = await _api.createDraftCustomerOrder(
+      final result = await _api.createPostedDemand(
         organizationId: _organizationId,
         counterpartyId: _counterpartyId,
         storeId: _effectiveStoreId!,
@@ -305,8 +305,8 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
         SnackBar(
           content: Text(
             label.isEmpty
-                ? 'Непроведённый заказ покупателя создан.'
-                : 'Непроведённый заказ покупателя $label создан.',
+                ? 'Документ создан.'
+                : 'Отгрузка $label создана. Документ создан.',
           ),
         ),
       );
@@ -314,7 +314,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось создать заказ: $error')),
+          SnackBar(content: Text('Не удалось создать отгрузку: $error')),
         );
       }
     } finally {
@@ -331,7 +331,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
         title: const Text('Взял товар'),
         actions: [
           IconButton(
-            tooltip: 'История моих заказов',
+            tooltip: 'История отгрузок',
             onPressed: _loading || _sending || _counterpartyId.isEmpty
                 ? null
                 : () => Navigator.of(context).push<void>(
