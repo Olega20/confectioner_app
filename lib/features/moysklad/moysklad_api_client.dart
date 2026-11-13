@@ -1044,6 +1044,29 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> getLoss(String documentId) =>
       _request('/entity/loss/$documentId');
 
+  /// Reads the exact positions of a loss document for post-create verification.
+  Future<List<Map<String, dynamic>>> getLossPositions(String documentId) async {
+    final normalizedId = documentId.trim();
+    if (normalizedId.isEmpty) {
+      throw const MoySkladApiException(
+        'Не указан ID документа списания МойСклад.',
+      );
+    }
+    final response = await _request(
+      '/entity/loss/$normalizedId/positions?limit=100&expand=assortment,assortment.uom',
+    );
+    final rawRows = response['rows'];
+    if (rawRows is! List) {
+      throw MoySkladApiException(
+        'МойСклад вернул неожиданный формат позиций списания $normalizedId.',
+      );
+    }
+    return rawRows
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
   Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) =>
       _request('/entity/loss', method: 'POST', requestBody: payload);
 
