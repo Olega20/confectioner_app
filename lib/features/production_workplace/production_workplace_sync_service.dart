@@ -745,18 +745,25 @@ class ProductionWorkplaceSyncService {
         failedCount++;
         final message = error.toString();
         retryableFailure = retryableFailure || _isRetryableSyncError(error);
-        final needsResultCheck =
-            groupedCreateAttempted ||
-            groupedDocumentMutationAttempted ||
-            allWriteoffItems.any(
-              (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
-            ) ||
-            ((groupedResolvedDocumentId != null || linkedWriteoffIds.isNotEmpty) &&
-                error is MoySkladApiException &&
-                (error.statusCode == null ||
-                    error.statusCode == 404 ||
-                    error.statusCode == 429 ||
-                    error.statusCode! >= 500));
+        final definitiveCreateRejection = groupedCreateAttempted &&
+            groupedResolvedDocumentId == null &&
+            error is MoySkladApiException &&
+            error.statusCode != null &&
+            error.statusCode! >= 400 &&
+            error.statusCode! < 500 &&
+            error.statusCode != 429;
+        final needsResultCheck = !definitiveCreateRejection &&
+            (groupedCreateAttempted ||
+                groupedDocumentMutationAttempted ||
+                allWriteoffItems.any(
+                  (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
+                ) ||
+                ((groupedResolvedDocumentId != null || linkedWriteoffIds.isNotEmpty) &&
+                    error is MoySkladApiException &&
+                    (error.statusCode == null ||
+                        error.statusCode == 404 ||
+                        error.statusCode == 429 ||
+                        error.statusCode! >= 500)));
         if (needsResultCheck) retryableFailure = true;
         // A transient 404 after asynchronous creation is not proof of deletion.
         final remoteWriteoffWasDeleted = allWriteoffItems.any(
