@@ -532,9 +532,19 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                           if (dialogContext.mounted) {
                             Navigator.pop(dialogContext, listName);
                           }
+                        } on DuplicateProductionTemplateNameException {
+                          if (dialogContext.mounted) {
+                            setDialogState(() {
+                              errorText = 'Это имя уже занято. Выбери другое.';
+                              controller.selection = TextSelection(
+                                baseOffset: 0,
+                                extentOffset: controller.text.length,
+                              );
+                            });
+                          }
                         } catch (error) {
                           if (dialogContext.mounted) {
-                            setDialogState(() => errorText = 'Не удалось сохранить список: $error');
+                            setDialogState(() => errorText = 'Не удалось сохранить список. Попробуй ещё раз.');
                           }
                         } finally {
                           if (dialogContext.mounted) {
