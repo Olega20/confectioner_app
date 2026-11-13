@@ -483,4 +483,58 @@ void main() {
     await Future.wait([firstRequest, secondRequest]);
     expect(firstFinished, isTrue);
   });
+
+  test('creates a posted shipment with the requested document moment', () async {
+    Map<String, dynamic>? capturedPayload;
+    Uri? capturedUri;
+    final api = MoySkladApiClient(
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        expect(method, 'POST');
+        capturedUri = uri;
+        capturedPayload = jsonDecode(body!) as Map<String, dynamic>;
+        return const MoySkladTransportResponse(
+          statusCode: 200,
+          headers: {'content-type': 'application/json'},
+          body: '{"id":"demand-1","name":"00017","applicable":true}',
+        );
+      },
+    );
+
+    final result = await api.createPostedDemand(
+      organizationId: 'org-1',
+      counterpartyId: 'agent-1',
+      storeId: 'store-1',
+      moment: DateTime(2026, 11, 13, 9, 41, 52),
+      lines: [
+        {
+          'productId': 'product-1',
+          'quantity': 2,
+          'price': 12500,
+          'vat': 20,
+          'vatEnabled': true,
+        },
+      ],
+    );
+
+    expect(capturedUri?.path, '/api/remap/1.2/entity/demand');
+    expect(capturedPayload?['applicable'], isTrue);
+    expect(capturedPayload?['moment'], '2026-11-13 09:41:00');
+    expect(capturedPayload?['organization']['meta']['href'],
+        contains('/entity/organization/org-1'));
+    expect(capturedPayload?['agent']['meta']['href'],
+        contains('/entity/counterparty/agent-1'));
+    expect(capturedPayload?['store']['meta']['href'],
+        contains('/entity/store/store-1'));
+    expect(capturedPayload?['positions'], hasLength(1));
+    expect(result['applicable'], isTrue);
+  });
+
 }
