@@ -59,6 +59,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   String? _searchError;
   String? _syncMessage;
   String? _error;
+  String? _openingPlanId;
 
   @override
   void initState() {
@@ -523,42 +524,49 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   }
 
   Future<void> _startPlan(Map<String, dynamic> plan) async {
+    if (_openingPlanId != null) return;
+    final planId = _id(plan);
+    if (planId.isEmpty) return;
+
+    // Prevent duplicate routes while stores or the production form are loading.
+    setState(() => _openingPlanId = planId);
     try {
       await _ensureStores();
+      if (!mounted) return;
+      if (_stores.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('В МойСклад не найден склад для технологической операции.'),
+          ),
+        );
+        return;
+      }
+      final item = _templateItem(plan);
+      final template = <String, dynamic>{
+        'template_type': 'production',
+        'name': plan['name']?.toString() ?? 'Производство',
+        'items': [
+          {
+            ...item,
+            'config_json': jsonEncode(item['config']),
+          },
+        ],
+      };
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => ProductionEntryPage(template: template),
+        ),
+      );
+      if (mounted) await _load();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось загрузить склады: $error')),
+          SnackBar(content: Text('Не удалось открыть техкарту: $error')),
         );
       }
-      return;
+    } finally {
+      if (mounted) setState(() => _openingPlanId = null);
     }
-    if (!mounted) return;
-    if (_stores.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('В МойСклад не найден склад для технологической операции.'),
-        ),
-      );
-      return;
-    }
-    final item = _templateItem(plan);
-    final template = <String, dynamic>{
-      'template_type': 'production',
-      'name': plan['name']?.toString() ?? 'Производство',
-      'items': [
-        {
-          ...item,
-          'config_json': jsonEncode(item['config']),
-        },
-      ],
-    };
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ProductionEntryPage(template: template),
-      ),
-    );
-    if (mounted) await _load();
   }
 
   Future<void> _toggleSelected(Map<String, dynamic> plan) async {
@@ -778,9 +786,21 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     final selected = _selectedIds.contains(id);
     return Card(
       child: ListTile(
-        leading: selected
-            ? const CircleAvatar(child: Icon(Icons.check))
-            : const CircleAvatar(child: Icon(Icons.receipt_long_outlined)),
+        leading: _openingPlanId == id
+            ? const SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              )
+            : selected
+                ? const CircleAvatar(child: Icon(Icons.check))
+                : const CircleAvatar(child: Icon(Icons.receipt_long_outlined)),
         title: Text(plan['name']?.toString() ?? 'Без названия'),
         subtitle: (plan['code']?.toString() ?? '').isNotEmpty ||
                 (_favoriteStockLabels[id]?.isNotEmpty ?? false)
@@ -815,9 +835,11 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
           ],
         ),
         onLongPress: () => _toggleSelected(plan),
-        onTap: _selectedIds.isNotEmpty
-            ? () => _toggleSelected(plan)
-            : () => _startPlan(plan),
+        onTap: _openingPlanId != null
+            ? null
+            : _selectedIds.isNotEmpty
+                ? () => _toggleSelected(plan)
+                : () => _startPlan(plan),
       ),
     );
   }
