@@ -819,7 +819,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         // network is available; the worker still verifies MoySklad itself.
         unawaited(
           ProductionWorkplaceNotifications.instance
-              .enqueueSyncAll()
+              .enqueueSyncScope(_isWriteoff ? 'writeoff' : 'production')
               .catchError((Object _) {}),
         );
         ScaffoldMessenger.of(context).showSnackBar(
