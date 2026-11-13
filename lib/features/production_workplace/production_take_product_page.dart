@@ -314,7 +314,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось создать отгрузку: $error')),
+          SnackBar(content: Text('Не удалось подтвердить создание отгрузки: $error. Если произошёл обрыв связи или таймаут, сначала обнови историю и проверь МойСклад, чтобы не создать дубль.')),
         );
       }
     } finally {
