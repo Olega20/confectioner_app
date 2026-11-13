@@ -493,28 +493,26 @@ class ProductionWorkplaceNotifications {
       _ => _pendingNotificationId,
     };
     final title = switch (scope) {
-      'production' => 'Работы отправлены',
+      'production' => 'Техоперации отправлены',
       'writeoff' => 'Списания отправлены',
-      _ => 'Работы отправлены',
+      _ => 'Синхронизация завершена',
     };
     final subject = switch (scope) {
-      'production' => 'работ',
+      'production' => 'техопераций',
       'writeoff' => 'списаний',
-      _ => 'работ',
+      _ => 'операций',
     };
     await _notifications.show(
       id: notificationId,
       title: title,
       body: sent > 0
           ? 'Передано: $sent $subject.'
-          : scope == null
-              ? 'Новых работ для отправки нет.'
-              : 'Новых работ для отправки нет.',
+          : 'Новых операций для отправки нет.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'production_workplace_sync',
           'Синхронизация производства',
-          channelDescription: 'Состояние передачи работ и списаний в МойСклад',
+          channelDescription: 'Состояние передачи техопераций и списаний в МойСклад',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
           autoCancel: true,
@@ -568,6 +566,22 @@ class ProductionWorkplaceNotifications {
   Future<void> clearMismatchNotification(int itemId) async {
     await _initializeNotifications();
     await _notifications.cancel(id: _mismatchNotificationId + itemId);
+  }
+
+  Future<void> enqueueSyncScope(String scope) async {
+    if (scope != 'production' && scope != 'writeoff') {
+      throw ArgumentError.value(scope, 'scope', 'Expected production or writeoff');
+    }
+    await initializeBackgroundTasks();
+    final isWriteoff = scope == 'writeoff';
+    try {
+      await Workmanager().registerOneOffTask(
+        'production-sync-from-entry-$scope',
+        isWriteoff ? _writeoffSyncTaskName : _productionSyncTaskName,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingWorkPolicy.keep,
+      );
+    } catch (_) {}
   }
 
   Future<void> enqueueSyncAll() async {
