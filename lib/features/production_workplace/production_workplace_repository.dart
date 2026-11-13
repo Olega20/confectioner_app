@@ -5,6 +5,16 @@ import 'package:sqflite/sqflite.dart';
 import '../../data/database_helper.dart';
 import 'production_item_sync_status.dart';
 
+/// Thrown when a template name is already used for the same template type.
+class DuplicateProductionTemplateNameException implements Exception {
+  const DuplicateProductionTemplateNameException(this.name);
+
+  final String name;
+
+  @override
+  String toString() => 'Template name already exists: $name';
+}
+
 /// Local-first storage for the production workplace.
 ///
 /// The template tables are deliberately separate from dated records. Updating
@@ -216,6 +226,16 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final now = _now();
     return db.transaction((txn) async {
+      final duplicate = await txn.query(
+        'production_templates',
+        columns: ['id'],
+        where: 'name = ? AND template_type = ? AND (? IS NULL OR id != ?)',
+        whereArgs: [name.trim(), templateType, id, id],
+        limit: 1,
+      );
+      if (duplicate.isNotEmpty) {
+        throw DuplicateProductionTemplateNameException(name.trim());
+      }
       final values = <String, Object?>{
         'name': name.trim(),
         'template_type': templateType,
@@ -268,6 +288,14 @@ class ProductionWorkplaceRepository {
       }
       await batch.commit(noResult: true);
       return templateId;
+    }).catchError((Object error) {
+      if (error is DatabaseException &&
+          error.toString().contains(
+            'UNIQUE constraint failed: production_templates.name, production_templates.template_type',
+          )) {
+        throw DuplicateProductionTemplateNameException(name.trim());
+      }
+      throw error;
     });
   }
 
