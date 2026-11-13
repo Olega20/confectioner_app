@@ -29,8 +29,8 @@
 ## 4. Проверки и GitHub Actions
 
 - Для каждого изменения запускать релевантные тесты; перед завершением задачи выполнять `flutter analyze` и полный `flutter test --reporter expanded --timeout 30s`, если пользователь не ограничил объём проверки.
-- GitHub Actions на `ai/batch-development` выполняет `flutter pub get`, `flutter analyze --no-fatal-infos`, полный набор тестов, сборку debug APK и загрузку артефакта.
-- После успешной основной job workflow может выполнить отдельную сборку подписанного release APK при наличии GitHub Secrets.
+- GitHub Actions на `ai/batch-development` выполняет только `flutter pub get`, `flutter analyze --no-fatal-infos` и полный набор `flutter test --reporter expanded --timeout 30s`.
+- APK не собирать и не загружать автоматически. Собирать APK (debug или release) только по отдельному прямому запросу пользователя.
 - Не считать проверку успешной по промежуточному статусу. Сверять завершённый run с точным HEAD SHA и проверять conclusion каждой нужной job.
 - Не утверждать, что APK готов или загружен, пока артефакт не подтверждён.
 - Для локальных действий давать команды Windows PowerShell.
