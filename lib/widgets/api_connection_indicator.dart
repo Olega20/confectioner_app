@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../app_navigation.dart';
 import '../features/moysklad/moysklad_api_client.dart';
 
 enum _ApiConnectionState { checking, offline, apiUnavailable, connected }
@@ -102,33 +101,25 @@ class _ApiConnectionIndicatorOverlayState
           'Связь с МойСклад API установлена',
         ),
     };
-    final canPop = appNavigatorKey.currentState?.canPop() ?? false;
-    final top = MediaQuery.paddingOf(context).top + 21;
-
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
         Positioned(
-          left: canPop ? 56 : 2,
-          top: top,
+          top: 0,
+          left: 0,
+          right: 0,
           child: IgnorePointer(
             child: Semantics(
               label: description,
               child: Container(
-                width: 12,
-                height: 12,
+                height: 3,
                 decoration: BoxDecoration(
                   color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.surface,
-                    width: 1.5,
-                  ),
                   boxShadow: const [
                     BoxShadow(
                       color: Colors.black26,
-                      blurRadius: 3,
+                      blurRadius: 2,
                       offset: Offset(0, 1),
                     ),
                   ],
