@@ -665,8 +665,7 @@ void main() {
     expect(createRequests, 1);
     expect(requestOrder.first, startsWith('POST '));
     expect(requestOrder[1], startsWith('GET '));
-    expect(requestOrder[2], endsWith('/entity/loss/loss-1/positions'));
-    expect(requestOrder, hasLength(3));
+    expect(requestOrder, hasLength(2));
     expect(
       postedPayload?['processingPlan']['meta']['href'],
       contains('/entity/processingplan/plan-napoleon'),
@@ -744,7 +743,8 @@ void main() {
     expect(lookupRequests, 0);
     expect(requestOrder.first, startsWith('POST '));
     expect(requestOrder[1], startsWith('GET '));
-    expect(requestOrder, hasLength(2));
+    expect(requestOrder[2], endsWith('/entity/loss/loss-1/positions'));
+    expect(requestOrder, hasLength(3));
     expect(createRequests, 1);
     expect(postedPayload?['positions'], hasLength(2));
     expect(
@@ -1363,7 +1363,7 @@ void main() {
     expect(other['moysklad_plan_id'], isNotEmpty);
   });
 
-  test('grouped write-off update recovers after interruption between unpost and update', () async {
+  test('blocks a second write-off update when the first result is ambiguous', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'writeoff',
@@ -1403,6 +1403,9 @@ void main() {
         required connectionTimeout,
         required requestTimeout,
       }) async {
+        if (uri.path.endsWith('/entity/loss/existing-loss/positions') && method == 'GET') {
+          return jsonResponse(200, '{"rows":[]}');
+        }
         if (uri.path.endsWith('/entity/loss/existing-loss') && method == 'GET') {
           return jsonResponse(200, documentBody());
         }
@@ -1440,15 +1443,16 @@ void main() {
     );
 
     final second = await service.syncWriteoffRecord(recordId);
-    expect(second.success, isTrue);
-    expect(applicable, isTrue);
+    expect(second.success, isFalse);
+    expect(second.retryable, isTrue);
+    expect(applicable, isFalse);
     expect(unpostCount, 1);
-    expect(updateCount, 2);
-    expect(postCount, 1);
+    expect(updateCount, 1);
+    expect(postCount, 0);
     final recovered = (await repository.getRecordById(recordId))!;
     expect(
       (recovered['items'] as List).cast<Map>().map((item) => item['sync_status']),
-      everyElement('synced'),
+      everyElement('pending_check'),
     );
   });
 
