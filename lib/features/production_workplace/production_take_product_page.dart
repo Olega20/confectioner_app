@@ -528,7 +528,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                                           _priceTypeId.isEmpty ||
                                           _effectiveStoreId == null
                                       ? null
-                                      : _sendOrder,
+                                      : _createShipment,
                                   icon: _sending
                                       ? const SizedBox(
                                           width: 18,
@@ -536,7 +536,7 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                                           child: CircularProgressIndicator(strokeWidth: 2),
                                         )
                                       : const Icon(Icons.send_outlined),
-                                  label: Text(_sending ? 'Создание заказа…' : 'Отправить заказ'),
+                                  label: Text(_sending ? 'Создание отгрузки…' : 'Создать отгрузку'),
                                 ),
                               ),
                             ],
