@@ -4,6 +4,10 @@ import 'dart:convert';
 class ProductionCalendarQuantityReconciliation {
   const ProductionCalendarQuantityReconciliation._();
 
+  /// Quantities are displayed with at most three fractional digits.
+  /// Compare at the same precision to avoid reporting invisible differences.
+  static const int _quantityDecimalPlaces = 3;
+
   static Map<String, dynamic> decodeConfig(Object? value) {
     try {
       final decoded = jsonDecode(value?.toString() ?? '{}');
@@ -12,13 +16,22 @@ class ProductionCalendarQuantityReconciliation {
     return <String, dynamic>{};
   }
 
-  static String formatQuantity(Object? quantity, Object? unit) {
+  static double _roundedQuantity(Object? quantity) {
     final value = quantity is num
         ? quantity.toDouble()
         : double.tryParse('$quantity') ?? 0;
-    final formatted = (value - value.roundToDouble()).abs() < 0.000001
+    if (!value.isFinite) return 0;
+    return double.parse(value.toStringAsFixed(_quantityDecimalPlaces));
+  }
+
+  static String formatQuantity(Object? quantity, Object? unit) {
+    final value = _roundedQuantity(quantity);
+    final formatted = value == value.roundToDouble()
         ? value.round().toString()
-        : value.toStringAsFixed(3).replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+        : value
+            .toStringAsFixed(_quantityDecimalPlaces)
+            .replaceFirst(RegExp(r'0+$'), '')
+            .replaceFirst(RegExp(r'\\.$'), '');
     return '$formatted ${unit?.toString() ?? ''}'.trim();
   }
 
@@ -69,6 +82,7 @@ class ProductionCalendarQuantityReconciliation {
         (remoteProduct['quantity'] as num?)?.toDouble() ??
             double.tryParse(remoteProduct['quantity']?.toString() ?? '') ??
             0;
-    return (expectedQuantity - remoteQuantity).abs() > 0.000001;
+    return _roundedQuantity(expectedQuantity) !=
+        _roundedQuantity(remoteQuantity);
   }
 }
