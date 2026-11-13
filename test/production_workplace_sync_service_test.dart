@@ -192,10 +192,10 @@ void main() {
     );
   });
 
-  test('new document visibility wait defaults to one second', () {
+  test('new document visibility wait defaults to five seconds', () {
     expect(
       ProductionWorkplaceSyncService.defaultCreationVisibilityDelay,
-      const Duration(seconds: 1),
+      const Duration(seconds: 5),
     );
   });
 
@@ -537,6 +537,20 @@ void main() {
             },
           }));
         }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-independent/positions')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': [
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar'}},
+                'quantity': 2,
+              },
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour'}},
+                'quantity': 3,
+              },
+            ],
+          }));
+        }
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-independent')) {
           return jsonResponse(200, jsonEncode({
             'id': 'loss-independent',
@@ -651,7 +665,8 @@ void main() {
     expect(createRequests, 1);
     expect(requestOrder.first, startsWith('POST '));
     expect(requestOrder[1], startsWith('GET '));
-    expect(requestOrder, hasLength(2));
+    expect(requestOrder[2], endsWith('/entity/loss/loss-1/positions'));
+    expect(requestOrder, hasLength(3));
     expect(
       postedPayload?['processingPlan']['meta']['href'],
       contains('/entity/processingplan/plan-napoleon'),
@@ -701,6 +716,11 @@ void main() {
             }),
           );
         }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-1/positions')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': postedPayload?['positions'] ?? const [],
+          }));
+        }
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-1')) {
           return jsonResponse(200, jsonEncode({
             'id': 'loss-1',
@@ -731,6 +751,86 @@ void main() {
       (await repository.getRecordById(recordId))!['items']
           .cast<Map>()
           .map((item) => item['sync_status']),
+      everyElement('synced'),
+    );
+  });
+
+  test('persists the created loss ID and never POSTs again when visibility verification is delayed', () async {
+    final recordId = await createWriteoffRecord();
+    var createRequests = 0;
+    var documentReads = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          createRequests++;
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-created-once',
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-created-once',
+              'type': 'loss',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-created-once')) {
+          documentReads++;
+          if (documentReads == 1) {
+            return jsonResponse(404, '{"message":"Not visible yet"}');
+          }
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-created-once',
+            'externalCode': 'lzakup-workplace-$recordId-writeoff',
+            'applicable': true,
+          }));
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-created-once/positions')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': [
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar'}},
+                'quantity': 2,
+              },
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour'}},
+                'quantity': 3,
+              },
+            ],
+          }));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final sync = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    );
+
+    final firstAttempt = await sync.syncWriteoffRecord(recordId);
+    final afterFirstAttempt = (await repository.getRecordById(recordId))!;
+    final afterFirstItems = (afterFirstAttempt['items'] as List).cast<Map>();
+    expect(firstAttempt.success, isFalse);
+    expect(afterFirstItems.map((item) => item['moysklad_document_id']),
+        everyElement('loss-created-once'));
+    expect(afterFirstItems.map((item) => item['sync_status']),
+        everyElement('pending_check'));
+
+    final secondAttempt = await sync.syncWriteoffRecord(recordId);
+    expect(secondAttempt.success, isTrue);
+    expect(createRequests, 1);
+    expect(documentReads, 2);
+    final completed = (await repository.getRecordById(recordId))!;
+    expect(
+      (completed['items'] as List).cast<Map>().map((item) => item['sync_status']),
       everyElement('synced'),
     );
   });
@@ -805,6 +905,20 @@ void main() {
         required connectionTimeout,
         required requestTimeout,
       }) async {
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/recovered-loss/positions')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': [
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar'}},
+                'quantity': 2,
+              },
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour'}},
+                'quantity': 3,
+              },
+            ],
+          }));
+        }
         if (method == 'GET' && uri.path.endsWith('/entity/loss')) {
           return jsonResponse(200, jsonEncode({
             'rows': [{
