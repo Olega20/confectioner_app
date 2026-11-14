@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'production_quantity_rules.dart';
 import 'production_workplace_notifications.dart';
 import 'production_workplace_repository.dart';
+import 'production_workplace_sync_payload_builder.dart';
 import 'production_workplace_sync_service.dart';
 
 class ProductionRecordEditPage extends StatefulWidget {
@@ -231,10 +232,23 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         title: title,
       );
       var hasMoySkladItems = false;
+      final defaultOrganizationId = (await _repository.loadSetting(
+        'production_workplace_default_organization_id',
+      ))?.toString() ?? '';
       for (var index = 0; index < _items.length; index++) {
         final item = _items[index];
         final config = _decodeConfig(item['config_json']);
         if (isProcessing) config['sourceQuantity'] = sourceQuantity;
+        if (item['item_type'] == 'writeoff' &&
+            config['needsMoySklad'] != false &&
+            config['_writeoffSnapshot'] is Map) {
+          config['_writeoffSnapshot'] =
+              ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+            item: {...item, 'quantity': quantities[index]},
+            config: config,
+            defaultOrganizationId: defaultOrganizationId,
+          );
+        }
         final needsMoySklad = config['needsMoySklad'] != false &&
             item['item_type'] != 'manual';
         final hasLinkedDocument =
