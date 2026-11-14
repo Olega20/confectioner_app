@@ -46,8 +46,8 @@ class ProductionEntrySaveCoordinator {
 
     final recordIds = <int>[];
     if (recordType == 'production' && persistedItems.length > 1) {
-      // Production and write-off list items are independent calendar
-      // operations and must be sent to MoySklad as separate documents.
+      // Production list items are independent calendar operations. Write-off
+      // lists remain one calendar operation and are grouped later by warehouse.
       for (final item in persistedItems) {
         recordIds.add(await _repository.createRecord(
           workDate: workDate,
