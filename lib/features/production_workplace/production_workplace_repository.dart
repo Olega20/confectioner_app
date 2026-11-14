@@ -867,6 +867,19 @@ class ProductionWorkplaceRepository {
     }
   }
 
+  Future<void> updateRecordItemConfig({
+    required int itemId,
+    required Map<String, dynamic> config,
+  }) async {
+    final db = await _databaseHelper.database;
+    await db.update(
+      'production_record_items',
+      {'config_json': jsonEncode(config)},
+      where: 'id = ?',
+      whereArgs: [itemId],
+    );
+  }
+
   Future<void> updateRecordItem({
     required int itemId,
     required double quantity,
