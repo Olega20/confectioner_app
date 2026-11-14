@@ -505,6 +505,32 @@ class ProductionWorkplaceSyncService {
           config['needsMoySklad'] != false &&
           item['id'] is int;
     }).toList();
+
+    // Upgrade legacy, not-yet-sent rows to the snapshot model before the
+    // first new POST. Existing linked documents and ambiguous in-flight POSTs
+    // retain their legacy externalCode and recovery path.
+    for (final item in writeoffItems) {
+      final config = _decodeMap(item['config_json']);
+      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      if (config['_writeoffSnapshot'] is Map ||
+          _text(item['moysklad_document_id']).isNotEmpty ||
+          status.isInFlight ||
+          status == ProductionItemSyncStatus.deleted) {
+        continue;
+      }
+      config['_writeoffSnapshot'] =
+          ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+        item: item,
+        config: config,
+        defaultOrganizationId: defaultOrganizationId,
+      );
+      await _repository.updateRecordItemConfig(
+        itemId: item['id'] as int,
+        config: config,
+      );
+      item['config_json'] = jsonEncode(config);
+    }
+
     final writeoffGroups = <String, List<Map<String, dynamic>>>{};
     for (final item in writeoffItems) {
       final config = _decodeMap(item['config_json']);
