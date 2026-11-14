@@ -457,34 +457,48 @@ class ProductionWorkplaceSyncService {
     );
 
     var sentCount = 0;
+    var verifiedWriteoffPositionCount = 0;
     var skippedCount = 0;
     var failedCount = 0;
     var retryableFailure = false;
     final errors = <String>[];
     final groupedWriteoffItemIds = <int>{};
 
-    // A write-off record is represented by one MoySklad loss document with
-    // multiple positions. Keep legacy records with several linked documents
-    // on the old path to avoid orphaning already-created documents.
-    final allWriteoffItems = items.where((item) {
+    // New write-off entries are immutable snapshots. Group them by both
+    // warehouse and organization: a MoySklad loss document can reference only
+    // one of each. Legacy entries without snapshots retain their old grouping
+    // and correlation key so already-created documents are not orphaned.
+    final writeoffItems = items.where((item) {
       final config = _decodeMap(item['config_json']);
       return _text(item['item_type']) == 'writeoff' &&
           config['needsMoySklad'] != false &&
           item['id'] is int;
     }).toList();
-    final linkedWriteoffIds = allWriteoffItems
-        .map((item) => _text(item['moysklad_document_id']))
-        .where((id) => id.isNotEmpty)
-        .toSet();
-    final hasWriteoffChanges = allWriteoffItems.any((item) {
-      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      return _text(item['moysklad_document_id']).isEmpty || status.needsSync;
-    });
-    final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
-        linkedWriteoffIds.length <= 1 &&
-        hasWriteoffChanges;
+    final writeoffGroups = <String, List<Map<String, dynamic>>>{};
+    for (final item in writeoffItems) {
+      final config = _decodeMap(item['config_json']);
+      final storeId = _text(config['productsStoreId']);
+      final organizationId = _text(config['organizationId']).isNotEmpty
+          ? _text(config['organizationId'])
+          : defaultOrganizationId;
+      final key = '$storeId|$organizationId';
+      (writeoffGroups[key] ??= <Map<String, dynamic>>[]).add(item);
+    }
 
-    if (canGroupWriteoffs) {
+    for (final allWriteoffItems in writeoffGroups.values) {
+      final linkedWriteoffIds = allWriteoffItems
+          .map((item) => _text(item['moysklad_document_id']))
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final hasWriteoffChanges = allWriteoffItems.any((item) {
+        final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+        return _text(item['moysklad_document_id']).isEmpty || status.needsSync;
+      });
+      final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
+          linkedWriteoffIds.length <= 1 &&
+          hasWriteoffChanges;
+
+      if (canGroupWriteoffs) {
       final writeoffIds = allWriteoffItems
           .map((item) => item['id'] as int)
           .toSet();
@@ -493,7 +507,18 @@ class ProductionWorkplaceSyncService {
       var groupedDocumentMutationAttempted = false;
       String? groupedResolvedDocumentId;
       try {
-        final groupedExternalCode = 'lzakup-workplace-$recordId-writeoff';
+        final allItemsHaveSnapshots = allWriteoffItems.every((item) {
+          final config = _decodeMap(item['config_json']);
+          return config['_writeoffSnapshot'] is Map;
+        });
+        final firstConfig = _decodeMap(allWriteoffItems.first['config_json']);
+        final groupStoreId = _text(firstConfig['productsStoreId']);
+        final groupOrganizationId = _text(firstConfig['organizationId']).isNotEmpty
+            ? _text(firstConfig['organizationId'])
+            : defaultOrganizationId;
+        final groupedExternalCode = allItemsHaveSnapshots
+            ? 'lzakup-workplace-$recordId-writeoff-store-$groupStoreId-org-$groupOrganizationId'
+            : 'lzakup-workplace-$recordId-writeoff';
         final positionPayloads = <Map<String, dynamic>>[];
         Map<String, dynamic>? payload;
         String? storeKey;
@@ -510,6 +535,34 @@ class ProductionWorkplaceSyncService {
             employeeRole: employeeRole,
             workDate: workDate,
           );
+          final snapshot = config['_writeoffSnapshot'];
+          if (snapshot is Map) {
+            final position = (itemPayload['positions'] as List).single as Map;
+            final currentStoreHref =
+                (((itemPayload['store'] as Map)['meta']) as Map)['href']?.toString() ?? '';
+            final currentOrganizationHref =
+                ((((itemPayload['organization'] as Map?)?['meta']) as Map?)?['href'])
+                    ?.toString() ?? '';
+            final currentAssortmentHref =
+                ((((position['assortment'] as Map)['meta']) as Map)['href'])
+                    ?.toString() ?? '';
+            final currentQuantity = (position['quantity'] as num?)?.toDouble();
+            final snapshotQuantity = (snapshot['quantity'] as num?)?.toDouble();
+            if (snapshot['storeHref'] != currentStoreHref ||
+                snapshot['organizationHref'] != currentOrganizationHref ||
+                snapshot['assortmentHref'] != currentAssortmentHref ||
+                currentQuantity == null ||
+                snapshotQuantity == null ||
+                (currentQuantity - snapshotQuantity).abs() >= 0.000001) {
+              throw const FormatException(
+                'Состав списания изменился после подтверждения. Отправка заблокирована; проверь сохранённые позиции.',
+              );
+            }
+          } else if (allItemsHaveSnapshots) {
+            throw const FormatException(
+              'Не найден исходный снимок позиции списания. Отправка заблокирована.',
+            );
+          }
           final currentStoreKey = jsonEncode(itemPayload['store']);
           final currentOrganizationKey = jsonEncode(itemPayload['organization']);
           if (storeKey != null && storeKey != currentStoreKey) {
@@ -741,6 +794,7 @@ class ProductionWorkplaceSyncService {
           );
         }
         sentCount++;
+        verifiedWriteoffPositionCount += allWriteoffItems.length;
       } catch (error) {
         failedCount++;
         final message = error.toString();
@@ -783,6 +837,7 @@ class ProductionWorkplaceSyncService {
           );
         }
       }
+    }
     }
 
     for (final item in items) {
@@ -1040,9 +1095,12 @@ class ProductionWorkplaceSyncService {
       message: failedCount == 0 && !hasErrors && !hasDeleted && !hasPending
           ? (sentCount == 0
               ? 'Нет новых документов для отправки.'
-              : 'Создано или обновлено документов: $sentCount.')
+              : verifiedWriteoffPositionCount > 0
+                  ? 'Отправка подтверждена: проверено позиций списания — $verifiedWriteoffPositionCount. Документов создано или обновлено: $sentCount.'
+                  : 'Создано или обновлено документов: $sentCount.')
           : 'Обработано: $sentCount. Пропущено: $skippedCount. Ошибок этой попытки: $failedCount. Незавершённых позиций: $incompleteCount.',
       sentCount: sentCount,
+      verifiedWriteoffPositionCount: verifiedWriteoffPositionCount,
       skippedCount: skippedCount,
       failedCount: failedCount,
       errors: errors,
@@ -1062,11 +1120,13 @@ class ProductionSyncResult {
     required this.failedCount,
     this.errors = const [],
     this.retryable = false,
+    this.verifiedWriteoffPositionCount = 0,
   });
 
   final bool success;
   final String message;
   final int sentCount;
+  final int verifiedWriteoffPositionCount;
   final int skippedCount;
   final int failedCount;
   final List<String> errors;
