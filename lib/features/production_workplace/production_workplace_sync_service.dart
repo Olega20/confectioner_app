@@ -506,9 +506,24 @@ class ProductionWorkplaceSyncService {
           item['id'] is int;
     }).toList();
 
-    // Upgrade legacy, not-yet-sent rows to the snapshot model before the
-    // first new POST. Existing linked documents and ambiguous in-flight POSTs
-    // retain their legacy externalCode and recovery path.
+    // Upgrade legacy, not-yet-sent mixed-warehouse rows before their first
+    // split POST. Single-warehouse legacy rows and linked/in-flight documents
+    // retain their existing correlation key and recovery path.
+    final legacyUnlinkedGroupKeys = writeoffItems.where((item) {
+      final config = _decodeMap(item['config_json']);
+      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      return config['_writeoffSnapshot'] is! Map &&
+          _text(item['moysklad_document_id']).isEmpty &&
+          !status.isInFlight &&
+          status != ProductionItemSyncStatus.deleted;
+    }).map((item) {
+      final config = _decodeMap(item['config_json']);
+      return jsonEncode([
+        _text(config['productsStoreId']),
+        _writeoffOrganizationId(config, defaultOrganizationId),
+      ]);
+    }).toSet();
+    if (legacyUnlinkedGroupKeys.length > 1) {
     for (final item in writeoffItems) {
       final config = _decodeMap(item['config_json']);
       final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
@@ -529,6 +544,7 @@ class ProductionWorkplaceSyncService {
         config: config,
       );
       item['config_json'] = jsonEncode(config);
+    }
     }
 
     final writeoffGroups = <String, List<Map<String, dynamic>>>{};
