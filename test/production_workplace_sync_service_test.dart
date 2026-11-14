@@ -227,9 +227,21 @@ void main() {
       'organization-main',
     );
     final items = writeoffItems();
-    final secondConfig = Map<String, dynamic>.from(items[1]['config'] as Map);
-    secondConfig['productsStoreId'] = 'store-second';
-    items[1]['config'] = secondConfig;
+    final thirdItem = Map<String, dynamic>.from(items.first);
+    thirdItem
+      ..['item_name'] = 'Масло'
+      ..['moysklad_plan_id'] = 'product-oil'
+      ..['quantity'] = 4;
+    final thirdConfig = Map<String, dynamic>.from(thirdItem['config'] as Map);
+    thirdConfig
+      ..['productsStoreId'] = 'store-second'
+      ..['sourceMeta'] = {
+        'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-oil',
+        'type': 'product',
+        'mediaType': 'application/json',
+      };
+    thirdItem['config'] = thirdConfig;
+    items.add(thirdItem);
     final recordIds = await ProductionEntrySaveCoordinator(repository: repository).save(
       workDate: '2026-11-10',
       recordType: 'writeoff',
@@ -244,7 +256,7 @@ void main() {
     final recordId = recordIds.single;
     final savedRecord = (await repository.getRecordById(recordId))!;
     final savedItems = (savedRecord['items'] as List).cast<Map>();
-    expect(savedItems, hasLength(2));
+    expect(savedItems, hasLength(3));
     expect(
       savedItems.map((item) => (jsonDecode(item['config_json'] as String) as Map)['_writeoffSnapshot']),
       everyElement(isA<Map>()),
@@ -318,9 +330,9 @@ void main() {
 
     expect(result.success, isTrue);
     expect(result.sentCount, 2);
-    expect(result.verifiedWriteoffPositionCount, 2);
+    expect(result.verifiedWriteoffPositionCount, 3);
     expect(created, hasLength(2));
-    expect(created['loss-main']!['positions'], hasLength(1));
+    expect(created['loss-main']!['positions'], hasLength(2));
     expect(created['loss-second']!['positions'], hasLength(1));
     final saved = (await repository.getRecordById(recordId))!;
     final savedItems = (saved['items'] as List).cast<Map>();
