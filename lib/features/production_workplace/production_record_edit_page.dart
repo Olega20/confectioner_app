@@ -254,7 +254,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                 .split('/')
                 .where((part) => part.isNotEmpty)
                 .toList();
-            if (parts.isNotEmpty) snapshotOrganizationId = parts.last;
+            snapshotOrganizationId = parts.isEmpty ? '' : parts.last;
           }
           config['_writeoffSnapshot'] =
               ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
