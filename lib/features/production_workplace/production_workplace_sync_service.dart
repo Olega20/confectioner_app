@@ -481,7 +481,7 @@ class ProductionWorkplaceSyncService {
       final organizationId = _text(config['organizationId']).isNotEmpty
           ? _text(config['organizationId'])
           : defaultOrganizationId;
-      final key = '$storeId|$organizationId';
+      final key = jsonEncode([storeId, organizationId]);
       (writeoffGroups[key] ??= <Map<String, dynamic>>[]).add(item);
     }
 
@@ -502,6 +502,20 @@ class ProductionWorkplaceSyncService {
         final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
         return _text(item['moysklad_document_id']).isEmpty || status.needsSync;
       });
+      if (isSnapshotGroup && linkedWriteoffIds.length > 1) {
+        failedCount++;
+        const message =
+            'Позиции одного склада привязаны к разным документам МойСклад. Автоматическое объединение заблокировано.';
+        errors.add('Списание: $message');
+        for (final itemId in writeoffIds) {
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'error',
+            error: message,
+          );
+        }
+        continue;
+      }
       final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
           linkedWriteoffIds.length <= 1 &&
           hasWriteoffChanges;
