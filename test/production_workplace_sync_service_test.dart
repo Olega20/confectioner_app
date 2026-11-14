@@ -206,18 +206,7 @@ void main() {
         'productsStoreId': 'store-second',
       },
     };
-    final items = sourceItems.map((raw) {
-      final item = Map<String, dynamic>.from(raw);
-      final config = Map<String, dynamic>.from(item['config'] as Map);
-      config['_writeoffSnapshot'] =
-          ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
-        item: item,
-        config: config,
-        defaultOrganizationId: 'organization-main',
-      );
-      item['config'] = config;
-      return item;
-    }).toList();
+    final items = sourceItems;
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'writeoff',
