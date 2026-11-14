@@ -746,6 +746,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         employeeRole: _employeeRole,
         items: items,
         hasMoySkladItems: hasMoySkladItems,
+        defaultOrganizationId: (await _repository.loadSetting(
+          'production_workplace_default_organization_id',
+        ))?.toString() ?? '',
       );
 
       if (hasMoySkladItems) {
