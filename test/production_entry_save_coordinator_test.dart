@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -60,7 +62,7 @@ void main() {
     expect(second['sync_status'], 'not_required');
   });
 
-  test('persists each write-off list item as a separate calendar record', () async {
+  test('persists a write-off list as one calendar record with all item snapshots', () async {
     final ids = await coordinator.save(
       workDate: '2026-11-12',
       recordType: 'writeoff',
@@ -76,7 +78,15 @@ void main() {
           'quantity': 3,
           'quantity_unit': 'кг',
           'sync_status': 'local',
-          'config': {'needsMoySklad': true},
+          'config': {
+            'needsMoySklad': true,
+            'productsStoreId': 'store-main',
+            'sourceMeta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour',
+              'type': 'product',
+              'mediaType': 'application/json',
+            },
+          },
         },
         {
           'item_type': 'writeoff',
@@ -85,22 +95,37 @@ void main() {
           'quantity': 2,
           'quantity_unit': 'кг',
           'sync_status': 'local',
-          'config': {'needsMoySklad': true},
+          'config': {
+            'needsMoySklad': true,
+            'productsStoreId': 'store-main',
+            'sourceMeta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar',
+              'type': 'product',
+              'mediaType': 'application/json',
+            },
+          },
         },
       ],
     );
 
-    expect(ids, hasLength(2));
-    final first = (await repository.getRecordById(ids.first))!;
-    final second = (await repository.getRecordById(ids.last))!;
-    expect(first['record_type'], 'writeoff');
-    expect(second['record_type'], 'writeoff');
-    expect(first['title'], 'Мука');
-    expect(second['title'], 'Сахар');
-    expect((first['items'] as List), hasLength(1));
-    expect((second['items'] as List), hasLength(1));
-    expect(first['sync_status'], 'local');
-    expect(second['sync_status'], 'local');
+    expect(ids, hasLength(1));
+    final record = (await repository.getRecordById(ids.single))!;
+    expect(record['record_type'], 'writeoff');
+    expect(record['title'], 'Списание за смену');
+    final savedItems = (record['items'] as List).cast<Map>();
+    expect(savedItems, hasLength(2));
+    expect(savedItems.map((item) => item['item_name']), ['Мука', 'Сахар']);
+    for (final item in savedItems) {
+      final config = Map<String, dynamic>.from(
+        (item['config_json'] as String).isEmpty
+            ? <String, dynamic>{}
+            : (jsonDecode(item['config_json'] as String) as Map),
+      );
+      expect(config['_writeoffSnapshot'], isA<Map>());
+      expect(config['_writeoffSnapshot']['version'], 1);
+      expect(config['_writeoffSnapshot']['storeHref'], contains('store-main'));
+    }
+    expect(record['sync_status'], 'local');
   });
 
   test('keeps processing as one multi-output record', () async {
