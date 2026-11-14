@@ -262,6 +262,8 @@ void main() {
           return jsonResponse(200, jsonEncode({
             'id': id,
             'externalCode': created[id]!['externalCode'],
+            'store': created[id]!['store'],
+            'organization': created[id]!['organization'],
             'applicable': true,
             'meta': {
               'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/$id',
