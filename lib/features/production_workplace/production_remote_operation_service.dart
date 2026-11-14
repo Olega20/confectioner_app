@@ -45,10 +45,28 @@ class ProductionRemoteOperationService {
     }
     final itemCode = 'lzakup-workplace-$recordId-$itemId';
     if (_text(item['item_type']) == 'writeoff') {
-      return {
+      final config = _decodeMap(item['config_json']);
+      final snapshot = config['_writeoffSnapshot'];
+      final codes = <String>{
         itemCode,
         'lzakup-workplace-$recordId-writeoff',
       };
+      if (snapshot is Map) {
+        final storeId = _text(config['productsStoreId']);
+        final organizationHref = _text(snapshot['organizationHref']);
+        final organizationParts = organizationHref
+            .split('/')
+            .where((part) => part.isNotEmpty)
+            .toList();
+        final organizationId =
+            organizationParts.isEmpty ? '' : organizationParts.last;
+        if (storeId.isNotEmpty) {
+          codes.add(
+            'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId',
+          );
+        }
+      }
+      return codes;
     }
     return {itemCode};
   }
