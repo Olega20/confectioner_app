@@ -101,15 +101,6 @@ void main() {
     return ids.single;
   }
 
-  Future<int> createLegacyWriteoffRecord() => repository.createRecord(
-        workDate: '2026-11-10',
-        recordType: 'writeoff',
-        title: 'Старое списание',
-        employeeName: 'Тест',
-        employeeRole: 'Кондитер',
-        items: writeoffItems(),
-      );
-
   MoySkladTransportResponse jsonResponse(
     int statusCode,
     String body,
@@ -235,23 +226,28 @@ void main() {
       'production_workplace_default_organization_id',
       'organization-main',
     );
-    final items = snapshotWriteoffItems();
+    final items = writeoffItems();
     final secondConfig = Map<String, dynamic>.from(items[1]['config'] as Map);
     secondConfig['productsStoreId'] = 'store-second';
-    secondConfig['_writeoffSnapshot'] =
-        ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
-      item: items[1],
-      config: secondConfig,
-      defaultOrganizationId: 'organization-main',
-    );
     items[1]['config'] = secondConfig;
-    final recordId = await repository.createRecord(
+    final recordIds = await ProductionEntrySaveCoordinator(repository: repository).save(
       workDate: '2026-11-10',
       recordType: 'writeoff',
-      title: 'Списание со складов',
+      templateTitle: 'Списание со складов',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
       items: items,
+      hasMoySkladItems: true,
+      defaultOrganizationId: 'organization-main',
+    );
+    expect(recordIds, hasLength(1));
+    final recordId = recordIds.single;
+    final savedRecord = (await repository.getRecordById(recordId))!;
+    final savedItems = (savedRecord['items'] as List).cast<Map>();
+    expect(savedItems, hasLength(2));
+    expect(
+      savedItems.map((item) => (jsonDecode(item['config_json'] as String) as Map)['_writeoffSnapshot']),
+      everyElement(isA<Map>()),
     );
 
     final created = <String, Map<String, dynamic>>{};
@@ -1480,7 +1476,7 @@ void main() {
       title: 'Групповое списание',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
-      items: writeoffItems().map((item) => {
+      items: snapshotWriteoffItems().map((item) => {
         ...item,
         'moysklad_document_id': 'existing-loss',
         'sync_status': 'pending_update',
@@ -1875,7 +1871,7 @@ void main() {
       title: 'Списание',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
-      items: writeoffItems().map((item) => {
+      items: snapshotWriteoffItems().map((item) => {
         ...item,
         'moysklad_document_id': 'foreign-loss',
         'sync_status': 'pending_update',
