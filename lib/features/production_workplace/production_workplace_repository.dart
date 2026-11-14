@@ -229,8 +229,12 @@ class ProductionWorkplaceRepository {
       final duplicate = await txn.query(
         'production_templates',
         columns: ['id'],
-        where: 'name = ? AND template_type = ? AND (? IS NULL OR id != ?)',
-        whereArgs: [name.trim(), templateType, id, id],
+        where: id == null
+            ? 'name = ? COLLATE NOCASE AND template_type = ?'
+            : 'name = ? COLLATE NOCASE AND template_type = ? AND id != ?',
+        whereArgs: id == null
+            ? [name.trim(), templateType]
+            : [name.trim(), templateType, id],
         limit: 1,
       );
       if (duplicate.isNotEmpty) {
