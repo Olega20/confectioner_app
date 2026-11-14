@@ -1,4 +1,5 @@
 import 'production_workplace_repository.dart';
+import 'production_workplace_sync_payload_builder.dart';
 
 /// Persists the entry workflow as one or more local calendar records.
 class ProductionEntrySaveCoordinator {
@@ -18,17 +19,36 @@ class ProductionEntrySaveCoordinator {
     required String employeeRole,
     required List<Map<String, dynamic>> items,
     required bool hasMoySkladItems,
+    String defaultOrganizationId = '',
   }) async {
     if (items.isEmpty) {
       throw ArgumentError.value(items, 'items', 'Must not be empty');
     }
 
+    final persistedItems = items.map((rawItem) {
+      final item = Map<String, dynamic>.from(rawItem);
+      if (recordType == 'writeoff' && item['item_type'] == 'writeoff') {
+        final config = Map<String, dynamic>.from(
+          item['config'] as Map? ?? const <String, dynamic>{},
+        );
+        if (config['needsMoySklad'] != false) {
+          config['_writeoffSnapshot'] =
+              ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+            item: item,
+            config: config,
+            defaultOrganizationId: defaultOrganizationId,
+          );
+        }
+        item['config'] = config;
+      }
+      return item;
+    }).toList();
+
     final recordIds = <int>[];
-    if ((recordType == 'production' || recordType == 'writeoff') &&
-        items.length > 1) {
+    if (recordType == 'production' && persistedItems.length > 1) {
       // Production and write-off list items are independent calendar
       // operations and must be sent to MoySklad as separate documents.
-      for (final item in items) {
+      for (final item in persistedItems) {
         recordIds.add(await _repository.createRecord(
           workDate: workDate,
           recordType: recordType,
@@ -53,7 +73,7 @@ class ProductionEntrySaveCoordinator {
                 : templateTitle,
         employeeName: employeeName,
         employeeRole: employeeRole,
-        items: items,
+        items: persistedItems,
         syncStatus: hasMoySkladItems ? 'local' : 'not_required',
       ));
     }
