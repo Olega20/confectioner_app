@@ -62,6 +62,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     super.dispose();
   }
 
+  String _text(Object? value) => value?.toString().trim() ?? '';
+
   String _dateKey(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
@@ -242,11 +244,23 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         if (item['item_type'] == 'writeoff' &&
             config['needsMoySklad'] != false &&
             config['_writeoffSnapshot'] is Map) {
+          final previousSnapshot = config['_writeoffSnapshot'];
+          var snapshotOrganizationId = defaultOrganizationId;
+          if (_text(config['organizationId']).isEmpty &&
+              previousSnapshot is Map) {
+            final organizationHref =
+                previousSnapshot['organizationHref']?.toString() ?? '';
+            final parts = organizationHref
+                .split('/')
+                .where((part) => part.isNotEmpty)
+                .toList();
+            if (parts.isNotEmpty) snapshotOrganizationId = parts.last;
+          }
           config['_writeoffSnapshot'] =
               ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
             item: {...item, 'quantity': quantities[index]},
             config: config,
-            defaultOrganizationId: defaultOrganizationId,
+            defaultOrganizationId: snapshotOrganizationId,
           );
         }
         final needsMoySklad = config['needsMoySklad'] != false &&
