@@ -7,6 +7,7 @@ import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
 import 'package:confectioner_app/features/production_workplace/production_item_sync_status.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
+import 'package:confectioner_app/features/production_workplace/production_workplace_sync_payload_builder.dart';
 
 void main() {
   late DatabaseHelper helper;
@@ -190,6 +191,159 @@ void main() {
       refreshedItems.firstWhere((item) => item['item_name'] == 'Киш с лососем')['sync_status'],
       'synced',
     );
+  });
+
+  test('creates one verified write-off document per warehouse from immutable snapshots', () async {
+    final sourceItems = writeoffItems();
+    sourceItems[1] = {
+      ...sourceItems[1],
+      'config': {
+        ...Map<String, dynamic>.from(sourceItems[1]['config'] as Map),
+        'productsStoreId': 'store-second',
+      },
+    };
+    final items = sourceItems.map((raw) {
+      final item = Map<String, dynamic>.from(raw);
+      final config = Map<String, dynamic>.from(item['config'] as Map);
+      config['_writeoffSnapshot'] =
+          ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+        item: item,
+        config: config,
+        defaultOrganizationId: 'organization-main',
+      );
+      item['config'] = config;
+      return item;
+    }).toList();
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Списание со складов',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: items,
+    );
+
+    final created = <String, Map<String, dynamic>>{};
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          final payload = Map<String, dynamic>.from(jsonDecode(body as String) as Map);
+          final storeHref = ((payload['store'] as Map)['meta'] as Map)['href'] as String;
+          final id = storeHref.endsWith('store-main') ? 'loss-main' : 'loss-second';
+          created[id] = payload;
+          return jsonResponse(200, jsonEncode({
+            'id': id,
+            'externalCode': payload['externalCode'],
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/$id',
+              'type': 'loss',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        final id = uri.path.contains('loss-main')
+            ? 'loss-main'
+            : uri.path.contains('loss-second')
+                ? 'loss-second'
+                : '';
+        if (method == 'GET' && id.isNotEmpty && uri.path.endsWith('/positions')) {
+          final positions = (created[id]!['positions'] as List).cast<Map>();
+          return jsonResponse(200, jsonEncode({
+            'rows': positions.map((position) => {
+              'assortment': position['assortment'],
+              'quantity': position['quantity'],
+            }).toList(),
+          }));
+        }
+        if (method == 'GET' && id.isNotEmpty && uri.path.endsWith('/entity/loss/$id')) {
+          return jsonResponse(200, jsonEncode({
+            'id': id,
+            'externalCode': created[id]!['externalCode'],
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/$id',
+              'type': 'loss',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncWriteoffRecord(recordId);
+
+    expect(result.success, isTrue);
+    expect(result.sentCount, 2);
+    expect(result.verifiedWriteoffPositionCount, 2);
+    expect(created, hasLength(2));
+    expect(created['loss-main']!['positions'], hasLength(1));
+    expect(created['loss-second']!['positions'], hasLength(1));
+    final saved = (await repository.getRecordById(recordId))!;
+    final savedItems = (saved['items'] as List).cast<Map>();
+    expect(savedItems.map((item) => item['sync_status']), everyElement('synced'));
+    expect(savedItems.map((item) => item['moysklad_document_id']).toSet(),
+        {'loss-main', 'loss-second'});
+  });
+
+  test('blocks write-off sync when a saved item differs from its immutable snapshot', () async {
+    final item = writeoffItems().first;
+    final config = Map<String, dynamic>.from(item['config'] as Map);
+    config['_writeoffSnapshot'] =
+        ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+      item: item,
+      config: config,
+      defaultOrganizationId: '',
+    );
+    final changedItem = {...item, 'quantity': 99, 'config': config};
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Изменённое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [changedItem],
+    );
+    var requestCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requestCount++;
+        throw StateError('Snapshot mismatch must block all remote requests');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncWriteoffRecord(recordId);
+
+    expect(result.success, isFalse);
+    expect(requestCount, 0);
+    expect(result.errors.join(' '), contains('Состав списания изменился'));
   });
 
   test('new document visibility wait defaults to five seconds', () {
