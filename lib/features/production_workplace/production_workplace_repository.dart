@@ -226,18 +226,20 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final now = _now();
     return db.transaction((txn) async {
-      final duplicate = await txn.query(
+      final candidates = await txn.query(
         'production_templates',
-        columns: ['id'],
-        where: id == null
-            ? 'name = ? COLLATE NOCASE AND template_type = ?'
-            : 'name = ? COLLATE NOCASE AND template_type = ? AND id != ?',
-        whereArgs: id == null
-            ? [name.trim(), templateType]
-            : [name.trim(), templateType, id],
-        limit: 1,
+        columns: ['id', 'name'],
+        where: 'template_type = ?',
+        whereArgs: [templateType],
       );
-      if (duplicate.isNotEmpty) {
+      final normalizedName = name.trim().toLowerCase();
+      final hasDuplicate = candidates.any((row) {
+        final sameName =
+            row['name']?.toString().trim().toLowerCase() == normalizedName;
+        final sameTemplate = id == null || row['id'] != id;
+        return sameName && sameTemplate;
+      });
+      if (hasDuplicate) {
         throw DuplicateProductionTemplateNameException(name.trim());
       }
       final values = <String, Object?>{
