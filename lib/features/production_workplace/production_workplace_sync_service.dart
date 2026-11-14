@@ -486,6 +486,14 @@ class ProductionWorkplaceSyncService {
     }
 
     for (final allWriteoffItems in writeoffGroups.values) {
+      final isSnapshotGroup = allWriteoffItems.every((item) {
+        final config = _decodeMap(item['config_json']);
+        return config['_writeoffSnapshot'] is Map;
+      });
+      final writeoffIds = allWriteoffItems
+          .map((item) => item['id'] as int)
+          .toSet();
+      if (isSnapshotGroup) groupedWriteoffItemIds.addAll(writeoffIds);
       final linkedWriteoffIds = allWriteoffItems
           .map((item) => _text(item['moysklad_document_id']))
           .where((id) => id.isNotEmpty)
@@ -499,18 +507,11 @@ class ProductionWorkplaceSyncService {
           hasWriteoffChanges;
 
       if (canGroupWriteoffs) {
-      final writeoffIds = allWriteoffItems
-          .map((item) => item['id'] as int)
-          .toSet();
-      groupedWriteoffItemIds.addAll(writeoffIds);
       var groupedCreateAttempted = false;
       var groupedDocumentMutationAttempted = false;
       String? groupedResolvedDocumentId;
       try {
-        final allItemsHaveSnapshots = allWriteoffItems.every((item) {
-          final config = _decodeMap(item['config_json']);
-          return config['_writeoffSnapshot'] is Map;
-        });
+        final allItemsHaveSnapshots = isSnapshotGroup;
         final firstConfig = _decodeMap(allWriteoffItems.first['config_json']);
         final groupStoreId = _text(firstConfig['productsStoreId']);
         final groupOrganizationId = _text(firstConfig['organizationId']).isNotEmpty
