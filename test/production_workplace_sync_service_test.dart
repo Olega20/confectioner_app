@@ -737,7 +737,9 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-independent')) {
           return jsonResponse(200, jsonEncode({
             'id': 'loss-independent',
-            'externalCode': 'lzakup-workplace-$recordId-writeoff',
+            'externalCode': writeoffExternalCode(recordId),
+            'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
+            'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
             'applicable': true,
           }));
         }
@@ -892,7 +894,9 @@ void main() {
           }
           return jsonResponse(200, jsonEncode({
             'id': 'loss-created-once',
-            'externalCode': 'lzakup-workplace-$recordId-writeoff',
+            'externalCode': writeoffExternalCode(recordId),
+            'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
+            'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
             'applicable': true,
           }));
         }
@@ -1028,7 +1032,9 @@ void main() {
             'rows': [{
               'id': 'recovered-loss',
               'applicable': true,
-              'externalCode': 'lzakup-workplace-$recordId-writeoff',
+              'externalCode': writeoffExternalCode(recordId),
+            'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
+            'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
               'meta': {
                 'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/recovered-loss',
                 'type': 'loss',
@@ -1487,7 +1493,9 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'existing-loss',
-      'externalCode': 'lzakup-workplace-$recordId-writeoff',
+      'externalCode': writeoffExternalCode(recordId),
+            'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
+            'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
       'applicable': applicable,
       'name': 'Списание рабочего места',
       'meta': {
