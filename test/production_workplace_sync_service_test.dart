@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
 import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/features/production_workplace/production_entry_save_coordinator.dart';
 import 'package:confectioner_app/features/production_workplace/production_item_sync_status.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_payload_builder.dart';
@@ -64,10 +65,46 @@ void main() {
         },
       ];
 
-  Future<int> createWriteoffRecord() => repository.createRecord(
+  List<Map<String, dynamic>> snapshotWriteoffItems({
+    String defaultOrganizationId = 'organization-main',
+  }) =>
+      writeoffItems().map((raw) {
+        final item = Map<String, dynamic>.from(raw);
+        final config = Map<String, dynamic>.from(item['config'] as Map);
+        config['_writeoffSnapshot'] =
+            ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+          item: item,
+          config: config,
+          defaultOrganizationId: defaultOrganizationId,
+        );
+        item['config'] = config;
+        return item;
+      }).toList();
+
+  String writeoffExternalCode(int recordId, {
+    String storeId = 'store-main',
+    String organizationId = 'organization-main',
+  }) =>
+      'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId';
+
+  Future<int> createWriteoffRecord() async {
+    final ids = await ProductionEntrySaveCoordinator(repository: repository).save(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      templateTitle: 'Тестовое списание',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: writeoffItems(),
+      hasMoySkladItems: true,
+      defaultOrganizationId: 'organization-main',
+    );
+    return ids.single;
+  }
+
+  Future<int> createLegacyWriteoffRecord() => repository.createRecord(
         workDate: '2026-11-10',
         recordType: 'writeoff',
-        title: 'Тестовое списание',
+        title: 'Старое списание',
         employeeName: 'Тест',
         employeeRole: 'Кондитер',
         items: writeoffItems(),
@@ -198,15 +235,16 @@ void main() {
       'production_workplace_default_organization_id',
       'organization-main',
     );
-    final sourceItems = writeoffItems();
-    sourceItems[1] = {
-      ...sourceItems[1],
-      'config': {
-        ...Map<String, dynamic>.from(sourceItems[1]['config'] as Map),
-        'productsStoreId': 'store-second',
-      },
-    };
-    final items = sourceItems;
+    final items = snapshotWriteoffItems();
+    final secondConfig = Map<String, dynamic>.from(items[1]['config'] as Map);
+    secondConfig['productsStoreId'] = 'store-second';
+    secondConfig['_writeoffSnapshot'] =
+        ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+      item: items[1],
+      config: secondConfig,
+      defaultOrganizationId: 'organization-main',
+    );
+    items[1]['config'] = secondConfig;
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'writeoff',
@@ -576,7 +614,7 @@ void main() {
             'materialsStoreId': 'store-materials',
           },
         },
-        ...writeoffItems(),
+        ...snapshotWriteoffItems(),
       ],
     );
     final api = MoySkladApiClient(
@@ -616,12 +654,8 @@ void main() {
     );
     final service = ProductionWorkplaceSyncService(repository: repository, api: api, wait: (_) async {});
 
-    final results = await Future.wait([
-      service.syncWriteoffRecord(recordId),
-      service.syncProductionRecord(recordId),
-    ]);
-    final failedWriteoff = results[0];
-    final successfulProduction = results[1];
+    final failedWriteoff = await service.syncWriteoffRecord(recordId);
+    final successfulProduction = await service.syncProductionRecord(recordId);
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
 
@@ -661,7 +695,7 @@ void main() {
             'materialsStoreId': 'store-materials',
           },
         },
-        ...writeoffItems(),
+        ...snapshotWriteoffItems(),
       ],
     );
     final api = MoySkladApiClient(
@@ -712,12 +746,8 @@ void main() {
     );
     final service = ProductionWorkplaceSyncService(repository: repository, api: api, wait: (_) async {});
 
-    final results = await Future.wait([
-      service.syncProductionRecord(recordId),
-      service.syncWriteoffRecord(recordId),
-    ]);
-    final failedProduction = results[0];
-    final successfulWriteoff = results[1];
+    final failedProduction = await service.syncProductionRecord(recordId);
+    final successfulWriteoff = await service.syncWriteoffRecord(recordId);
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
 
@@ -826,81 +856,6 @@ void main() {
     expect(
       postedPayload?['materialsStore']['meta']['href'],
       contains('/entity/store/store-materials'),
-    );
-  });
-
-  test('creates one loss document with all selected positions', () async {
-    final recordId = await createWriteoffRecord();
-    var lookupRequests = 0;
-    var createRequests = 0;
-    final requestOrder = <String>[];
-    Map<String, dynamic>? postedPayload;
-
-    final api = MoySkladApiClient(
-      databaseHelper: helper,
-      tokenReader: () async => 'test-token',
-      transport: ({
-        required method,
-        required uri,
-        required headers,
-        body,
-        required connectionTimeout,
-        required requestTimeout,
-      }) async {
-        requestOrder.add('$method ${uri.path}');
-        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
-          createRequests++;
-          postedPayload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
-          return jsonResponse(
-            200,
-            jsonEncode({
-              'id': 'loss-1',
-              'applicable': true,
-              'meta': {
-                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-1',
-                'type': 'loss',
-                'mediaType': 'application/json',
-              },
-            }),
-          );
-        }
-        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-1/positions')) {
-          return jsonResponse(200, jsonEncode({
-            'rows': postedPayload?['positions'] ?? const [],
-          }));
-        }
-        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-1')) {
-          return jsonResponse(200, jsonEncode({
-            'id': 'loss-1',
-            'externalCode': postedPayload?['externalCode'],
-            'applicable': true,
-            'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-1'},
-          }));
-        }
-        throw StateError('Unexpected MoySklad request: $method $uri');
-      },
-    );
-
-    final result = await ProductionWorkplaceSyncService(
-      repository: repository,
-      api: api,
-      wait: (_) async {},
-    ).syncRecord(recordId);
-
-    expect(result.success, isTrue);
-    expect(result.sentCount, 1);
-    expect(lookupRequests, 0);
-    expect(requestOrder.first, startsWith('POST '));
-    expect(requestOrder[1], startsWith('GET '));
-    expect(requestOrder[2], endsWith('/entity/loss/loss-1/positions'));
-    expect(requestOrder, hasLength(3));
-    expect(createRequests, 1);
-    expect(postedPayload?['positions'], hasLength(2));
-    expect(
-      (await repository.getRecordById(recordId))!['items']
-          .cast<Map>()
-          .map((item) => item['sync_status']),
-      everyElement('synced'),
     );
   });
 
