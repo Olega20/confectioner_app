@@ -50,6 +50,21 @@ class ProductionWorkplaceSyncService {
 
   String _text(Object? value) => value?.toString().trim() ?? '';
 
+  String _writeoffOrganizationId(
+    Map<String, dynamic> config,
+    String defaultOrganizationId,
+  ) {
+    final configured = _text(config['organizationId']);
+    if (configured.isNotEmpty) return configured;
+    final snapshot = config['_writeoffSnapshot'];
+    if (snapshot is Map) {
+      final href = _text(snapshot['organizationHref']);
+      final parts = href.split('/').where((part) => part.isNotEmpty).toList();
+      if (parts.isNotEmpty) return parts.last;
+    }
+    return defaultOrganizationId;
+  }
+
   Map<String, dynamic> _decodeMap(Object? value) {
     try {
       final decoded = jsonDecode(value?.toString() ?? '{}');
@@ -494,9 +509,8 @@ class ProductionWorkplaceSyncService {
     for (final item in writeoffItems) {
       final config = _decodeMap(item['config_json']);
       final storeId = _text(config['productsStoreId']);
-      final organizationId = _text(config['organizationId']).isNotEmpty
-          ? _text(config['organizationId'])
-          : defaultOrganizationId;
+      final organizationId =
+          _writeoffOrganizationId(config, defaultOrganizationId);
       final key = jsonEncode([storeId, organizationId]);
       (writeoffGroups[key] ??= <Map<String, dynamic>>[]).add(item);
     }
@@ -545,9 +559,8 @@ class ProductionWorkplaceSyncService {
         final allItemsHaveSnapshots = isSnapshotGroup;
         final firstConfig = _decodeMap(allWriteoffItems.first['config_json']);
         final groupStoreId = _text(firstConfig['productsStoreId']);
-        final groupOrganizationId = _text(firstConfig['organizationId']).isNotEmpty
-            ? _text(firstConfig['organizationId'])
-            : defaultOrganizationId;
+        final groupOrganizationId =
+            _writeoffOrganizationId(firstConfig, defaultOrganizationId);
         final groupedExternalCode = allItemsHaveSnapshots
             ? 'lzakup-workplace-$recordId-writeoff-store-$groupStoreId-org-$groupOrganizationId'
             : 'lzakup-workplace-$recordId-writeoff';
@@ -560,7 +573,8 @@ class ProductionWorkplaceSyncService {
           final itemPayload = ProductionWorkplaceSyncPayloadBuilder.build(
             item: item,
             config: config,
-            defaultOrganizationId: defaultOrganizationId,
+            defaultOrganizationId:
+                _writeoffOrganizationId(config, defaultOrganizationId),
             itemType: 'writeoff',
             externalCode: groupedExternalCode,
             employeeName: employeeName,
