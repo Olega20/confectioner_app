@@ -167,12 +167,28 @@ class ProductionWorkplaceSyncService {
           continue;
         }
 
-        final expectedCodes = itemType == 'writeoff'
-            ? <String>{
-                'lzakup-workplace-$recordId-$itemId',
-                'lzakup-workplace-$recordId-writeoff',
-              }
-            : <String>{'lzakup-workplace-$recordId-$itemId'};
+        final expectedCodes = <String>{
+          'lzakup-workplace-$recordId-$itemId',
+          if (itemType == 'writeoff')
+            'lzakup-workplace-$recordId-writeoff',
+        };
+        if (itemType == 'writeoff') {
+          final config = _decodeMap(item['config_json']);
+          final snapshot = config['_writeoffSnapshot'];
+          final storeId = _text(config['productsStoreId']);
+          if (snapshot is Map && storeId.isNotEmpty) {
+            final organizationHref = _text(snapshot['organizationHref']);
+            final organizationParts = organizationHref
+                .split('/')
+                .where((part) => part.isNotEmpty)
+                .toList();
+            final organizationId =
+                organizationParts.isEmpty ? '' : organizationParts.last;
+            expectedCodes.add(
+              'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId',
+            );
+          }
+        }
         final matches = <Map<String, dynamic>>[];
         try {
           for (final code in expectedCodes) {
