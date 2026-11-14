@@ -194,6 +194,10 @@ void main() {
   });
 
   test('creates one verified write-off document per warehouse from immutable snapshots', () async {
+    await repository.saveSetting(
+      'production_workplace_default_organization_id',
+      'organization-main',
+    );
     final sourceItems = writeoffItems();
     sourceItems[1] = {
       ...sourceItems[1],
