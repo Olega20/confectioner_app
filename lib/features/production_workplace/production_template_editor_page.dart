@@ -174,6 +174,21 @@ class _ProductionTemplateEditorPageState
           _listMaterialsStoreId = config['materialsStoreId']?.toString();
         }
       }
+      if (_isWriteoff && _selected.isNotEmpty) {
+        final savedStoreIds = _selected.values
+            .map((item) {
+              final config = item['config'];
+              return config is Map
+                  ? config['productsStoreId']?.toString().trim() ?? ''
+                  : '';
+            })
+            .toSet();
+        // A mixed legacy list must be explicitly assigned one warehouse.
+        _listProductsStoreId =
+            savedStoreIds.length == 1 && savedStoreIds.single.isNotEmpty
+                ? savedStoreIds.single
+                : null;
+      }
 
       if (await _api.isConfigured) {
         _sourceRows = _isWriteoff
@@ -473,13 +488,28 @@ class _ProductionTemplateEditorPageState
       );
       return;
     }
+    if (_isWriteoff &&
+        (_listProductsStoreId == null || _listProductsStoreId!.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Выбери склад списания для этого списка.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       final items = _selected.values.map((item) {
         final config = Map<String, dynamic>.from(
           item['config'] as Map? ?? const {},
         );
-        if (!_isWriteoff && !_isProcessing) {
+        if (_isWriteoff) {
+          final writeoffStore = _stores.where(
+            (store) => _remoteId(store) == _listProductsStoreId,
+          );
+          config['productsStoreId'] = _listProductsStoreId;
+          config['productsStoreName'] = writeoffStore.isEmpty
+              ? config['productsStoreName']?.toString() ?? ''
+              : writeoffStore.first['name']?.toString() ?? '';
+        } else if (!_isProcessing) {
           final productsStore = _stores.where(
             (store) => _remoteId(store) == _listProductsStoreId,
           );
@@ -631,6 +661,38 @@ class _ProductionTemplateEditorPageState
                     padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Text(
                       'Отметь техкарты, которые должны быть в твоём личном перечне.',
+                    ),
+                  ),
+                if (!_isPersonalSelection && _isWriteoff)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: DropdownButtonFormField<String?>(
+                      key: const ValueKey('writeoff-list-store'),
+                      initialValue: _listProductsStoreId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Склад списания *',
+                        prefixIcon: Icon(Icons.warehouse_outlined),
+                        helperText: 'Один склад для всех позиций этого списка',
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Выбери склад'),
+                        ),
+                        for (final store in _stores)
+                          DropdownMenuItem<String?>(
+                            value: _remoteId(store),
+                            child: Text(
+                              store['name']?.toString() ?? 'Без названия',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (value) =>
+                              setState(() => _listProductsStoreId = value),
                     ),
                   ),
                 if (!_isPersonalSelection &&
