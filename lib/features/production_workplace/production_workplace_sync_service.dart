@@ -537,6 +537,7 @@ class ProductionWorkplaceSyncService {
           hasWriteoffChanges;
 
       if (canGroupWriteoffs) {
+      groupedWriteoffItemIds.addAll(writeoffIds);
       var groupedCreateAttempted = false;
       var groupedDocumentMutationAttempted = false;
       String? groupedResolvedDocumentId;
