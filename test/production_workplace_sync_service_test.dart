@@ -335,9 +335,9 @@ void main() {
     expect(created['loss-main']!['positions'], hasLength(2));
     expect(created['loss-second']!['positions'], hasLength(1));
     final saved = (await repository.getRecordById(recordId))!;
-    final savedItems = (saved['items'] as List).cast<Map>();
-    expect(savedItems.map((item) => item['sync_status']), everyElement('synced'));
-    expect(savedItems.map((item) => item['moysklad_document_id']).toSet(),
+    final completedItems = (saved['items'] as List).cast<Map>();
+    expect(completedItems.map((item) => item['sync_status']), everyElement('synced'));
+    expect(completedItems.map((item) => item['moysklad_document_id']).toSet(),
         {'loss-main', 'loss-second'});
   });
 
