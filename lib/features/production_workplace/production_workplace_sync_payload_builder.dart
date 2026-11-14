@@ -17,6 +17,36 @@ class ProductionWorkplaceSyncPayloadBuilder {
     };
   }
 
+  /// Captures the immutable remote identity and quantity for a newly saved
+  /// write-off item. Sync compares the live row against this snapshot before
+  /// building or mutating any MoySklad document.
+  static Map<String, dynamic> buildWriteoffSnapshot({
+    required Map<String, dynamic> item,
+    required Map<String, dynamic> config,
+    required String defaultOrganizationId,
+  }) {
+    final payload = _buildWriteoffPayload(
+      item: item,
+      config: config,
+      defaultOrganizationId: defaultOrganizationId,
+      externalCode: 'writeoff-snapshot',
+      employeeName: '',
+      employeeRole: '',
+      workDate: '',
+    );
+    final position = (payload['positions'] as List).single as Map;
+    final storeMeta = (payload['store'] as Map)['meta'] as Map;
+    final assortmentMeta = (position['assortment'] as Map)['meta'] as Map;
+    final organizationMeta = (payload['organization'] as Map?)?['meta'] as Map?;
+    return {
+      'version': 1,
+      'storeHref': storeMeta['href']?.toString() ?? '',
+      'organizationHref': organizationMeta?['href']?.toString() ?? '',
+      'assortmentHref': assortmentMeta['href']?.toString() ?? '',
+      'quantity': position['quantity'],
+    };
+  }
+
   static Map<String, dynamic> build({
     required Map<String, dynamic> item,
     required Map<String, dynamic> config,
