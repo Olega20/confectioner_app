@@ -60,7 +60,7 @@ class ProductionWorkplaceSyncService {
     if (snapshot is Map) {
       final href = _text(snapshot['organizationHref']);
       final parts = href.split('/').where((part) => part.isNotEmpty).toList();
-      if (parts.isNotEmpty) return parts.last;
+      return parts.isNotEmpty ? parts.last : '';
     }
     return defaultOrganizationId;
   }
