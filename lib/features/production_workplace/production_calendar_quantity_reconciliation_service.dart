@@ -83,8 +83,10 @@ class ProductionCalendarQuantityReconciliationService {
               'Не удалось определить запись для проверки техоперации.',
             );
           }
-          final expectedExternalCode =
-              'lzakup-workplace-$recordId-$itemId';
+          final itemSyncUuid = rawItem['sync_uuid']?.toString().trim() ?? '';
+          final expectedExternalCode = itemSyncUuid.isNotEmpty
+              ? 'lzakup-workplace-item-$itemSyncUuid'
+              : 'lzakup-workplace-$recordId-$itemId';
           final remoteProducts = await _gateway.getCurrentProcessingProducts(
             item,
             expectedExternalCode: expectedExternalCode,

@@ -154,7 +154,7 @@ class DatabaseBackupService {
         for (final statement in indexStatements) {
           await transaction.execute(statement);
         }
-        await transaction.execute('PRAGMA backup_snapshot.user_version = 9');
+        await transaction.execute('PRAGMA backup_snapshot.user_version = 10');
       });
     } finally {
       await database.execute('DETACH DATABASE backup_snapshot');
