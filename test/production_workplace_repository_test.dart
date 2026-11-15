@@ -1014,4 +1014,42 @@ void main() {
     expect(uuids.toSet(), hasLength(uuids.length));
   });
 
+
+  test('upgrades only definitely unsent legacy records to UUID correlation', () async {
+    final db = await helper.database;
+    Future<int> create() => repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Legacy record',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {'item_type': 'production', 'item_name': 'Позиция A'},
+        {'item_type': 'production', 'item_name': 'Позиция B'},
+      ],
+    );
+    final safeId = await create();
+    await db.update('production_records', {'sync_uuid': ''},
+        where: 'id = ?', whereArgs: [safeId]);
+    await db.update('production_record_items', {'sync_uuid': ''},
+        where: 'record_id = ?', whereArgs: [safeId]);
+    await repository.ensureSyncUuidsForUnsentRecord(safeId);
+    final upgraded = (await repository.getRecordById(safeId))!;
+    expect(upgraded['sync_uuid'], isNotEmpty);
+    final upgradedItems = (upgraded['items'] as List).cast<Map>();
+    expect(upgradedItems.every((item) => (item['sync_uuid'] as String).isNotEmpty), isTrue);
+
+    final uncertainId = await create();
+    await db.update('production_records', {'sync_uuid': ''},
+        where: 'id = ?', whereArgs: [uncertainId]);
+    await db.update('production_record_items',
+        {'sync_uuid': '', 'sync_status': 'pending_check'},
+        where: 'record_id = ?', whereArgs: [uncertainId]);
+    await repository.ensureSyncUuidsForUnsentRecord(uncertainId);
+    final uncertain = (await repository.getRecordById(uncertainId))!;
+    expect(uncertain['sync_uuid'], '');
+    final uncertainItems = (uncertain['items'] as List).cast<Map>();
+    expect(uncertainItems.every((item) => item['sync_uuid'] == ''), isTrue);
+  });
+
 }

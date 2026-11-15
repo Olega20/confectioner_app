@@ -335,6 +335,58 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Assign UUID correlation keys to legacy records only when no remote mutation
+  /// could have started. Linked or in-flight records retain their old externalCode.
+  Future<void> ensureSyncUuidsForUnsentRecord(int recordId) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final records = await txn.query(
+        'production_records',
+        columns: ['sync_uuid', 'sync_status', 'deletion_state'],
+        where: 'id = ?',
+        whereArgs: [recordId],
+        limit: 1,
+      );
+      if (records.isEmpty) return;
+      final record = records.single;
+      final recordStatus = record['sync_status']?.toString() ?? 'local';
+      if (!{'local', 'pending'}.contains(recordStatus) ||
+          (record['deletion_state']?.toString() ?? 'active') != 'active') {
+        return;
+      }
+      final items = await txn.query(
+        'production_record_items',
+        columns: ['id', 'sync_uuid', 'sync_status', 'moysklad_document_id'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      if (items.isEmpty) return;
+      final allDefinitelyUnsent = items.every((item) {
+        final status = item['sync_status']?.toString() ?? 'local';
+        final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
+        return {'local', 'not_required'}.contains(status) && documentId.isEmpty;
+      });
+      if (!allDefinitelyUnsent) return;
+      if ((record['sync_uuid']?.toString().trim() ?? '').isEmpty) {
+        await txn.update(
+          'production_records',
+          {'sync_uuid': _newSyncUuid()},
+          where: 'id = ?',
+          whereArgs: [recordId],
+        );
+      }
+      for (final item in items) {
+        if ((item['sync_uuid']?.toString().trim() ?? '').isNotEmpty) continue;
+        await txn.update(
+          'production_record_items',
+          {'sync_uuid': _newSyncUuid()},
+          where: 'id = ?',
+          whereArgs: [item['id']],
+        );
+      }
+    });
+  }
+
   Future<int> createRecord({
     required String workDate,
     required String recordType,

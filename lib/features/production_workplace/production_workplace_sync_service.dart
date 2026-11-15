@@ -496,6 +496,7 @@ class ProductionWorkplaceSyncService {
     int recordId,
     ProductionSyncScope syncScope,
   ) async {
+    await _repository.ensureSyncUuidsForUnsentRecord(recordId);
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
       return const ProductionSyncResult(

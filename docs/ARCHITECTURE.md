@@ -131,3 +131,11 @@ UUID and continue using their legacy `recordId/itemId` correlation keys so alrea
 created MoySklad documents remain verifiable and deletable. Newly created records
 use UUID keys. Cross-device protection therefore applies to new records; old legacy
 records retain their historical correlation keys for compatibility.
+
+
+## Safe upgrade of legacy unsent rows
+
+Before the first sync, a legacy record with no linked document and only
+`local/not_required` item statuses is upgraded to UUID correlation keys in one
+SQLite transaction. Any linked document, in-flight status, or previous error keeps
+the legacy key unchanged so recovery cannot lose an older remote document.
