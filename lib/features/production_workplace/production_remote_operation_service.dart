@@ -454,6 +454,7 @@ class ProductionRemoteOperationService {
           existing,
           expectedExternalCodes: _expectedExternalCodes(
             recordId: recordId,
+            record: record,
             item: item,
           ),
         );
