@@ -113,11 +113,15 @@ void main() {
         return item;
       }).toList();
 
-  String writeoffExternalCode(int recordId, {
+  Future<String> writeoffExternalCode(int recordId, {
     String storeId = 'store-main',
     String organizationId = 'organization-main',
-  }) =>
-      'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId';
+  }) async {
+    final record = (await repository.getRecordById(recordId))!;
+    final uuid = record['sync_uuid']?.toString() ?? '';
+    final correlationKey = uuid.isNotEmpty ? 'record-$uuid' : '$recordId';
+    return 'lzakup-workplace-$correlationKey-writeoff-store-$storeId-org-$organizationId';
+  }
 
   Future<int> createWriteoffRecord() async {
     final ids = await ProductionEntrySaveCoordinator(repository: repository).save(
@@ -193,8 +197,8 @@ void main() {
       documentId: 'trashed-loss',
     );
 
-    final productionCode = 'lzakup-workplace-$recordId-${production['id']}';
-    final writeoffCode = 'lzakup-workplace-$recordId-writeoff';
+    final productionCode = 'lzakup-workplace-item-${production['sync_uuid']}';
+    final writeoffCode = 'lzakup-workplace-record-${record['sync_uuid']}-writeoff';
     final api = MoySkladApiClient(
       databaseHelper: helper,
       tokenReader: () async => 'test-token',
@@ -685,7 +689,7 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/entity/processing/processing-independent')) {
           return jsonResponse(200, jsonEncode({
             'id': 'processing-independent',
-            'externalCode': 'lzakup-workplace-$recordId-${((await repository.getRecordById(recordId))!['items'] as List).cast<Map>().firstWhere((x) => x['item_type'] == 'production')['id']}',
+            'externalCode': 'lzakup-workplace-item-${((await repository.getRecordById(recordId))!['items'] as List).cast<Map>().firstWhere((x) => x['item_type'] == 'production')['sync_uuid']}',
             'applicable': true,
           }));
         }
@@ -777,7 +781,7 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-independent')) {
           return jsonResponse(200, jsonEncode({
             'id': 'loss-independent',
-            'externalCode': writeoffExternalCode(recordId),
+            'externalCode': await writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
             'applicable': true,
@@ -934,7 +938,7 @@ void main() {
           }
           return jsonResponse(200, jsonEncode({
             'id': 'loss-created-once',
-            'externalCode': writeoffExternalCode(recordId),
+            'externalCode': await writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
             'applicable': true,
@@ -1072,7 +1076,7 @@ void main() {
             'rows': [{
               'id': 'recovered-loss',
               'applicable': true,
-              'externalCode': writeoffExternalCode(recordId),
+              'externalCode': await writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
               'meta': {
@@ -1139,8 +1143,8 @@ void main() {
     );
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
-    final firstExternalCode = 'lzakup-workplace-$recordId-${items[0]['id']}';
-    final secondExternalCode = 'lzakup-workplace-$recordId-${items[1]['id']}';
+    final firstExternalCode = 'lzakup-workplace-item-${items[0]['sync_uuid']}';
+    final secondExternalCode = 'lzakup-workplace-item-${items[1]['sync_uuid']}';
     var firstGetCount = 0;
     var firstDeleteCount = 0;
     var secondDeleteCount = 0;
@@ -1318,7 +1322,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'loss-delete-success',
-      'externalCode': 'lzakup-workplace-$recordId-writeoff',
+      'externalCode': 'lzakup-workplace-record-${record['sync_uuid']}-writeoff',
       'applicable': applicable,
       'positions': positions,
       'meta': {
@@ -1433,7 +1437,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'loss-delete-recovery',
-      'externalCode': 'lzakup-workplace-$recordId-writeoff',
+      'externalCode': 'lzakup-workplace-record-${record['sync_uuid']}-writeoff',
       'applicable': applicable,
       'positions': positions,
       'meta': {
@@ -1533,7 +1537,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'existing-loss',
-      'externalCode': writeoffExternalCode(recordId),
+      'externalCode': await writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
       'applicable': applicable,
@@ -2091,7 +2095,7 @@ void main() {
               .single;
           return jsonResponse(200, jsonEncode({
             'id': 'processing-edited-date',
-            'externalCode': 'lzakup-workplace-$recordId-${item['id']}',
+            'externalCode': 'lzakup-workplace-item-${item['sync_uuid']}',
             'applicable': true,
             'meta': {
               'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-edited-date',

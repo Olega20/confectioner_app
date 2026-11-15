@@ -21,7 +21,7 @@ class FakeGateway implements ProductionCalendarReconciliationGateway {
   @override
   Future<void> clearMismatchNotification(int itemId) async { cleared++; }
 }
-Map<String, dynamic> record(int id) => {'id':id,'record_type':'production','work_date':'2026-11-11','items':[{'id':id,'item_type':'production','sync_status':'synced','moysklad_document_id':'doc-$id','quantity':1,'quantity_unit':'шт'}]};
+Map<String, dynamic> record(int id) => {'id':id,'record_type':'production','work_date':'2026-11-11','items':[{'id':id,'item_type':'production','sync_status':'synced','moysklad_document_id':'doc-$id','sync_uuid':'item-uuid-$id','quantity':1,'quantity_unit':'шт'}]};
 void main() {
  group('ProductionCalendarQuantityReconciliationService', () {
   late FakeGateway gateway; late DateTime now; late ProductionCalendarQuantityReconciliationService service;
@@ -38,7 +38,7 @@ void main() {
     });
     await service.check([row], fallbackWorkDate: '2026-11-11');
     expect(gateway.requests, 1);
-    expect(gateway.expectedCodes, ['lzakup-workplace-7-7']);
+    expect(gateway.expectedCodes, ['lzakup-workplace-item-item-uuid-7']);
   });
 
   test('limits each pass to five requests', () async { await service.check(List.generate(8,(i)=>record(i+1)),fallbackWorkDate:'2026-11-11'); expect(gateway.requests,5); });

@@ -979,4 +979,39 @@ void main() {
     );
   });
 
+
+  test('creates globally unique sync UUIDs for records and their items', () async {
+    Future<int> create() => repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'UUID test',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {'item_type': 'production', 'item_name': 'Одинаковая позиция'},
+        {'item_type': 'production', 'item_name': 'Одинаковая позиция'},
+      ],
+    );
+
+    final firstId = await create();
+    final secondId = await create();
+    final first = (await repository.getRecordById(firstId))!;
+    final second = (await repository.getRecordById(secondId))!;
+    final firstItems = (first['items'] as List).cast<Map>();
+    final secondItems = (second['items'] as List).cast<Map>();
+    final uuids = [
+      first['sync_uuid'],
+      second['sync_uuid'],
+      firstItems[0]['sync_uuid'],
+      firstItems[1]['sync_uuid'],
+      secondItems[0]['sync_uuid'],
+      secondItems[1]['sync_uuid'],
+    ].map((value) => value?.toString() ?? '').toList();
+
+    expect(uuids.every((value) => RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    ).hasMatch(value)), isTrue);
+    expect(uuids.toSet(), hasLength(uuids.length));
+  });
+
 }

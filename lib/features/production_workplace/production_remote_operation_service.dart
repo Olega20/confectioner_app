@@ -35,6 +35,7 @@ class ProductionRemoteOperationService {
 
   Set<String> _expectedExternalCodes({
     required int recordId,
+    required Map<String, dynamic> record,
     required Map<String, dynamic> item,
   }) {
     final itemId = item['id'];
@@ -43,13 +44,20 @@ class ProductionRemoteOperationService {
         'Не удалось подтвердить принадлежность документа: отсутствует ID локальной позиции.',
       );
     }
-    final itemCode = 'lzakup-workplace-$recordId-$itemId';
+    final recordSyncUuid = _text(record['sync_uuid']);
+    final recordCorrelationKey = recordSyncUuid.isNotEmpty
+        ? 'record-$recordSyncUuid'
+        : recordId.toString();
+    final itemSyncUuid = _text(item['sync_uuid']);
+    final itemCode = itemSyncUuid.isNotEmpty
+        ? 'lzakup-workplace-item-$itemSyncUuid'
+        : 'lzakup-workplace-$recordId-$itemId';
     if (_text(item['item_type']) == 'writeoff') {
       final config = _decodeMap(item['config_json']);
       final snapshot = config['_writeoffSnapshot'];
       final codes = <String>{
         itemCode,
-        'lzakup-workplace-$recordId-writeoff',
+        'lzakup-workplace-$recordCorrelationKey-writeoff',
       };
       if (snapshot is Map) {
         final storeId = _text(config['productsStoreId']);
@@ -62,7 +70,7 @@ class ProductionRemoteOperationService {
             organizationParts.isEmpty ? '' : organizationParts.last;
         if (storeId.isNotEmpty) {
           codes.add(
-            'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId',
+            'lzakup-workplace-$recordCorrelationKey-writeoff-store-$storeId-org-$organizationId',
           );
         }
       }
@@ -135,6 +143,10 @@ class ProductionRemoteOperationService {
         'Не удалось определить локальную позицию для журнала восстановления.',
       );
     }
+    final record = await _repository.getRecordById(recordId);
+    if (record == null) {
+      throw const FormatException('Локальная запись не найдена.');
+    }
     await _repository.saveRemoteOperationJournal(
       recordId: recordId,
       itemId: itemId,
@@ -153,6 +165,7 @@ class ProductionRemoteOperationService {
             existing,
             expectedExternalCodes: _expectedExternalCodes(
               recordId: recordId,
+              record: record,
               item: item,
             ),
           );
@@ -170,10 +183,6 @@ class ProductionRemoteOperationService {
       return;
     }
 
-    final record = await _repository.getRecordById(recordId);
-    if (record == null) {
-      throw const FormatException('Локальная запись не найдена.');
-    }
     late final Map<String, dynamic> document;
     try {
       document = await _api.getLoss(documentId);
@@ -202,6 +211,7 @@ class ProductionRemoteOperationService {
       document,
       expectedExternalCodes: _expectedExternalCodes(
         recordId: recordId,
+        record: record,
         item: item,
       ),
     );

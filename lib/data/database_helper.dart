@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -111,6 +111,20 @@ class DatabaseHelper {
             "ALTER TABLE production_records ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'",
           );
         }
+        if (oldVersion < 10) {
+          await db.execute(
+            "ALTER TABLE production_records ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE production_record_items ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_production_records_sync_uuid ON production_records(sync_uuid) WHERE sync_uuid <> ''",
+          );
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_production_record_items_sync_uuid ON production_record_items(sync_uuid) WHERE sync_uuid <> ''",
+          );
+        }
       },
     );
     return _database!;
@@ -188,6 +202,7 @@ class DatabaseHelper {
         moysklad_document_href TEXT,
         sync_error TEXT,
         deletion_state TEXT NOT NULL DEFAULT 'active',
+        sync_uuid TEXT NOT NULL DEFAULT '',
         payload_json TEXT NOT NULL DEFAULT '{}',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -230,6 +245,7 @@ class DatabaseHelper {
         moysklad_document_href TEXT,
         sync_status TEXT NOT NULL DEFAULT 'local',
         sync_error TEXT,
+        sync_uuid TEXT NOT NULL DEFAULT '',
         config_json TEXT NOT NULL DEFAULT '{}',
         FOREIGN KEY (record_id) REFERENCES production_records(id)
           ON DELETE CASCADE
@@ -246,6 +262,14 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX idx_production_record_items_scope_sync
       ON production_record_items(sync_status, item_type, record_id)
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX idx_production_records_sync_uuid
+      ON production_records(sync_uuid) WHERE sync_uuid <> ''
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX idx_production_record_items_sync_uuid
+      ON production_record_items(sync_uuid) WHERE sync_uuid <> ''
     ''');
     await db.execute('''
       CREATE INDEX idx_production_record_items_plan_lookup

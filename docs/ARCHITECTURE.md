@@ -115,3 +115,19 @@ Editing is blocked for every in-flight remote mutation, including updates where 
 document ID is already known. If the server returned an ID but its local persistence
 fails, the operation remains `pending_check`; recovery searches the exact
 `externalCode` and does not repeat the POST.
+
+
+## Globally unique correlation keys across devices
+
+New production records and each record item receive independent RFC 4122 v4 UUIDs
+in SQLite. Production documents use the item UUID in `externalCode`; grouped
+write-offs use the record UUID plus the selected store/organization. This prevents
+two phones with coincidentally equal local SQLite row IDs from generating the same
+correlation key and racing two POSTs. Partial unique indexes protect UUID uniqueness
+inside each local database.
+
+Database migration v10 adds empty-default UUID columns. Existing rows keep an empty
+UUID and continue using their legacy `recordId/itemId` correlation keys so already
+created MoySklad documents remain verifiable and deletable. Newly created records
+use UUID keys. Cross-device protection therefore applies to new records; old legacy
+records retain their historical correlation keys for compatibility.
