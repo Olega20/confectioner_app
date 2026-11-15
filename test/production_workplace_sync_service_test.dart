@@ -1530,6 +1530,7 @@ void main() {
         'sync_status': 'pending_update',
       }).toList(),
     );
+    final record = (await repository.getRecordById(recordId))!;
     var applicable = true;
     var failFirstUpdate = true;
     var unpostCount = 0;
@@ -1537,7 +1538,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'existing-loss',
-      'externalCode': await writeoffExternalCode(recordId),
+      'externalCode': 'lzakup-workplace-record-${record['sync_uuid']}-writeoff-store-store-main-org-organization-main',
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
       'applicable': applicable,
