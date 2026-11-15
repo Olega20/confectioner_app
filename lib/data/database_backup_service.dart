@@ -63,7 +63,7 @@ class DatabaseBackupService {
         if (integrity.length != 1 || integrity.single.values.single != 'ok') {
           throw const FormatException('The generated SQLite backup failed integrity_check.');
         }
-        if (userVersion.isEmpty || userVersion.single.values.single != 9) {
+        if (userVersion.isEmpty || userVersion.single.values.single != 10) {
           throw const FormatException('The generated SQLite backup has an unsupported schema version.');
         }
       } finally {
@@ -192,7 +192,7 @@ class DatabaseBackupService {
             'Резервная копия повреждена: integrity_check не пройден.',
           );
         }
-        if (userVersion.isEmpty || userVersion.single.values.single != 9) {
+        if (userVersion.isEmpty || userVersion.single.values.single != 10) {
           throw const FormatException(
             'Поддерживаются только резервные копии со схемой SQLite версии 9.',
           );

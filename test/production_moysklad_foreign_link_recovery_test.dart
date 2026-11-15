@@ -116,10 +116,9 @@ void main() {
     expect(result.success, isTrue);
     expect(createCount, 1);
     expect(foreignMutations, 0);
-    expect(createdExternalCode, 'lzakup-workplace-$recordId-1');
-
     final saved = (await repository.getRecordById(recordId))!;
     final item = ((saved['items'] as List).single as Map);
+    expect(createdExternalCode, 'lzakup-workplace-item-${item['sync_uuid']}');
     expect(item['moysklad_document_id'], 'correct-processing');
     expect(item['sync_status'], 'synced');
   });

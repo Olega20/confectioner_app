@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
@@ -29,17 +28,6 @@ class ProductionWorkplaceRepository {
   static const profileSettingKey = 'production_workplace_profile';
 
   String _now() => DateTime.now().toUtc().toIso8601String();
-
-  String _newSyncUuid() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
-        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
-        '${hex.substring(20, 32)}';
-  }
 
   Future<Map<String, dynamic>> loadProfile() async {
     final db = await _databaseHelper.database;
@@ -350,7 +338,6 @@ class ProductionWorkplaceRepository {
     final now = _now();
     return db.transaction((txn) async {
       final recordId = await txn.insert('production_records', {
-        'sync_uuid': _newSyncUuid(),
         'work_date': workDate,
         'original_work_date': workDate,
         'record_type': recordType,
@@ -368,7 +355,6 @@ class ProductionWorkplaceRepository {
         final item = items[index];
         batch.insert('production_record_items', {
           'record_id': recordId,
-          'sync_uuid': _newSyncUuid(),
           'sort_order': index,
           'item_type': item['item_type'] ?? recordType,
           'item_name': item['item_name'] ?? '',
@@ -849,16 +835,17 @@ class ProductionWorkplaceRepository {
     }
     final items = await executor.query(
       'production_record_items',
-      columns: ['sync_status'],
+      columns: ['sync_status', 'moysklad_document_id'],
       where: 'record_id = ?',
       whereArgs: [recordId],
     );
-    final unresolvedMutation = items.any((item) =>
-        ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight);
-    if (unresolvedMutation) {
+    final unresolvedCreate = items.any((item) =>
+        ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight &&
+        (item['moysklad_document_id']?.toString().trim().isEmpty ?? true));
+    if (unresolvedCreate) {
       throw StateError(
-        'Нельзя менять работу: синхронизация документа МойСклад ещё не подтверждена. '
-        'Дождись завершения сверки, чтобы не перезаписать результат незавершённой операции.',
+        'Нельзя менять работу: результат создания документа МойСклад ещё не подтверждён. '
+        'Дождись сверки, чтобы не запустить повторное создание.',
       );
     }
   }
@@ -945,17 +932,22 @@ class ProductionWorkplaceRepository {
     await db.transaction((txn) async {
       final itemRows = await txn.query(
         'production_record_items',
-        columns: ['record_id', 'sync_status'],
+        columns: ['record_id', 'sync_status', 'moysklad_document_id'],
         where: 'id = ?',
         whereArgs: [itemId],
         limit: 1,
       );
-      if (itemRows.isNotEmpty &&
-          ProductionItemSyncStatus.fromStorage(itemRows.single['sync_status'])
-              .isInFlight) {
-        throw StateError(
-          'Нельзя изменить позицию: синхронизация документа МойСклад ещё не подтверждена.',
+      if (itemRows.isNotEmpty) {
+        final currentStatus = ProductionItemSyncStatus.fromStorage(
+          itemRows.single['sync_status'],
         );
+        final linkedDocumentId =
+            itemRows.single['moysklad_document_id']?.toString().trim() ?? '';
+        if (currentStatus.isInFlight && linkedDocumentId.isEmpty) {
+          throw StateError(
+            'Нельзя изменить позицию: результат создания документа МойСклад ещё не подтверждён.',
+          );
+        }
       }
       await _validateItemStatusTransition(
         txn,

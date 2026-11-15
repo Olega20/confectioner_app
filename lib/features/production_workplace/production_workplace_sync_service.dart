@@ -198,17 +198,10 @@ class ProductionWorkplaceSyncService {
           continue;
         }
 
-        final recordSyncUuid = _text(record['sync_uuid']);
-        final recordCorrelationKey = recordSyncUuid.isNotEmpty
-            ? 'record-$recordSyncUuid'
-            : recordId.toString();
-        final itemSyncUuid = _text(item['sync_uuid']);
         final expectedCodes = <String>{
-          itemSyncUuid.isNotEmpty
-              ? 'lzakup-workplace-item-$itemSyncUuid'
-              : 'lzakup-workplace-$recordId-$itemId',
+          'lzakup-workplace-$recordId-$itemId',
           if (itemType == 'writeoff')
-            'lzakup-workplace-$recordCorrelationKey-writeoff',
+            'lzakup-workplace-$recordId-writeoff',
         };
         if (itemType == 'writeoff') {
           final config = _decodeMap(item['config_json']);
@@ -223,7 +216,7 @@ class ProductionWorkplaceSyncService {
             final organizationId =
                 organizationParts.isEmpty ? '' : organizationParts.last;
             expectedCodes.add(
-              'lzakup-workplace-$recordCorrelationKey-writeoff-store-$storeId-org-$organizationId',
+              'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId',
             );
           }
         }
@@ -665,13 +658,9 @@ class ProductionWorkplaceSyncService {
         final groupStoreId = _text(firstConfig['productsStoreId']);
         final groupOrganizationId =
             _writeoffOrganizationId(firstConfig, defaultOrganizationId);
-        final recordSyncUuid = _text(record['sync_uuid']);
-        final recordCorrelationKey = recordSyncUuid.isNotEmpty
-            ? 'record-$recordSyncUuid'
-            : recordId.toString();
         final groupedExternalCode = allItemsHaveSnapshots
-            ? 'lzakup-workplace-$recordCorrelationKey-writeoff-store-$groupStoreId-org-$groupOrganizationId'
-            : 'lzakup-workplace-$recordCorrelationKey-writeoff';
+            ? 'lzakup-workplace-$recordId-writeoff-store-$groupStoreId-org-$groupOrganizationId'
+            : 'lzakup-workplace-$recordId-writeoff';
         final positionPayloads = <Map<String, dynamic>>[];
         Map<String, dynamic>? payload;
         String? storeKey;
@@ -1039,10 +1028,7 @@ class ProductionWorkplaceSyncService {
 
       var linkedDocumentId = _text(item['moysklad_document_id']);
       var itemStatus = ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      final itemSyncUuid = _text(item['sync_uuid']);
-      final externalCode = itemSyncUuid.isNotEmpty
-          ? 'lzakup-workplace-item-$itemSyncUuid'
-          : 'lzakup-workplace-$recordId-$itemId';
+      final externalCode = 'lzakup-workplace-$recordId-$itemId';
       var createAttempted = false;
       String? resolvedDocumentId;
       try {
@@ -1119,7 +1105,6 @@ class ProductionWorkplaceSyncService {
               documentId: linkedDocumentId,
               documentHref: _documentHref(existing),
             );
-            await _clearSyncOperationJournal(recordId, [itemId]);
             sentCount++;
             continue;
           }
@@ -1259,9 +1244,8 @@ class ProductionWorkplaceSyncService {
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
         final needsResultCheck =
-            (createAttempted &&
-                (resolvedDocumentId != null || isAmbiguousCreate)) ||
-            (resolvedDocumentId == null && itemStatus.isInFlight) ||
+            (resolvedDocumentId == null &&
+                (isAmbiguousCreate || itemStatus.isInFlight)) ||
             ((resolvedDocumentId != null || linkedDocumentId.isNotEmpty) &&
                 error is MoySkladApiException &&
                 error.statusCode == 404);

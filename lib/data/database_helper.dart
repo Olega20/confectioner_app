@@ -115,14 +115,19 @@ class DatabaseHelper {
           await db.execute(
             "ALTER TABLE production_records ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
           );
-          await db.execute(
-            "ALTER TABLE production_record_items ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
+          final itemTable = await db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'production_record_items'",
           );
+          if (itemTable.isNotEmpty) {
+            await db.execute(
+              "ALTER TABLE production_record_items ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
+            );
+            await db.execute(
+              "CREATE UNIQUE INDEX IF NOT EXISTS idx_production_record_items_sync_uuid ON production_record_items(sync_uuid) WHERE sync_uuid <> ''",
+            );
+          }
           await db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_production_records_sync_uuid ON production_records(sync_uuid) WHERE sync_uuid <> ''",
-          );
-          await db.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_production_record_items_sync_uuid ON production_record_items(sync_uuid) WHERE sync_uuid <> ''",
           );
         }
       },

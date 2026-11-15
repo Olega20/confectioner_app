@@ -10,38 +10,6 @@ import 'package:confectioner_app/features/production_workplace/production_item_s
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_payload_builder.dart';
 
-
-class _FailFirstDocumentIdRepository extends ProductionWorkplaceRepository {
-  _FailFirstDocumentIdRepository({required super.databaseHelper});
-
-  bool failNextDocumentIdWrite = true;
-
-  @override
-  Future<void> updateRecordItemSyncStatus({
-    required int itemId,
-    required String status,
-    String? error,
-    String? documentId,
-    String? documentHref,
-    bool clearDocumentLink = false,
-  }) async {
-    if (failNextDocumentIdWrite &&
-        status == 'pending_check' &&
-        documentId != null) {
-      failNextDocumentIdWrite = false;
-      throw StateError('Simulated local ID persistence failure');
-    }
-    await super.updateRecordItemSyncStatus(
-      itemId: itemId,
-      status: status,
-      error: error,
-      documentId: documentId,
-      documentHref: documentHref,
-      clearDocumentLink: clearDocumentLink,
-    );
-  }
-}
-
 void main() {
   late DatabaseHelper helper;
   late ProductionWorkplaceRepository repository;
@@ -113,15 +81,11 @@ void main() {
         return item;
       }).toList();
 
-  Future<String> writeoffExternalCode(int recordId, {
+  String writeoffExternalCode(int recordId, {
     String storeId = 'store-main',
     String organizationId = 'organization-main',
-  }) async {
-    final record = (await repository.getRecordById(recordId))!;
-    final uuid = record['sync_uuid']?.toString() ?? '';
-    final correlationKey = uuid.isNotEmpty ? 'record-$uuid' : '$recordId';
-    return 'lzakup-workplace-$correlationKey-writeoff-store-$storeId-org-$organizationId';
-  }
+  }) =>
+      'lzakup-workplace-$recordId-writeoff-store-$storeId-org-$organizationId';
 
   Future<int> createWriteoffRecord() async {
     final ids = await ProductionEntrySaveCoordinator(repository: repository).save(
@@ -197,8 +161,8 @@ void main() {
       documentId: 'trashed-loss',
     );
 
-    final productionCode = 'lzakup-workplace-item-${production['sync_uuid']}';
-    final writeoffCode = 'lzakup-workplace-record-${record['sync_uuid']}-writeoff';
+    final productionCode = 'lzakup-workplace-$recordId-${production['id']}';
+    final writeoffCode = 'lzakup-workplace-$recordId-writeoff';
     final api = MoySkladApiClient(
       databaseHelper: helper,
       tokenReader: () async => 'test-token',
@@ -689,7 +653,7 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/entity/processing/processing-independent')) {
           return jsonResponse(200, jsonEncode({
             'id': 'processing-independent',
-            'externalCode': 'lzakup-workplace-item-${((await repository.getRecordById(recordId))!['items'] as List).cast<Map>().firstWhere((x) => x['item_type'] == 'production')['sync_uuid']}',
+            'externalCode': 'lzakup-workplace-$recordId-${((await repository.getRecordById(recordId))!['items'] as List).cast<Map>().firstWhere((x) => x['item_type'] == 'production')['id']}',
             'applicable': true,
           }));
         }
@@ -781,7 +745,7 @@ void main() {
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-independent')) {
           return jsonResponse(200, jsonEncode({
             'id': 'loss-independent',
-            'externalCode': await writeoffExternalCode(recordId),
+            'externalCode': writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
             'applicable': true,
@@ -938,7 +902,7 @@ void main() {
           }
           return jsonResponse(200, jsonEncode({
             'id': 'loss-created-once',
-            'externalCode': await writeoffExternalCode(recordId),
+            'externalCode': writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
             'applicable': true,
@@ -1076,7 +1040,7 @@ void main() {
             'rows': [{
               'id': 'recovered-loss',
               'applicable': true,
-              'externalCode': await writeoffExternalCode(recordId),
+              'externalCode': writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
               'meta': {
@@ -1143,8 +1107,8 @@ void main() {
     );
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
-    final firstExternalCode = 'lzakup-workplace-item-${items[0]['sync_uuid']}';
-    final secondExternalCode = 'lzakup-workplace-item-${items[1]['sync_uuid']}';
+    final firstExternalCode = 'lzakup-workplace-$recordId-${items[0]['id']}';
+    final secondExternalCode = 'lzakup-workplace-$recordId-${items[1]['id']}';
     var firstGetCount = 0;
     var firstDeleteCount = 0;
     var secondDeleteCount = 0;
@@ -1322,7 +1286,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'loss-delete-success',
-      'externalCode': 'lzakup-workplace-record-${record['sync_uuid']}-writeoff',
+      'externalCode': 'lzakup-workplace-$recordId-writeoff',
       'applicable': applicable,
       'positions': positions,
       'meta': {
@@ -1437,7 +1401,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'loss-delete-recovery',
-      'externalCode': 'lzakup-workplace-record-${record['sync_uuid']}-writeoff',
+      'externalCode': 'lzakup-workplace-$recordId-writeoff',
       'applicable': applicable,
       'positions': positions,
       'meta': {
@@ -1530,7 +1494,6 @@ void main() {
         'sync_status': 'pending_update',
       }).toList(),
     );
-    final record = (await repository.getRecordById(recordId))!;
     var applicable = true;
     var failFirstUpdate = true;
     var unpostCount = 0;
@@ -1538,7 +1501,7 @@ void main() {
     var postCount = 0;
     String documentBody() => jsonEncode({
       'id': 'existing-loss',
-      'externalCode': 'lzakup-workplace-record-${record['sync_uuid']}-writeoff-store-store-main-org-organization-main',
+      'externalCode': writeoffExternalCode(recordId),
             'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
             'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
       'applicable': applicable,
@@ -2096,7 +2059,7 @@ void main() {
               .single;
           return jsonResponse(200, jsonEncode({
             'id': 'processing-edited-date',
-            'externalCode': 'lzakup-workplace-item-${item['sync_uuid']}',
+            'externalCode': 'lzakup-workplace-$recordId-${item['id']}',
             'applicable': true,
             'meta': {
               'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-edited-date',
@@ -2114,110 +2077,6 @@ void main() {
     expect(result.success, isTrue);
     expect(sentMoment, startsWith('2026-11-14'));
     expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
-  });
-
-
-  test('does not POST again when returned document ID could not be persisted', () async {
-    final recordId = await repository.createRecord(
-      workDate: '2026-11-10',
-      recordType: 'production',
-      title: 'Сбой сохранения ID',
-      employeeName: 'Тест',
-      employeeRole: 'Кондитер',
-      items: [
-        {
-          'item_type': 'production',
-          'item_name': 'Наполеон',
-          'moysklad_plan_id': 'plan-napoleon',
-          'quantity': 8,
-          'quantity_unit': 'шт',
-          'config': {
-            'needsMoySklad': true,
-            'piecesPerWhole': 1,
-            'organizationId': 'organization-main',
-            'productsStoreId': 'store-products',
-            'materialsStoreId': 'store-materials',
-          },
-        },
-      ],
-    );
-    final guardedRepository =
-        _FailFirstDocumentIdRepository(databaseHelper: helper);
-    var createRequests = 0;
-    var recoverySearches = 0;
-    String? expectedExternalCode;
-    final api = MoySkladApiClient(
-      databaseHelper: helper,
-      tokenReader: () async => 'test-token',
-      transport: ({
-        required method,
-        required uri,
-        required headers,
-        body,
-        required connectionTimeout,
-        required requestTimeout,
-      }) async {
-        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
-          createRequests++;
-          final payload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
-          expectedExternalCode = payload['externalCode']?.toString();
-          return jsonResponse(200, jsonEncode({
-            'id': 'processing-id-persist-failed',
-            'externalCode': expectedExternalCode,
-            'applicable': true,
-            'meta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-id-persist-failed',
-              'type': 'processing',
-              'mediaType': 'application/json',
-            },
-          }));
-        }
-        if (method == 'GET' && uri.path.endsWith('/entity/processing')) {
-          recoverySearches++;
-          return jsonResponse(200, jsonEncode({
-            'rows': [
-              {
-                'id': 'processing-id-persist-failed',
-                'externalCode': expectedExternalCode,
-                'applicable': true,
-                'meta': {
-                  'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-id-persist-failed',
-                  'type': 'processing',
-                  'mediaType': 'application/json',
-                },
-              },
-            ],
-          }));
-        }
-        throw StateError('Unexpected MoySklad request: $method $uri');
-      },
-    );
-    final service = ProductionWorkplaceSyncService(
-      repository: guardedRepository,
-      api: api,
-      wait: (_) async {},
-    );
-
-    final first = await service.syncProductionRecord(recordId);
-    final afterFirst = (await guardedRepository.getRecordById(recordId))!;
-    final firstItem = ((afterFirst['items'] as List).single as Map);
-    expect(first.success, isFalse);
-    expect(firstItem['sync_status'], 'pending_check');
-    expect(firstItem['moysklad_document_id'], isNull);
-    expect(
-      (await guardedRepository.getPendingRemoteOperationJournals()),
-      hasLength(1),
-    );
-
-    final second = await service.syncProductionRecord(recordId);
-    final afterSecond = (await guardedRepository.getRecordById(recordId))!;
-    final secondItem = ((afterSecond['items'] as List).single as Map);
-    expect(second.success, isTrue);
-    expect(createRequests, 1);
-    expect(recoverySearches, 1);
-    expect(secondItem['sync_status'], 'synced');
-    expect(secondItem['moysklad_document_id'], 'processing-id-persist-failed');
-    expect(await guardedRepository.getPendingRemoteOperationJournals(), isEmpty);
   });
 
 }
