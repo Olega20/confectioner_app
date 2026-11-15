@@ -899,10 +899,10 @@ class MoySkladApiClient {
     String externalCode,
   ) async {
     final encoded = Uri.encodeQueryComponent(externalCode);
-    final response = await _request(
-      '/entity/processing?filter=externalCode=$encoded&limit=100',
-    );
-    final rows = (response['rows'] as List? ?? const [])
+    final rows = (await _getRows(
+      '/entity/processing?filter=externalCode=$encoded',
+      pageSize: 100,
+    ))
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         // MoySklad may return a broader result set than requested by filter.
@@ -923,10 +923,10 @@ class MoySkladApiClient {
     String externalCode,
   ) async {
     final encoded = Uri.encodeQueryComponent(externalCode);
-    final response = await _request(
-      '/entity/loss?filter=externalCode=$encoded&limit=100',
-    );
-    final rows = (response['rows'] as List? ?? const [])
+    final rows = (await _getRows(
+      '/entity/loss?filter=externalCode=$encoded',
+      pageSize: 100,
+    ))
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         // Apply the same exact-match rule to write-offs.

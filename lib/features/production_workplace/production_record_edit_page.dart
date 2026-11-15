@@ -226,8 +226,22 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     }
 
     setState(() => _saving = true);
+    final recordId = widget.record['id'] as int;
+    final editLockOwner =
+        'record-edit-' + recordId.toString() + '-' +
+        DateTime.now().microsecondsSinceEpoch.toString();
+    var editLockAcquired = false;
     try {
-      final recordId = widget.record['id'] as int;
+      editLockAcquired = await _repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: editLockOwner,
+        syncScope: 'all',
+      );
+      if (!editLockAcquired) {
+        throw StateError(
+          'Эта работа сейчас синхронизируется. Дождись завершения и повтори редактирование.',
+        );
+      }
       await _repository.updateRecord(
         recordId: recordId,
         workDate: _dateKey(_workDate),
@@ -285,6 +299,12 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         recordId: recordId,
         status: hasMoySkladItems ? 'pending' : 'not_required',
       );
+      await _repository.releaseSyncLock(
+        recordId,
+        editLockOwner,
+        syncScope: 'all',
+      );
+      editLockAcquired = false;
 
       if (!mounted) return;
       if (hasMoySkladItems) {
@@ -333,6 +353,15 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         );
       }
     } finally {
+      if (editLockAcquired) {
+        try {
+          await _repository.releaseSyncLock(
+            recordId,
+            editLockOwner,
+            syncScope: 'all',
+          );
+        } catch (_) {}
+      }
       if (mounted) setState(() => _saving = false);
     }
   }

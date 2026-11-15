@@ -323,6 +323,44 @@ class ProductionWorkplaceSyncService {
         : _api.findProcessingByExternalCode(externalCode);
   }
 
+  Future<void> _saveSyncOperationJournal({
+    required int recordId,
+    required Iterable<int> itemIds,
+    required String itemType,
+    required String action,
+    required String externalCode,
+    required Map<String, dynamic> payload,
+    String? documentId,
+  }) async {
+    for (final itemId in itemIds) {
+      await _repository.saveRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+        operation: {
+          'operation': 'sync_document',
+          'action': action,
+          'phase': 'request_sent',
+          'item_type': itemType,
+          'external_code': externalCode,
+          if (documentId != null) 'document_id': documentId,
+          'payload_snapshot': payload,
+        },
+      );
+    }
+  }
+
+  Future<void> _clearSyncOperationJournal(
+    int recordId,
+    Iterable<int> itemIds,
+  ) async {
+    for (final itemId in itemIds) {
+      await _repository.clearRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
@@ -474,10 +512,11 @@ class ProductionWorkplaceSyncService {
 
     final employeeName = _text(record['employee_name']);
     final employeeRole = _text(record['employee_role']);
-    final originalWorkDate = _text(record['original_work_date']);
-    final workDate = originalWorkDate.isNotEmpty
-        ? originalWorkDate
-        : _text(record['work_date']);
+    // original_work_date is immutable; edits must sync the current work_date.
+    final currentWorkDate = _text(record['work_date']);
+    final workDate = currentWorkDate.isNotEmpty
+        ? currentWorkDate
+        : _text(record['original_work_date']);
     final allItems = (record['items'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
@@ -745,6 +784,15 @@ class ProductionWorkplaceSyncService {
           if (positionsMatch) {
             document = existing;
           } else {
+            await _saveSyncOperationJournal(
+              recordId: recordId,
+              itemIds: writeoffIds,
+              itemType: 'writeoff',
+              action: 'update',
+              externalCode: groupedExternalCode,
+              documentId: linkedId,
+              payload: groupedPayload,
+            );
             if (existing['applicable'] == true) {
               groupedDocumentMutationAttempted = true;
               await _api.unpostLoss(linkedId);
@@ -817,6 +865,14 @@ class ProductionWorkplaceSyncService {
             for (final itemId in writeoffIds) {
               await _repository.updateRecordItemSyncStatus(itemId: itemId, status: 'sending');
             }
+            await _saveSyncOperationJournal(
+              recordId: recordId,
+              itemIds: writeoffIds,
+              itemType: 'writeoff',
+              action: 'create',
+              externalCode: groupedExternalCode,
+              payload: groupedPayload,
+            );
             groupedCreateAttempted = true;
             final created = await _api.createLoss(groupedPayload);
             final createdId = _documentId(created);
@@ -903,6 +959,7 @@ class ProductionWorkplaceSyncService {
             documentHref: _documentHref(document),
           );
         }
+        await _clearSyncOperationJournal(recordId, writeoffIds);
         sentCount++;
         verifiedWriteoffPositionCount += allWriteoffItems.length;
       } catch (error) {
@@ -929,6 +986,9 @@ class ProductionWorkplaceSyncService {
                         error.statusCode == 429 ||
                         error.statusCode! >= 500)));
         if (needsResultCheck) retryableFailure = true;
+        if (definitiveCreateRejection) {
+          await _clearSyncOperationJournal(recordId, writeoffIds);
+        }
         // A transient 404 after asynchronous creation is not proof of deletion.
         final remoteWriteoffWasDeleted = allWriteoffItems.any(
           (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
@@ -1048,6 +1108,15 @@ class ProductionWorkplaceSyncService {
             sentCount++;
             continue;
           }
+          await _saveSyncOperationJournal(
+            recordId: recordId,
+            itemIds: [itemId],
+            itemType: itemType,
+            action: 'update',
+            externalCode: externalCode,
+            documentId: linkedDocumentId,
+            payload: payload,
+          );
           if (existing['applicable'] == true) {
             if (itemType == 'writeoff') {
               await _api.unpostLoss(linkedDocumentId);
@@ -1092,6 +1161,14 @@ class ProductionWorkplaceSyncService {
           } else {
             // New operation: send POST immediately; no preliminary list/search request.
             await _repository.updateRecordItemSyncStatus(itemId: itemId, status: 'sending');
+            await _saveSyncOperationJournal(
+              recordId: recordId,
+              itemIds: [itemId],
+              itemType: itemType,
+              action: 'create',
+              externalCode: externalCode,
+              payload: payload,
+            );
             createAttempted = true;
             final created = itemType == 'writeoff'
                 ? await _api.createLoss(payload)
@@ -1103,6 +1180,12 @@ class ProductionWorkplaceSyncService {
               );
             }
             resolvedDocumentId = createdId;
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'pending_check',
+              documentId: createdId,
+              documentHref: _documentHref(created),
+            );
             document = await _confirmCreatedDocument(
               itemType: itemType,
               documentId: createdId,
@@ -1151,6 +1234,7 @@ class ProductionWorkplaceSyncService {
           documentId: documentId,
           documentHref: _documentHref(document),
         );
+        await _clearSyncOperationJournal(recordId, [itemId]);
         sentCount++;
       } catch (error) {
         failedCount++;
@@ -1166,7 +1250,10 @@ class ProductionWorkplaceSyncService {
                 error is MoySkladApiException &&
                 error.statusCode == 404);
         if (needsResultCheck) retryableFailure = true;
-        // A 404 can be a temporary visibility delay. Never infer deletion
+        if (createAttempted && !needsResultCheck && resolvedDocumentId == null) {
+          await _clearSyncOperationJournal(recordId, [itemId]);
+        }
+        // A 404 can be a temporary visibility delay
         // from one failed read; retain the link and retry the same document.
         final remoteDocumentWasDeleted =
             itemStatus == ProductionItemSyncStatus.deleted;

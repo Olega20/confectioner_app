@@ -84,3 +84,26 @@ ProductionWorkplaceSyncService сохраняет совместимый фас�
 - Локальный журнал операций предоставляет диагностику durable markers и ручной запуск recovery; он не является отдельным хранилищем и не удаляет исходные маркеры при просмотре.
 - `ApiConnectionIndicatorOverlay` — визуальный монитор: проверяет доступность интернета и MoySklad API при запуске и периодически. Это не общий менеджер/очередь API-вызовов. Проверка связи может устареть до следующего запроса, поэтому фактический API transport продолжает обрабатывать timeout, сетевые ошибки и неоднозначные ответы независимо.
 - GitHub Actions для `ai/batch-development` выполняет analyze, тесты, debug APK build и загрузку debug artifact; отдельная release job условно собирает signed release APK при наличии GitHub Secrets. Не смешивать debug и release подписи и не считать артефакт готовым до завершения соответствующей job.
+
+
+## Durable reconciliation of production document mutations
+
+Before a production or grouped write-off POST/PUT, the sync service stores a per-item
+operation journal in `app_settings` with the operation type, exact `externalCode`,
+document ID when known, and the payload snapshot. A journal is retained while the
+remote result is uncertain and cleared only after the document is verified and the
+local item reaches `synced`. A returned create ID is persisted before the follow-up
+visibility read. Recovery never issues a second POST while an earlier create is
+unresolved; it searches the exact correlation key and checks all result pages.
+
+Record editing acquires the all-scope SQLite lease. Repository guards also reject
+date/quantity edits when a create is still in flight and has no confirmed document ID.
+The current `work_date` is authoritative for the MoySklad document moment;
+`original_work_date` remains the immutable creation date.
+
+MoySklad Remap does not provide a client-supplied idempotency key for these entity
+POSTs. Therefore the client cannot guarantee mathematical exactly-once delivery if
+the request outcome is lost. The safe policy is at-most-one automatic POST while
+the result is ambiguous: continue durable background reconciliation and keep the
+item pending for manual review if no unique exact match can be proven. Multiple
+exact matches are treated as a conflict, not silently attached or deleted.

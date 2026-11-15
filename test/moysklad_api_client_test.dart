@@ -537,4 +537,50 @@ void main() {
     expect(result['applicable'], isTrue);
   });
 
+
+  test('externalCode lookup checks every page before binding a document', () async {
+    final requestedOffsets = <String?>[];
+    final api = MoySkladApiClient(
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        expect(method, 'GET');
+        requestedOffsets.add(uri.queryParameters['offset']);
+        if (uri.queryParameters['offset'] == '0') {
+          final rows = List.generate(
+            100,
+            (index) => {
+              'id': 'processing-$index',
+              'externalCode': index == 0 ? 'duplicate-work-code' : 'unrelated-$index',
+            },
+          );
+          return MoySkladTransportResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode({'rows': rows}),
+          );
+        }
+        if (uri.queryParameters['offset'] == '100') {
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{"rows":[{"id":"processing-duplicate","externalCode":"duplicate-work-code"}]}',
+          );
+        }
+        throw StateError('Unexpected offset: ${uri.queryParameters['offset']}');
+      },
+    );
+    await expectLater(
+      api.findProcessingByExternalCode('duplicate-work-code'),
+      throwsA(isA<FormatException>()),
+    );
+    expect(requestedOffsets, ['0', '100']);
+  });
+
 }

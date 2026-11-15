@@ -817,6 +817,39 @@ class ProductionWorkplaceRepository {
     return _attachItems(records);
   }
 
+  Future<void> _assertRecordEditable(
+    DatabaseExecutor executor,
+    int recordId,
+  ) async {
+    final records = await executor.query(
+      'production_records',
+      columns: ['deletion_state'],
+      where: 'id = ?',
+      whereArgs: [recordId],
+      limit: 1,
+    );
+    if (records.isEmpty) throw StateError('Локальная запись не найдена.');
+    final deletionState = records.single['deletion_state']?.toString() ?? 'active';
+    if (deletionState.isNotEmpty && deletionState != 'active') {
+      throw StateError('Нельзя редактировать запись, для которой уже начато удаление.');
+    }
+    final items = await executor.query(
+      'production_record_items',
+      columns: ['sync_status', 'moysklad_document_id'],
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    );
+    final unresolvedCreate = items.any((item) =>
+        ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight &&
+        (item['moysklad_document_id']?.toString().trim().isEmpty ?? true));
+    if (unresolvedCreate) {
+      throw StateError(
+        'Нельзя менять работу: результат создания документа МойСклад ещё не подтверждён. '
+        'Дождись сверки, чтобы не запустить повторное создание.',
+      );
+    }
+  }
+
   Future<void> updateRecord({
     required int recordId,
     required String workDate,
@@ -825,6 +858,7 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final now = _now();
     await db.transaction((txn) async {
+      await _assertRecordEditable(txn, recordId);
       final rows = await txn.query(
         'production_records',
         columns: ['report_status'],
@@ -896,17 +930,29 @@ class ProductionWorkplaceRepository {
     final db = await _databaseHelper.database;
     final now = _now();
     await db.transaction((txn) async {
+      final itemRows = await txn.query(
+        'production_record_items',
+        columns: ['record_id', 'sync_status', 'moysklad_document_id'],
+        where: 'id = ?',
+        whereArgs: [itemId],
+        limit: 1,
+      );
+      if (itemRows.isNotEmpty) {
+        final currentStatus = ProductionItemSyncStatus.fromStorage(
+          itemRows.single['sync_status'],
+        );
+        final linkedDocumentId =
+            itemRows.single['moysklad_document_id']?.toString().trim() ?? '';
+        if (currentStatus.isInFlight && linkedDocumentId.isEmpty) {
+          throw StateError(
+            'Нельзя изменить позицию: результат создания документа МойСклад ещё не подтверждён.',
+          );
+        }
+      }
       await _validateItemStatusTransition(
         txn,
         itemId: itemId,
         nextStatus: syncStatus,
-      );
-      final itemRows = await txn.query(
-        'production_record_items',
-        columns: ['record_id'],
-        where: 'id = ?',
-        whereArgs: [itemId],
-        limit: 1,
       );
       await txn.update(
         'production_record_items',

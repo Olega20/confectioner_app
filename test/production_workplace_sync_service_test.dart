@@ -1989,4 +1989,94 @@ void main() {
   });
 
 
+
+  test('uses the edited work date and journals the exact payload before POST', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Дата после редактирования',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+      ],
+    );
+    await repository.updateRecord(
+      recordId: recordId,
+      workDate: '2026-11-14',
+      title: 'Дата после редактирования',
+    );
+    String? sentMoment;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          final payload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          sentMoment = payload['moment']?.toString();
+          final journal = await repository.getPendingRemoteOperationJournals();
+          expect(journal, hasLength(1));
+          expect(journal.single['operation'], 'sync_document');
+          expect(journal.single['action'], 'create');
+          expect(journal.single['phase'], 'request_sent');
+          expect((journal.single['payload_snapshot'] as Map)['moment'],
+              startsWith('2026-11-14'));
+          return jsonResponse(200, jsonEncode({
+            'id': 'processing-edited-date',
+            'externalCode': payload['externalCode'],
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-edited-date',
+              'type': 'processing',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/processing-edited-date')) {
+          final item = ((await repository.getRecordById(recordId))!['items'] as List)
+              .cast<Map>()
+              .single;
+          return jsonResponse(200, jsonEncode({
+            'id': 'processing-edited-date',
+            'externalCode': 'lzakup-workplace-$recordId-${item['id']}',
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-edited-date',
+            },
+          }));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncProductionRecord(recordId);
+    expect(result.success, isTrue);
+    expect(sentMoment, startsWith('2026-11-14'));
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+  });
+
 }
