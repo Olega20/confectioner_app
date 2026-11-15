@@ -367,6 +367,18 @@ class ProductionWorkplaceRepository {
         return {'local', 'not_required'}.contains(status) && documentId.isEmpty;
       });
       if (!allDefinitelyUnsent) return;
+      for (final item in items) {
+        final journalKey =
+            remoteOperationJournalKey(recordId, item['id'] as int);
+        final journals = await txn.query(
+          'app_settings',
+          columns: ['setting_key'],
+          where: 'setting_key = ?',
+          whereArgs: [journalKey],
+          limit: 1,
+        );
+        if (journals.isNotEmpty) return;
+      }
       if ((record['sync_uuid']?.toString().trim() ?? '').isEmpty) {
         await txn.update(
           'production_records',
