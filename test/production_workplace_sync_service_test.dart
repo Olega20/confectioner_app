@@ -10,6 +10,38 @@ import 'package:confectioner_app/features/production_workplace/production_item_s
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_payload_builder.dart';
 
+
+class _FailFirstDocumentIdRepository extends ProductionWorkplaceRepository {
+  _FailFirstDocumentIdRepository({required super.databaseHelper});
+
+  bool failNextDocumentIdWrite = true;
+
+  @override
+  Future<void> updateRecordItemSyncStatus({
+    required int itemId,
+    required String status,
+    String? error,
+    String? documentId,
+    String? documentHref,
+    bool clearDocumentLink = false,
+  }) async {
+    if (failNextDocumentIdWrite &&
+        status == 'pending_check' &&
+        documentId != null) {
+      failNextDocumentIdWrite = false;
+      throw StateError('Simulated local ID persistence failure');
+    }
+    await super.updateRecordItemSyncStatus(
+      itemId: itemId,
+      status: status,
+      error: error,
+      documentId: documentId,
+      documentHref: documentHref,
+      clearDocumentLink: clearDocumentLink,
+    );
+  }
+}
+
 void main() {
   late DatabaseHelper helper;
   late ProductionWorkplaceRepository repository;
@@ -2077,6 +2109,110 @@ void main() {
     expect(result.success, isTrue);
     expect(sentMoment, startsWith('2026-11-14'));
     expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+  });
+
+
+  test('does not POST again when returned document ID could not be persisted', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Сбой сохранения ID',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+      ],
+    );
+    final guardedRepository =
+        _FailFirstDocumentIdRepository(databaseHelper: helper);
+    var createRequests = 0;
+    var recoverySearches = 0;
+    String? expectedExternalCode;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          createRequests++;
+          final payload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          expectedExternalCode = payload['externalCode']?.toString();
+          return jsonResponse(200, jsonEncode({
+            'id': 'processing-id-persist-failed',
+            'externalCode': expectedExternalCode,
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-id-persist-failed',
+              'type': 'processing',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/processing')) {
+          recoverySearches++;
+          return jsonResponse(200, jsonEncode({
+            'rows': [
+              {
+                'id': 'processing-id-persist-failed',
+                'externalCode': expectedExternalCode,
+                'applicable': true,
+                'meta': {
+                  'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-id-persist-failed',
+                  'type': 'processing',
+                  'mediaType': 'application/json',
+                },
+              },
+            ],
+          }));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(
+      repository: guardedRepository,
+      api: api,
+      wait: (_) async {},
+    );
+
+    final first = await service.syncProductionRecord(recordId);
+    final afterFirst = (await guardedRepository.getRecordById(recordId))!;
+    final firstItem = ((afterFirst['items'] as List).single as Map);
+    expect(first.success, isFalse);
+    expect(firstItem['sync_status'], 'pending_check');
+    expect(firstItem['moysklad_document_id'], isNull);
+    expect(
+      (await guardedRepository.getPendingRemoteOperationJournals()),
+      hasLength(1),
+    );
+
+    final second = await service.syncProductionRecord(recordId);
+    final afterSecond = (await guardedRepository.getRecordById(recordId))!;
+    final secondItem = ((afterSecond['items'] as List).single as Map);
+    expect(second.success, isTrue);
+    expect(createRequests, 1);
+    expect(recoverySearches, 1);
+    expect(secondItem['sync_status'], 'synced');
+    expect(secondItem['moysklad_document_id'], 'processing-id-persist-failed');
+    expect(await guardedRepository.getPendingRemoteOperationJournals(), isEmpty);
   });
 
 }

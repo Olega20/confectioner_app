@@ -1105,6 +1105,7 @@ class ProductionWorkplaceSyncService {
               documentId: linkedDocumentId,
               documentHref: _documentHref(existing),
             );
+            await _clearSyncOperationJournal(recordId, [itemId]);
             sentCount++;
             continue;
           }
@@ -1244,8 +1245,9 @@ class ProductionWorkplaceSyncService {
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
         final needsResultCheck =
-            (resolvedDocumentId == null &&
-                (isAmbiguousCreate || itemStatus.isInFlight)) ||
+            (createAttempted &&
+                (resolvedDocumentId != null || isAmbiguousCreate)) ||
+            (resolvedDocumentId == null && itemStatus.isInFlight) ||
             ((resolvedDocumentId != null || linkedDocumentId.isNotEmpty) &&
                 error is MoySkladApiException &&
                 error.statusCode == 404);

@@ -107,3 +107,11 @@ the request outcome is lost. The safe policy is at-most-one automatic POST while
 the result is ambiguous: continue durable background reconciliation and keep the
 item pending for manual review if no unique exact match can be proven. Multiple
 exact matches are treated as a conflict, not silently attached or deleted.
+
+
+## Additional reconciliation guard
+
+Editing is blocked for every in-flight remote mutation, including updates where the
+document ID is already known. If the server returned an ID but its local persistence
+fails, the operation remains `pending_check`; recovery searches the exact
+`externalCode` and does not repeat the POST.

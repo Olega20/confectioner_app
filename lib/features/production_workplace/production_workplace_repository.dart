@@ -835,17 +835,16 @@ class ProductionWorkplaceRepository {
     }
     final items = await executor.query(
       'production_record_items',
-      columns: ['sync_status', 'moysklad_document_id'],
+      columns: ['sync_status'],
       where: 'record_id = ?',
       whereArgs: [recordId],
     );
-    final unresolvedCreate = items.any((item) =>
-        ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight &&
-        (item['moysklad_document_id']?.toString().trim().isEmpty ?? true));
-    if (unresolvedCreate) {
+    final unresolvedMutation = items.any((item) =>
+        ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight);
+    if (unresolvedMutation) {
       throw StateError(
-        'Нельзя менять работу: результат создания документа МойСклад ещё не подтверждён. '
-        'Дождись сверки, чтобы не запустить повторное создание.',
+        'Нельзя менять работу: синхронизация документа МойСклад ещё не подтверждена. '
+        'Дождись завершения сверки, чтобы не перезаписать результат незавершённой операции.',
       );
     }
   }
@@ -932,22 +931,17 @@ class ProductionWorkplaceRepository {
     await db.transaction((txn) async {
       final itemRows = await txn.query(
         'production_record_items',
-        columns: ['record_id', 'sync_status', 'moysklad_document_id'],
+        columns: ['record_id', 'sync_status'],
         where: 'id = ?',
         whereArgs: [itemId],
         limit: 1,
       );
-      if (itemRows.isNotEmpty) {
-        final currentStatus = ProductionItemSyncStatus.fromStorage(
-          itemRows.single['sync_status'],
+      if (itemRows.isNotEmpty &&
+          ProductionItemSyncStatus.fromStorage(itemRows.single['sync_status'])
+              .isInFlight) {
+        throw StateError(
+          'Нельзя изменить позицию: синхронизация документа МойСклад ещё не подтверждена.',
         );
-        final linkedDocumentId =
-            itemRows.single['moysklad_document_id']?.toString().trim() ?? '';
-        if (currentStatus.isInFlight && linkedDocumentId.isEmpty) {
-          throw StateError(
-            'Нельзя изменить позицию: результат создания документа МойСклад ещё не подтверждён.',
-          );
-        }
       }
       await _validateItemStatusTransition(
         txn,

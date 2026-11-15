@@ -929,4 +929,54 @@ void main() {
         'pending_check');
   });
 
+
+  test('record edits are blocked while a linked remote update is unresolved', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Незавершённое обновление',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'moysklad_document_id': 'processing-linked',
+          'sync_status': 'pending_check',
+        },
+      ],
+    );
+    final before = (await repository.getRecordById(recordId))!;
+    final item = ((before['items'] as List).single as Map);
+
+    await expectLater(
+      repository.updateRecord(
+        recordId: recordId,
+        workDate: '2026-11-14',
+        title: 'Новая дата',
+      ),
+      throwsStateError,
+    );
+    await expectLater(
+      repository.updateRecordItem(
+        itemId: item['id'] as int,
+        quantity: 9,
+        quantityUnit: 'шт',
+        config: const {},
+        syncStatus: 'pending_update',
+      ),
+      throwsStateError,
+    );
+
+    final after = (await repository.getRecordById(recordId))!;
+    expect(after['work_date'], '2026-11-10');
+    expect(((after['items'] as List).single as Map)['quantity'], 8);
+    expect(
+      ((after['items'] as List).single as Map)['moysklad_document_id'],
+      'processing-linked',
+    );
+  });
+
 }
