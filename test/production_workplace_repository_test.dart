@@ -925,7 +925,7 @@ void main() {
     final after = (await repository.getRecordById(recordId))!;
     expect(after['work_date'], '2026-11-10');
     expect(((after['items'] as List).single as Map)['quantity'], 8);
-    expect(((after['items'] as List).single as Map)['sync_status],
+    expect(((after['items'] as List).single as Map)['sync_status'],
         'pending_check');
   });
 
