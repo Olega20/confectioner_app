@@ -235,7 +235,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       final result = scope == 'writeoff'
           ? await _syncService.syncWriteoffRecord(recordId, automatic: true)
           : await _syncService.syncProductionRecord(recordId, automatic: true);
-      retryNeeded = !result.success;
+      retryNeeded = !result.success &&
+          !result.queueStopped &&
+          !result.emergencyStopped;
     } catch (_) {
       retryNeeded = true;
     } finally {
