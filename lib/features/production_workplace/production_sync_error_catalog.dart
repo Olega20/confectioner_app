@@ -2,7 +2,7 @@
 enum ProductionSyncFailureKind {
   temporary,
   verificationRequired,
-  final,
+  permanent,
 }
 
 class ProductionSyncError {
@@ -65,7 +65,7 @@ class ProductionSyncError {
         code: 'SYNC_CONFIGURATION',
         title: 'Проверь настройки',
         message: 'Проверь доступ к МойСклад, организацию и настройки склада.',
-        kind: ProductionSyncFailureKind.final,
+        kind: ProductionSyncFailureKind.permanent,
         stage: stage,
       );
     }
@@ -73,7 +73,7 @@ class ProductionSyncError {
       code: 'SYNC_VALIDATION',
       title: 'Нужна проверка данных',
       message: 'Документ не отправлен. Проверь состав, склад и настройки позиции.',
-      kind: ProductionSyncFailureKind.final,
+      kind: ProductionSyncFailureKind.permanent,
       stage: stage,
     );
   }
