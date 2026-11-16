@@ -21,7 +21,7 @@ void main() {
   test('classifies invalid configuration and payload as final', () {
     final error = ProductionSyncError.classify('HTTP 400: invalid warehouse');
     expect(error.code, 'SYNC_VALIDATION');
-    expect(error.kind, ProductionSyncFailureKind.final);
+    expect(error.kind, ProductionSyncFailureKind.permanent);
     expect(error.canRetryAutomatically, isFalse);
   });
 }
