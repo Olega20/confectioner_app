@@ -167,8 +167,16 @@ class _ProductionRemoteJournalDiagnosticsPageState
       );
     } catch (error) {
       if (!mounted) return;
+      final diagnostic = ProductionSyncError.classify(
+        error,
+        stage: 'recovery',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Повтор восстановления не выполнен: $error')),
+        SnackBar(
+          content: Text(
+            '${diagnostic.title}: ${diagnostic.message} Код: ${diagnostic.code}',
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _retrying = false);
