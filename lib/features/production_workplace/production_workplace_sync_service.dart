@@ -693,7 +693,7 @@ class ProductionWorkplaceSyncService {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
             status: 'error',
-            error: storedError,
+            error: message,
           );
         }
         queueStopped = true;
@@ -1075,7 +1075,7 @@ class ProductionWorkplaceSyncService {
                     : diagnostic.kind == ProductionSyncFailureKind.temporary
                         ? 'pending'
                         : 'error',
-            error: message,
+            error: storedError,
           );
         }
         queueStopped = true;
