@@ -481,7 +481,7 @@ class ProductionWorkplaceNotifications {
     await _notifications.show(
       id: _pendingNotificationId,
       title: 'Отправка завершена',
-      body: 'Остались работы, которые пока не удалось отправить ($pendingCount). Приложение повторит попытку автоматически.',
+      body: 'Остались работы, требующие внимания ($pendingCount). Проверь ошибки и незавершённые операции в журнале.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           alert
