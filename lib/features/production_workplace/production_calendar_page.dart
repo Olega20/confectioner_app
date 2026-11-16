@@ -730,7 +730,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         ),
         content: Text(
           hasUnresolvedCreate
-              ? 'У некоторых работ не удалось подтвердить результат прошлой отправки. Сначала проверим, не была ли работа уже получена. Если найдём её, повторно отправлять не будем. Если не найдём — попробуем ещё раз.'
+              ? 'У некоторых работ результат прошлой отправки не подтверждён. Проверим документ по сохранённому ID и коду. Если МойСклад не подтвердит результат, повторная отправка останется заблокирована, чтобы не создать дубль.'
               : 'Позиции списания будут переданы вместе, остальные работы — отдельно. Приложение проверит результат и не станет создавать повторные записи.',
         ),
         actions: [
@@ -741,32 +741,13 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(
-              hasUnresolvedCreate ? 'Проверить и отправить' : 'Отправить',
+              hasUnresolvedCreate ? 'Проверить результат' : 'Отправить',
             ),
           ),
         ],
       ),
     );
     if (approved != true || !mounted) return;
-
-    if (hasUnresolvedCreate) {
-      // Explicit user confirmation is required before resetting an ambiguous
-      // create. The sync service still searches MoySklad by externalCode first.
-      for (final item in recordItems) {
-        if (item['sync_status']?.toString() != 'pending_check') continue;
-        final itemId = item['id'] as int?;
-        if (itemId == null) continue;
-        await _repository.updateRecordItemSyncStatus(
-          itemId: itemId,
-          status: 'local',
-        );
-      }
-      await _repository.updateRecordSyncStatus(
-        recordId: recordId,
-        status: 'pending',
-        error: null,
-      );
-    }
 
     if (!mounted) return;
     setState(() => _syncingRecordIds.add(recordId));
