@@ -417,19 +417,29 @@ class ProductionWorkplaceSyncService {
     return _activeQueueKeys.any((key) => key.startsWith('$recordId:'));
   }
 
-  Future<ProductionSyncResult> syncRecord(int recordId) =>
-      _syncRecord(recordId, ProductionSyncScope.all);
+  Future<ProductionSyncResult> syncRecord(
+    int recordId, {
+    bool automatic = false,
+  }) =>
+      _syncRecord(recordId, ProductionSyncScope.all, automatic: automatic);
 
-  Future<ProductionSyncResult> syncProductionRecord(int recordId) =>
-      _syncRecord(recordId, ProductionSyncScope.production);
+  Future<ProductionSyncResult> syncProductionRecord(
+    int recordId, {
+    bool automatic = false,
+  }) =>
+      _syncRecord(recordId, ProductionSyncScope.production, automatic: automatic);
 
-  Future<ProductionSyncResult> syncWriteoffRecord(int recordId) =>
-      _syncRecord(recordId, ProductionSyncScope.writeoff);
+  Future<ProductionSyncResult> syncWriteoffRecord(
+    int recordId, {
+    bool automatic = false,
+  }) =>
+      _syncRecord(recordId, ProductionSyncScope.writeoff, automatic: automatic);
 
   Future<ProductionSyncResult> _syncRecord(
     int recordId,
-    ProductionSyncScope syncScope,
-  ) async {
+    ProductionSyncScope syncScope, {
+    required bool automatic,
+  }) async {
     if (await _repository.isSyncEmergencyStopped()) {
       return const ProductionSyncResult(
         success: false,
@@ -439,6 +449,25 @@ class ProductionWorkplaceSyncService {
         failedCount: 0,
         emergencyStopped: true,
       );
+    }
+    if (automatic &&
+        syncScope != ProductionSyncScope.all &&
+        await _repository.isAutomaticSyncPaused(syncScope.storageKey)) {
+      return const ProductionSyncResult(
+        success: false,
+        message: 'Автоматическая очередь приостановлена до ручной проверки.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        queueStopped: true,
+      );
+    }
+    if (!automatic) {
+      if (syncScope == ProductionSyncScope.all) {
+        await _repository.resumeAllAutomaticSync();
+      } else {
+        await _repository.resumeAutomaticSync(syncScope.storageKey);
+      }
     }
     final queueKey = '$recordId:${syncScope.storageKey}';
     if (!_activeQueueKeys.add(queueKey)) {
@@ -1001,6 +1030,9 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: 'writeoff');
         retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
+        if (!diagnostic.canRetryAutomatically) {
+          await _repository.pauseAutomaticSync('writeoff', diagnostic.code);
+        }
         final definitiveCreateRejection = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
             error is MoySkladApiException &&
@@ -1289,6 +1321,12 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: itemType);
         retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
+        if (!diagnostic.canRetryAutomatically) {
+          await _repository.pauseAutomaticSync(
+            syncScope == ProductionSyncScope.writeoff ? 'writeoff' : 'production',
+            diagnostic.code,
+          );
+        }
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
