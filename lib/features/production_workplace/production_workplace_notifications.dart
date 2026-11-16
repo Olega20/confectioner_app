@@ -96,6 +96,8 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> _probeMoySkladAndSync() async {
+    final gateRepository = ProductionWorkplaceRepository();
+    if (await gateRepository.isSyncEmergencyStopped()) return;
     if (_autoSyncRunning) return;
     final apiRetryAfter = _apiRetryAfter;
     if (apiRetryAfter != null && DateTime.now().isBefore(apiRetryAfter)) return;
@@ -179,6 +181,7 @@ class ProductionWorkplaceNotifications {
     try {
       final records = await repository.getPendingRecords(syncScope: scope);
       for (final record in records) {
+        if (await repository.isSyncEmergencyStopped()) break;
         final recordId = record['id'] as int?;
         if (recordId == null) continue;
         try {
@@ -191,8 +194,10 @@ class ProductionWorkplaceNotifications {
               (result.skippedCount > 0 && result.sentCount == 0);
           permanentFailure = permanentFailure ||
               (result.failedCount > 0 && !result.retryable);
+          if (!result.success || result.emergencyStopped) break;
         } catch (_) {
           retryableFailure = true;
+          break;
         }
       }
     } catch (_) {
@@ -646,6 +651,9 @@ void productionWorkmanagerDispatcher() {
 
     final repository = ProductionWorkplaceRepository();
     try {
+      // A durable emergency stop gates every worker, including jobs already
+      // queued by WorkManager before the stop was activated.
+      if (await repository.isSyncEmergencyStopped()) return true;
       // A Wi-Fi/mobile connection is not enough: only the MoySklad API
       // health check decides whether this app is online.
       try {
@@ -701,6 +709,7 @@ void productionWorkmanagerDispatcher() {
           final pendingRecords =
               await repository.getPendingRecords(syncScope: scope);
           for (final record in pendingRecords) {
+            if (await repository.isSyncEmergencyStopped()) break;
             final recordId = record['id'] as int?;
             if (recordId == null) continue;
             try {
@@ -712,8 +721,13 @@ void productionWorkmanagerDispatcher() {
                   (result.skippedCount > 0 && result.sentCount == 0)) {
                 retryNeeded = true;
               }
+              if (!result.success || result.emergencyStopped) {
+                retryNeeded = !result.emergencyStopped;
+                break;
+              }
             } catch (_) {
               retryNeeded = true;
+              break;
             }
           }
         } catch (_) {
