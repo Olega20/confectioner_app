@@ -1027,9 +1027,6 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: 'writeoff');
         retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
-        if (!diagnostic.canRetryAutomatically) {
-          await _repository.pauseAutomaticSync('writeoff', diagnostic.code);
-        }
         final definitiveCreateRejection = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
             error is MoySkladApiException &&
@@ -1050,6 +1047,11 @@ class ProductionWorkplaceSyncService {
                         error.statusCode == 429 ||
                         error.statusCode! >= 500)));
         if (needsResultCheck) retryableFailure = true;
+        if (needsResultCheck || !diagnostic.canRetryAutomatically) {
+          await _repository.pauseAutomaticSync('writeoff', needsResultCheck
+              ? 'SYNC_RESULT_REVIEW_REQUIRED'
+              : diagnostic.code);
+        }
         if (definitiveCreateRejection) {
           await _clearSyncOperationJournal(recordId, writeoffIds);
         }
@@ -1318,12 +1320,6 @@ class ProductionWorkplaceSyncService {
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: itemType);
         retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
-        if (!diagnostic.canRetryAutomatically) {
-          await _repository.pauseAutomaticSync(
-            itemType == 'writeoff' ? 'writeoff' : 'production',
-            diagnostic.code,
-          );
-        }
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
@@ -1335,6 +1331,12 @@ class ProductionWorkplaceSyncService {
                 error is MoySkladApiException &&
                 error.statusCode == 404);
         if (needsResultCheck) retryableFailure = true;
+        if (needsResultCheck || !diagnostic.canRetryAutomatically) {
+          await _repository.pauseAutomaticSync(
+            itemType == 'writeoff' ? 'writeoff' : 'production',
+            needsResultCheck ? 'SYNC_RESULT_REVIEW_REQUIRED' : diagnostic.code,
+          );
+        }
         if (createAttempted && !needsResultCheck && resolvedDocumentId == null) {
           await _clearSyncOperationJournal(recordId, [itemId]);
         }
