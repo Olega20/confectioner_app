@@ -46,6 +46,47 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('automatic queues exclude errors and result-review states', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Требует проверки',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'production',
+          'item_name': 'Первая позиция',
+          'moysklad_plan_id': 'plan-1',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+        },
+        {
+          'item_type': 'production',
+          'item_name': 'Вторая позиция',
+          'moysklad_plan_id': 'plan-2',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+        },
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    await repository.updateRecordItemSyncStatus(
+      itemId: items[0]['id'] as int,
+      status: 'pending_check',
+      error: 'Результат запроса не подтверждён',
+    );
+    await repository.updateRecordItemSyncStatus(
+      itemId: items[1]['id'] as int,
+      status: 'error',
+      error: 'Неверные настройки',
+    );
+
+    expect(await repository.getPendingRecords(syncScope: 'production'), isEmpty);
+    expect(await repository.getPendingItemCount(syncScope: 'production'), 2);
+  });
+
   test('stores employee profile locally', () async {
     await repository.saveProfile({
       'firstName': 'Вера',
