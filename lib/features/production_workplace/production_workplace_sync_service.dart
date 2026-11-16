@@ -1108,6 +1108,7 @@ class ProductionWorkplaceSyncService {
           ? 'lzakup-workplace-item-$itemSyncUuid'
           : 'lzakup-workplace-$recordId-$itemId';
       var createAttempted = false;
+      var documentMutationAttempted = false;
       String? resolvedDocumentId;
       try {
         // A previously stored document ID is not proof of ownership. Validate
@@ -1197,6 +1198,7 @@ class ProductionWorkplaceSyncService {
             payload: payload,
           );
           if (existing['applicable'] == true) {
+            documentMutationAttempted = true;
             if (itemType == 'writeoff') {
               await _api.unpostLoss(linkedDocumentId);
             } else {
@@ -1205,6 +1207,7 @@ class ProductionWorkplaceSyncService {
           }
           final existingName = _text(existing['name']);
           if (existingName.isNotEmpty) payload['name'] = existingName;
+          documentMutationAttempted = true;
           document = itemType == 'writeoff'
               ? await _api.updateLoss(
                   documentId: linkedDocumentId,
@@ -1326,10 +1329,14 @@ class ProductionWorkplaceSyncService {
         final needsResultCheck =
             (createAttempted &&
                 (resolvedDocumentId != null || isAmbiguousCreate)) ||
+            documentMutationAttempted ||
             (resolvedDocumentId == null && itemStatus.isInFlight) ||
             ((resolvedDocumentId != null || linkedDocumentId.isNotEmpty) &&
                 error is MoySkladApiException &&
-                error.statusCode == 404);
+                (error.statusCode == null ||
+                    error.statusCode == 404 ||
+                    error.statusCode == 429 ||
+                    error.statusCode! >= 500));
         if (needsResultCheck) retryableFailure = true;
         if (needsResultCheck || !diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync(
