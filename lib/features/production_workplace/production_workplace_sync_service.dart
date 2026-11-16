@@ -1026,7 +1026,6 @@ class ProductionWorkplaceSyncService {
         failedCount++;
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: 'writeoff');
-        retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
         final definitiveCreateRejection = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
             error is MoySkladApiException &&
@@ -1046,7 +1045,8 @@ class ProductionWorkplaceSyncService {
                         error.statusCode == 404 ||
                         error.statusCode == 429 ||
                         error.statusCode! >= 500)));
-        if (needsResultCheck) retryableFailure = true;
+        retryableFailure = retryableFailure ||
+            (diagnostic.canRetryAutomatically && !needsResultCheck);
         if (needsResultCheck || !diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync('writeoff', needsResultCheck
               ? 'SYNC_RESULT_REVIEW_REQUIRED'
@@ -1322,7 +1322,6 @@ class ProductionWorkplaceSyncService {
         failedCount++;
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: itemType);
-        retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
@@ -1337,7 +1336,8 @@ class ProductionWorkplaceSyncService {
                     error.statusCode == 404 ||
                     error.statusCode == 429 ||
                     error.statusCode! >= 500));
-        if (needsResultCheck) retryableFailure = true;
+        retryableFailure = retryableFailure ||
+            (diagnostic.canRetryAutomatically && !needsResultCheck);
         if (needsResultCheck || !diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync(
             itemType == 'writeoff' ? 'writeoff' : 'production',
