@@ -40,6 +40,24 @@ class ProductionWorkplaceNotifications {
   DateTime? _apiRetryAfter;
   final Map<String, DateTime?> _queueRetryAfter = <String, DateTime?>{};
 
+  Future<bool> _shouldShowFailureNotification(
+    ProductionWorkplaceRepository repository,
+  ) async {
+    final raw = await repository.loadSetting(
+      'production_sync_last_failure_notification_at',
+    );
+    final previous = DateTime.tryParse(raw ?? '');
+    if (previous != null &&
+        DateTime.now().difference(previous) < const Duration(minutes: 60)) {
+      return false;
+    }
+    await repository.saveSetting(
+      'production_sync_last_failure_notification_at',
+      DateTime.now().toUtc().toIso8601String(),
+    );
+    return true;
+  }
+
   Future<bool> _notificationsEnabled() async =>
       (await ProductionWorkplaceRepository().loadSetting(
             'production_notifications_enabled',
@@ -136,7 +154,13 @@ class ProductionWorkplaceNotifications {
       final remaining = await _pendingItemCount();
       try {
         await _initializeNotifications();
-        await showSyncFinished(sent: sent, pending: remaining);
+        if (sent > 0) {
+          await showSyncFinished(sent: sent, pending: remaining);
+        } else if (_queueStoppedOnFailure &&
+            remaining > 0 &&
+            await _shouldShowFailureNotification(repository)) {
+          await showPendingNotification(remaining, alert: true);
+        }
       } catch (_) {
         // Notification failure must not roll back completed API operations.
       }
@@ -764,12 +788,18 @@ void productionWorkmanagerDispatcher() {
           : await notifications._pendingItemCount();
       try {
         await notifications._initializeNotifications();
-        await notifications.showSyncFinished(
-          sent: sent,
-          pending: remaining,
-          totalPending: totalPending,
-          scope: notificationScope,
-        );
+        if (sent > 0) {
+          await notifications.showSyncFinished(
+            sent: sent,
+            pending: remaining,
+            totalPending: totalPending,
+            scope: notificationScope,
+          );
+        } else if (retryNeeded &&
+            remaining > 0 &&
+            await notifications._shouldShowFailureNotification(repository)) {
+          await notifications.showPendingNotification(remaining, alert: true);
+        }
       } catch (_) {
         // Keep the successful sync result even if Android cannot show it.
       }
