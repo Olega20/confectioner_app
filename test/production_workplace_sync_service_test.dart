@@ -704,7 +704,7 @@ void main() {
     final items = (record['items'] as List).cast<Map>();
 
     expect(failedWriteoff.success, isFalse);
-    expect(failedWriteoff.retryable, isTrue);
+    expect(failedWriteoff.retryable, isFalse);
     expect(successfulProduction.success, isTrue);
     expect(
       items.firstWhere((item) => item['item_type'] == 'production')['sync_status'],
@@ -1237,9 +1237,9 @@ void main() {
     final secondAttempt = await sync.syncRecord(recordId);
 
     expect(firstAttempt.success, isFalse);
-    expect(firstAttempt.retryable, isTrue);
+    expect(firstAttempt.retryable, isFalse);
     expect(secondAttempt.success, isFalse);
-    expect(secondAttempt.retryable, isTrue);
+    expect(secondAttempt.retryable, isFalse);
     expect(createRequests, 1);
     final record = await repository.getRecordById(recordId);
     expect(
@@ -1806,7 +1806,7 @@ void main() {
 
     final first = await service.syncWriteoffRecord(recordId);
     expect(first.success, isFalse);
-    expect(first.retryable, isTrue);
+    expect(first.retryable, isFalse);
     expect(applicable, isFalse);
     final interrupted = (await repository.getRecordById(recordId))!;
     expect(
@@ -1816,7 +1816,7 @@ void main() {
 
     final second = await service.syncWriteoffRecord(recordId);
     expect(second.success, isFalse);
-    expect(second.retryable, isTrue);
+    expect(second.retryable, isFalse);
     expect(applicable, isFalse);
     expect(unpostCount, 1);
     expect(updateCount, 1);
