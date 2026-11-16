@@ -4,7 +4,7 @@ import 'package:confectioner_app/features/production_workplace/production_calend
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 
 void main() {
-  test('syncs records sequentially and continues after an individual failure',
+  test('stops the batch after the first failed record and preserves prior successes',
       () async {
     final events = <String>[];
     final summary = await const ProductionCalendarSyncCoordinator().syncRecords(
@@ -24,12 +24,12 @@ void main() {
       },
     );
 
-    expect(summary.sentCount, 3);
+    expect(summary.sentCount, 2);
     expect(summary.failedRecordCount, 1);
+    expect(summary.stoppedEarly, isTrue);
     expect(events, [
       'start-1', 'sync-1', 'finish-1',
       'start-2', 'sync-2', 'finish-2',
-      'start-3', 'sync-3', 'finish-3',
     ]);
   });
 }
