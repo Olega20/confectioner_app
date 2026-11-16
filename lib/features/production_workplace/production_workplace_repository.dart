@@ -1384,6 +1384,8 @@ class ProductionWorkplaceRepository {
         r.work_date AS work_date,
         i.id AS item_id,
         i.item_name AS item_name,
+        i.item_type AS item_type,
+        i.config_json AS config_json,
         i.sync_status AS sync_status,
         i.sync_error AS sync_error,
         r.updated_at AS updated_at
