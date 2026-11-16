@@ -113,10 +113,8 @@ void main() {
     expect(find.text('Запись #42'), findsOneWidget);
     expect(find.text('Ошибки синхронизации'), findsOneWidget);
     expect(find.text('Тестовая позиция'), findsOneWidget);
-    expect(
-      find.textContaining('HTTP 503: service unavailable'),
-      findsOneWidget,
-    );
+    expect(find.text('Код: SYNC_TEMPORARY_NETWORK'), findsOneWidget);
+    expect(find.text('Остановить все отправки'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Журнал удалённых операций'),
       300,
@@ -129,6 +127,21 @@ void main() {
 
 class _DiagnosticsRepository extends ProductionWorkplaceRepository {
   _DiagnosticsRepository({required super.databaseHelper});
+
+  bool emergencyStopped = false;
+
+  @override
+  Future<bool> isSyncEmergencyStopped() async => emergencyStopped;
+
+  @override
+  Future<void> stopAllSync({String reason = 'manual_emergency_stop'}) async {
+    emergencyStopped = true;
+  }
+
+  @override
+  Future<void> resumeSyncAfterReview() async {
+    emergencyStopped = false;
+  }
 
   @override
   Future<Map<String, int>> getStatusCounts() async => const {
