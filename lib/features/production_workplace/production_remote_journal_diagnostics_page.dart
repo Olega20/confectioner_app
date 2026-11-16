@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_service.dart';
+import 'production_sync_error_catalog.dart';
 
 /// Read-only view of durable local recovery markers, with an explicit retry.
 class ProductionRemoteJournalDiagnosticsPage extends StatefulWidget {
@@ -28,6 +29,7 @@ class _ProductionRemoteJournalDiagnosticsPageState
 
   bool _loading = true;
   bool _retrying = false;
+  bool _syncStopped = false;
   String? _error;
   Map<String, int> _counts = const {};
   List<Map<String, dynamic>> _journals = const [];
@@ -49,12 +51,14 @@ class _ProductionRemoteJournalDiagnosticsPageState
       final journals = await _repository.getPendingRemoteOperationJournals();
       final pendingDeletions = await _repository.getPendingRecordDeletions();
       final syncIssues = await _repository.getSyncIssues();
+      final syncStopped = await _repository.isSyncEmergencyStopped();
       if (!mounted) return;
       setState(() {
         _counts = counts;
         _journals = journals;
         _pendingDeletions = pendingDeletions;
         _syncIssues = syncIssues;
+        _syncStopped = syncStopped;
         _error = null;
         _loading = false;
       });
@@ -65,6 +69,47 @@ class _ProductionRemoteJournalDiagnosticsPageState
         _loading = false;
       });
     }
+  }
+
+  Future<void> _stopAllSync() async {
+    await _repository.stopAllSync();
+    if (!mounted) return;
+    setState(() => _syncStopped = true);
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Все новые отправки остановлены. Текущему запросу может потребоваться завершиться или перейти в проверку.'),
+      ),
+    );
+  }
+
+  Future<void> _resumeAfterReview() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Возобновить отправки?'),
+        content: const Text(
+          'Подтверди, что проверил незавершённые документы в МойСклад. '
+          'Позиции с неопределённым результатом не будут автоматически отправлены повторно.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Возобновить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _repository.resumeSyncAfterReview();
+    if (!mounted) return;
+    setState(() => _syncStopped = false);
+    await _load();
   }
 
   Future<void> _retryRecovery() async {
@@ -130,34 +175,66 @@ class _ProductionRemoteJournalDiagnosticsPageState
                       ),
                     ),
                   Card(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          title: const Text('Ожидают синхронизации'),
-                          trailing: Text('${_counts['pending_sync'] ?? 0}'),
-                        ),
-                        ListTile(
-                          title: const Text('Отчёты требуют внимания'),
-                          trailing: Text('${_counts['pending_reports'] ?? 0}'),
-                        ),
-                        ListTile(
-                          title: const Text('Удаления записей не завершены'),
-                          trailing: Text('${_pendingDeletions.length}'),
-                        ),
-                        ListTile(
-                          title: const Text('Позиции с ошибками/проверкой'),
-                          trailing: Text('${_syncIssues.length}'),
-                        ),
-                        ListTile(
-                          title: const Text('Маркеры удалённых операций'),
-                          trailing: Text('${_journals.length}'),
-                        ),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              _syncStopped ? Icons.pause_circle_filled : Icons.sync,
+                              color: _syncStopped ? Theme.of(context).colorScheme.error : null,
+                            ),
+                            title: Text(_syncStopped
+                                ? 'Все отправки остановлены'
+                                : 'Синхронизация разрешена'),
+                            subtitle: Text(_syncStopped
+                                ? 'Ручные и фоновые отправки заблокированы'
+                                : 'Ручная и фоновая синхронизация работают по правилам очереди'),
+                          ),
+                          if (_syncStopped)
+                            FilledButton.icon(
+                              onPressed: _loading || _retrying ? null : _resumeAfterReview,
+                              icon: const Icon(Icons.play_arrow),
+                              label: const Text('Возобновить после проверки'),
+                            )
+                          else
+                            OutlinedButton.icon(
+                              onPressed: _loading || _retrying ? null : _stopAllSync,
+                              icon: const Icon(Icons.stop_circle_outlined),
+                              label: const Text('Остановить все отправки'),
+                            ),
+                          const Divider(),
+                          ListTile(
+                            title: const Text('Ожидают синхронизации'),
+                            trailing: Text('${_counts['pending_sync'] ?? 0}'),
+                          ),
+                          ListTile(
+                            title: const Text('Отчёты требуют внимания'),
+                            trailing: Text('${_counts['pending_reports'] ?? 0}'),
+                          ),
+                          ListTile(
+                            title: const Text('Удаления записей не завершены'),
+                            trailing: Text('${_pendingDeletions.length}'),
+                          ),
+                          ListTile(
+                            title: const Text('Позиции с ошибками/проверкой'),
+                            trailing: Text('${_syncIssues.length}'),
+                          ),
+                          ListTile(
+                            title: const Text('Маркеры удалённых операций'),
+                            trailing: Text('${_journals.length}'),
+                          ),
+                        ],
+                      ),
                     ),
+                  ),
+                  /*
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _retrying || _loading ? null : _retryRecovery,
+                    onPressed: _retrying || _loading || _syncStopped ? null : _retryRecovery,
                     icon: _retrying
                         ? const SizedBox(
                             width: 18,
