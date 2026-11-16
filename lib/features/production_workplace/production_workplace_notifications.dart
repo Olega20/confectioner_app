@@ -196,7 +196,8 @@ class ProductionWorkplaceNotifications {
     String scope,
   ) async {
     _queueStoppedOnFailure = false;
-    if (await repository.isSyncEmergencyStopped()) {
+    if (await repository.isSyncEmergencyStopped() ||
+        await repository.isAutomaticSyncPaused(scope)) {
       _queueStoppedOnFailure = true;
       return 0;
     }
@@ -217,8 +218,8 @@ class ProductionWorkplaceNotifications {
         if (recordId == null) continue;
         try {
           final result = scope == 'writeoff'
-              ? await service.syncWriteoffRecord(recordId)
-              : await service.syncProductionRecord(recordId);
+              ? await service.syncWriteoffRecord(recordId, automatic: true)
+              : await service.syncProductionRecord(recordId, automatic: true);
           sent += result.sentCount;
           retryableFailure = retryableFailure ||
               result.retryable ||
@@ -744,6 +745,10 @@ void productionWorkmanagerDispatcher() {
       var queueStopped = false;
       final syncService = ProductionWorkplaceSyncService();
       for (final scope in syncScopes) {
+        if (await repository.isAutomaticSyncPaused(scope)) {
+          queueStopped = true;
+          break;
+        }
         try {
           final pendingRecords =
               await repository.getPendingRecords(syncScope: scope);
