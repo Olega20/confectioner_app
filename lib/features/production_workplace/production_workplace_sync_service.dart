@@ -6,6 +6,7 @@ import 'production_workplace_repository.dart';
 import 'production_item_sync_status.dart';
 import 'production_workplace_sync_payload_builder.dart';
 import 'production_remote_operation_service.dart';
+import 'production_sync_error_catalog.dart';
 
 enum ProductionSyncScope {
   all,
@@ -301,15 +302,8 @@ class ProductionWorkplaceSyncService {
         (statusCode >= 200 && statusCode < 300);
   }
 
-  bool _isRetryableSyncError(Object error) {
-    if (error is! MoySkladApiException) return false;
-    if (error.message.contains('Сначала укажи токен')) return false;
-    final statusCode = error.statusCode;
-    return statusCode == null ||
-        statusCode == 429 ||
-        statusCode >= 500 ||
-        (statusCode >= 200 && statusCode < 300);
-  }
+  bool _isRetryableSyncError(Object error) =>
+      ProductionSyncError.classify(error).canRetryAutomatically;
 
   Future<Map<String, dynamic>> _confirmCreatedDocument({
     required String itemType,
@@ -1003,7 +997,8 @@ class ProductionWorkplaceSyncService {
       } catch (error) {
         failedCount++;
         final message = error.toString();
-        retryableFailure = retryableFailure || _isRetryableSyncError(error);
+        final diagnostic = ProductionSyncError.classify(error, stage: 'writeoff');
+        retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
         final definitiveCreateRejection = groupedCreateAttempted &&
             groupedResolvedDocumentId == null &&
             error is MoySkladApiException &&
@@ -1038,9 +1033,11 @@ class ProductionWorkplaceSyncService {
             itemId: itemId,
             status: remoteWriteoffWasDeleted
                 ? 'deleted'
-                : needsResultCheck
+                : needsResultCheck || diagnostic.kind == ProductionSyncFailureKind.verificationRequired
                     ? 'pending_check'
-                    : 'error',
+                    : diagnostic.kind == ProductionSyncFailureKind.temporary
+                        ? 'pending'
+                        : 'error',
             error: message,
           );
         }
@@ -1287,7 +1284,8 @@ class ProductionWorkplaceSyncService {
       } catch (error) {
         failedCount++;
         final message = error.toString();
-        retryableFailure = retryableFailure || _isRetryableSyncError(error);
+        final diagnostic = ProductionSyncError.classify(error, stage: itemType);
+        retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
         final isAmbiguousCreate = createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
@@ -1311,9 +1309,11 @@ class ProductionWorkplaceSyncService {
           itemId: itemId,
           status: remoteDocumentWasDeleted
               ? 'deleted'
-              : needsResultCheck
+              : needsResultCheck || diagnostic.kind == ProductionSyncFailureKind.verificationRequired
                   ? 'pending_check'
-                  : 'error',
+                  : diagnostic.kind == ProductionSyncFailureKind.temporary
+                      ? 'pending'
+                      : 'error',
           error: message,
         );
         emergencyStopped = true;
