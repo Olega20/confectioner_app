@@ -857,6 +857,56 @@ void main() {
     expect(requests, 0);
   });
 
+  test('automatic sync respects a persisted manual-review queue pause', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Приостановленная очередь',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'config': {'needsMoySklad': true},
+        },
+      ],
+    );
+    await repository.pauseAutomaticSync(
+      'production',
+      'SYNC_RESULT_REVIEW_REQUIRED',
+    );
+    var requests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requests++;
+        throw StateError('Paused queues must not make API requests');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncProductionRecord(recordId, automatic: true);
+
+    expect(result.success, isFalse);
+    expect(result.queueStopped, isTrue);
+    expect(requests, 0);
+    expect(await repository.isAutomaticSyncPaused('production'), isTrue);
+  });
+
   test('stops a multi-warehouse write-off after partial success', () async {
     final items = snapshotWriteoffItems();
     final secondWarehouseItem = Map<String, dynamic>.from(items.first);
