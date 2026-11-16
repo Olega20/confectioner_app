@@ -267,17 +267,27 @@ class ProductionWorkplaceSyncService {
   Future<void> deleteRecordItemDocument({
     required int recordId,
     required Map<String, dynamic> item,
-  }) =>
-      _remoteOperationService.deleteRecordItemDocument(
-        recordId: recordId,
-        item: item,
-      );
+  }) async {
+    if (await _repository.isSyncEmergencyStopped()) {
+      throw StateError('Все отправки остановлены. Возобнови синхронизацию после проверки.');
+    }
+    await _remoteOperationService.deleteRecordItemDocument(
+      recordId: recordId,
+      item: item,
+    );
+  }
 
-  Future<int> resumePendingRemoteOperations() =>
-      _remoteOperationService.resumePendingRemoteOperations();
+  Future<int> resumePendingRemoteOperations() async {
+    if (await _repository.isSyncEmergencyStopped()) return 0;
+    return _remoteOperationService.resumePendingRemoteOperations();
+  }
 
-  Future<void> deleteRecordDocuments(int recordId) =>
-      _remoteOperationService.deleteRecordDocuments(recordId);
+  Future<void> deleteRecordDocuments(int recordId) async {
+    if (await _repository.isSyncEmergencyStopped()) {
+      throw StateError('Все отправки остановлены. Возобнови синхронизацию после проверки.');
+    }
+    await _remoteOperationService.deleteRecordDocuments(recordId);
+  }
 
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
@@ -426,6 +436,16 @@ class ProductionWorkplaceSyncService {
     int recordId,
     ProductionSyncScope syncScope,
   ) async {
+    if (await _repository.isSyncEmergencyStopped()) {
+      return const ProductionSyncResult(
+        success: false,
+        message: 'Все отправки остановлены. Возобнови синхронизацию после проверки.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        emergencyStopped: true,
+      );
+    }
     final queueKey = '$recordId:${syncScope.storageKey}';
     if (!_activeQueueKeys.add(queueKey)) {
       return const ProductionSyncResult(
@@ -555,6 +575,7 @@ class ProductionWorkplaceSyncService {
     var skippedCount = 0;
     var failedCount = 0;
     var retryableFailure = false;
+    var emergencyStopped = false;
     final errors = <String>[];
     final groupedWriteoffItemIds = <int>{};
 
@@ -621,6 +642,10 @@ class ProductionWorkplaceSyncService {
     }
 
     for (final allWriteoffItems in writeoffGroups.values) {
+      if (await _repository.isSyncEmergencyStopped()) {
+        emergencyStopped = true;
+        break;
+      }
       final isSnapshotGroup = allWriteoffItems.every((item) {
         final config = _decodeMap(item['config_json']);
         return config['_writeoffSnapshot'] is Map;
@@ -649,7 +674,8 @@ class ProductionWorkplaceSyncService {
             error: message,
           );
         }
-        continue;
+        emergencyStopped = true;
+        break;
       }
       final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
           linkedWriteoffIds.length <= 1 &&
@@ -1018,11 +1044,17 @@ class ProductionWorkplaceSyncService {
             error: message,
           );
         }
+        emergencyStopped = true;
+        break;
       }
     }
     }
 
     for (final item in items) {
+      if (emergencyStopped || await _repository.isSyncEmergencyStopped()) {
+        emergencyStopped = true;
+        break;
+      }
       final itemId = item['id'] as int?;
       if (itemId == null || groupedWriteoffItemIds.contains(itemId)) continue;
 
@@ -1284,6 +1316,8 @@ class ProductionWorkplaceSyncService {
                   : 'error',
           error: message,
         );
+        emergencyStopped = true;
+        break;
       }
     }
 
@@ -1305,8 +1339,10 @@ class ProductionWorkplaceSyncService {
     await _repository.refreshRecordSyncStatus(recordId);
 
     return ProductionSyncResult(
-      success: failedCount == 0 && !hasErrors && !hasDeleted && !hasPending,
-      message: failedCount == 0 && !hasErrors && !hasDeleted && !hasPending
+      success: !emergencyStopped && failedCount == 0 && !hasErrors && !hasDeleted && !hasPending,
+      message: emergencyStopped
+          ? 'Очередь остановлена. Успешно отправленные документы сохранены; оставшиеся не отправлялись.'
+          : failedCount == 0 && !hasErrors && !hasDeleted && !hasPending
           ? (sentCount == 0
               ? 'Нет новых документов для отправки.'
               : verifiedWriteoffPositionCount > 0
@@ -1319,6 +1355,7 @@ class ProductionWorkplaceSyncService {
       failedCount: failedCount,
       errors: errors,
       retryable: retryableFailure,
+      emergencyStopped: emergencyStopped,
     );
   }
 
@@ -1335,12 +1372,14 @@ class ProductionSyncResult {
     this.errors = const [],
     this.retryable = false,
     this.verifiedWriteoffPositionCount = 0,
+    this.emergencyStopped = false,
   });
 
   final bool success;
   final String message;
   final int sentCount;
   final int verifiedWriteoffPositionCount;
+  final bool emergencyStopped;
   final int skippedCount;
   final int failedCount;
   final List<String> errors;
