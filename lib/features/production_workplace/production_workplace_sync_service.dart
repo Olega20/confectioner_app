@@ -570,6 +570,7 @@ class ProductionWorkplaceSyncService {
     var failedCount = 0;
     var retryableFailure = false;
     var emergencyStopped = false;
+    var queueStopped = false;
     final errors = <String>[];
     final groupedWriteoffItemIds = <int>{};
 
@@ -636,8 +637,9 @@ class ProductionWorkplaceSyncService {
     }
 
     for (final allWriteoffItems in writeoffGroups.values) {
-      if (await _repository.isSyncEmergencyStopped()) {
-        emergencyStopped = true;
+      if (queueStopped || await _repository.isSyncEmergencyStopped()) {
+        emergencyStopped = await _repository.isSyncEmergencyStopped();
+        queueStopped = !emergencyStopped;
         break;
       }
       final isSnapshotGroup = allWriteoffItems.every((item) {
@@ -668,7 +670,7 @@ class ProductionWorkplaceSyncService {
             error: message,
           );
         }
-        emergencyStopped = true;
+        queueStopped = true;
         break;
       }
       final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
@@ -1041,15 +1043,16 @@ class ProductionWorkplaceSyncService {
             error: message,
           );
         }
-        emergencyStopped = true;
+        queueStopped = true;
         break;
       }
     }
     }
 
     for (final item in items) {
-      if (emergencyStopped || await _repository.isSyncEmergencyStopped()) {
-        emergencyStopped = true;
+      if (queueStopped || emergencyStopped || await _repository.isSyncEmergencyStopped()) {
+        emergencyStopped = emergencyStopped || await _repository.isSyncEmergencyStopped();
+        queueStopped = queueStopped || !emergencyStopped;
         break;
       }
       final itemId = item['id'] as int?;
@@ -1316,7 +1319,7 @@ class ProductionWorkplaceSyncService {
                       : 'error',
           error: message,
         );
-        emergencyStopped = true;
+        queueStopped = true;
         break;
       }
     }
@@ -1340,8 +1343,8 @@ class ProductionWorkplaceSyncService {
 
     return ProductionSyncResult(
       success: !emergencyStopped && failedCount == 0 && !hasErrors && !hasDeleted && !hasPending,
-      message: emergencyStopped
-          ? 'Очередь остановлена. Успешно отправленные документы сохранены; оставшиеся не отправлялись.'
+      message: emergencyStopped || queueStopped
+          ? 'Очередь остановлена после ошибки или аварийной команды. Успешно отправленные документы сохранены; оставшиеся не отправлялись.'
           : failedCount == 0 && !hasErrors && !hasDeleted && !hasPending
           ? (sentCount == 0
               ? 'Нет новых документов для отправки.'
@@ -1356,6 +1359,7 @@ class ProductionWorkplaceSyncService {
       errors: errors,
       retryable: retryableFailure,
       emergencyStopped: emergencyStopped,
+      queueStopped: queueStopped,
     );
   }
 
@@ -1373,6 +1377,7 @@ class ProductionSyncResult {
     this.retryable = false,
     this.verifiedWriteoffPositionCount = 0,
     this.emergencyStopped = false,
+    this.queueStopped = false,
   });
 
   final bool success;
@@ -1380,6 +1385,7 @@ class ProductionSyncResult {
   final int sentCount;
   final int verifiedWriteoffPositionCount;
   final bool emergencyStopped;
+  final bool queueStopped;
   final int skippedCount;
   final int failedCount;
   final List<String> errors;
