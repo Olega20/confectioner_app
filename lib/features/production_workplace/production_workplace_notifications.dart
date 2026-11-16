@@ -36,6 +36,7 @@ class ProductionWorkplaceNotifications {
   bool _workmanagerInitialized = false;
   Timer? _autoSyncTimer;
   bool _autoSyncRunning = false;
+  bool _queueStoppedOnFailure = false;
   DateTime? _apiRetryAfter;
   final Map<String, DateTime?> _queueRetryAfter = <String, DateTime?>{};
 
@@ -126,11 +127,12 @@ class ProductionWorkplaceNotifications {
         DateTime.now().toUtc().toIso8601String(),
       );
 
-      final sentCounts = await Future.wait([
-        _syncForegroundQueue(repository, 'production'),
-        _syncForegroundQueue(repository, 'writeoff'),
-      ]);
-      final sent = sentCounts.fold<int>(0, (total, count) => total + count);
+      _queueStoppedOnFailure = false;
+      var sent = await _syncForegroundQueue(repository, 'production');
+      if (!_queueStoppedOnFailure &&
+          !await repository.isSyncEmergencyStopped()) {
+        sent += await _syncForegroundQueue(repository, 'writeoff');
+      }
       final remaining = await _pendingItemCount();
       try {
         await _initializeNotifications();
@@ -169,6 +171,11 @@ class ProductionWorkplaceNotifications {
     ProductionWorkplaceRepository repository,
     String scope,
   ) async {
+    _queueStoppedOnFailure = false;
+    if (await repository.isSyncEmergencyStopped()) {
+      _queueStoppedOnFailure = true;
+      return 0;
+    }
     final retryAfter = _queueRetryAfter[scope];
     if (retryAfter != null && DateTime.now().isBefore(retryAfter)) return 0;
 
@@ -194,14 +201,19 @@ class ProductionWorkplaceNotifications {
               (result.skippedCount > 0 && result.sentCount == 0);
           permanentFailure = permanentFailure ||
               (result.failedCount > 0 && !result.retryable);
-          if (!result.success || result.emergencyStopped) break;
+          if (!result.success || result.emergencyStopped) {
+            _queueStoppedOnFailure = true;
+            break;
+          }
         } catch (_) {
           retryableFailure = true;
+          _queueStoppedOnFailure = true;
           break;
         }
       }
     } catch (_) {
       retryableFailure = true;
+      _queueStoppedOnFailure = true;
     }
 
     var scopePending = 0;
@@ -577,6 +589,7 @@ class ProductionWorkplaceNotifications {
     if (scope != 'production' && scope != 'writeoff') {
       throw ArgumentError.value(scope, 'scope', 'Expected production or writeoff');
     }
+    if (await ProductionWorkplaceRepository().isSyncEmergencyStopped()) return;
     await initializeBackgroundTasks();
     final isWriteoff = scope == 'writeoff';
     try {
@@ -590,6 +603,7 @@ class ProductionWorkplaceNotifications {
   }
 
   Future<void> enqueueSyncAll() async {
+    if (await ProductionWorkplaceRepository().isSyncEmergencyStopped()) return;
     await initializeBackgroundTasks();
     try {
       await Workmanager().registerOneOffTask(
@@ -703,6 +717,7 @@ void productionWorkmanagerDispatcher() {
       }
       var sent = 0;
       var retryNeeded = false;
+      var queueStopped = false;
       final syncService = ProductionWorkplaceSyncService();
       for (final scope in syncScopes) {
         try {
@@ -723,16 +738,20 @@ void productionWorkmanagerDispatcher() {
               }
               if (!result.success || result.emergencyStopped) {
                 retryNeeded = !result.emergencyStopped;
+                queueStopped = true;
                 break;
               }
             } catch (_) {
               retryNeeded = true;
+              queueStopped = true;
               break;
             }
           }
         } catch (_) {
           retryNeeded = true;
+          queueStopped = true;
         }
+        if (queueStopped) break;
       }
 
       final notificationScope =
