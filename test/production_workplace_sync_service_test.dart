@@ -892,7 +892,7 @@ void main() {
         required requestTimeout,
       }) async {
         requests++;
-        throw StateError('Paused queues must not make API requests');
+        throw StateError('Manual sync transport failure');
       },
     );
 
@@ -904,6 +904,14 @@ void main() {
     expect(result.success, isFalse);
     expect(result.queueStopped, isTrue);
     expect(requests, 0);
+
+    // A deliberate manual send is still permitted while automatic retries
+    // remain paused for this scope.
+    await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncProductionRecord(recordId);
+    expect(requests, 1);
     expect(await repository.isAutomaticSyncPaused('production'), isTrue);
   });
 
