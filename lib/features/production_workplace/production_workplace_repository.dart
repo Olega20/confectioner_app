@@ -1477,4 +1477,28 @@ class ProductionWorkplaceRepository {
     );
   }
 
+  static const String syncEmergencyStopSettingKey =
+      'production_sync_emergency_stopped';
+
+  /// A fail-closed, durable global gate shared by UI and background workers.
+  Future<bool> isSyncEmergencyStopped() async =>
+      (await loadSetting(syncEmergencyStopSettingKey)) == 'true';
+
+  Future<void> stopAllSync({String reason = 'manual_emergency_stop'}) async {
+    await saveSettings({
+      syncEmergencyStopSettingKey: 'true',
+      'production_sync_emergency_stop_reason': reason,
+      'production_sync_emergency_stopped_at': _now(),
+    });
+  }
+
+  /// Re-enables queues only after an explicit operator review.
+  Future<void> resumeSyncAfterReview() async {
+    await saveSettings({
+      syncEmergencyStopSettingKey: 'false',
+      'production_sync_emergency_stop_reason': '',
+      'production_sync_resumed_at': _now(),
+    });
+  }
+
 }
