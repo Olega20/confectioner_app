@@ -1323,7 +1323,7 @@ class ProductionWorkplaceSyncService {
         retryableFailure = retryableFailure || diagnostic.canRetryAutomatically;
         if (!diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync(
-            syncScope == ProductionSyncScope.writeoff ? 'writeoff' : 'production',
+            itemType == 'writeoff' ? 'writeoff' : 'production',
             diagnostic.code,
           );
         }
