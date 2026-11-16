@@ -302,9 +302,6 @@ class ProductionWorkplaceSyncService {
         (statusCode >= 200 && statusCode < 300);
   }
 
-  bool _isRetryableSyncError(Object error) =>
-      ProductionSyncError.classify(error).canRetryAutomatically;
-
   Future<Map<String, dynamic>> _confirmCreatedDocument({
     required String itemType,
     required String documentId,
