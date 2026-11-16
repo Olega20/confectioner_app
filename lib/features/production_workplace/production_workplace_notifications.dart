@@ -766,7 +766,7 @@ void productionWorkmanagerDispatcher() {
                 retryNeeded = true;
               }
               if (!result.success || result.emergencyStopped) {
-                retryNeeded = !result.emergencyStopped;
+                retryNeeded = result.retryable && !result.emergencyStopped;
                 queueStopped = true;
                 break;
               }
