@@ -811,6 +811,171 @@ void main() {
     expect(record['sync_status'], 'error');
   });
 
+  test('global emergency stop blocks manual sync before any API request', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Остановленная работа',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'config': {'needsMoySklad': true},
+        },
+      ],
+    );
+    await repository.stopAllSync(reason: 'test');
+    var requests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requests++;
+        throw StateError('The emergency stop must block every request');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncRecord(recordId);
+
+    expect(result.success, isFalse);
+    expect(result.emergencyStopped, isTrue);
+    expect(requests, 0);
+  });
+
+  test('stops a multi-warehouse write-off after partial success', () async {
+    final items = snapshotWriteoffItems();
+    final secondWarehouseItem = Map<String, dynamic>.from(items.first);
+    secondWarehouseItem
+      ..['item_name'] = 'Масло'
+      ..['moysklad_plan_id'] = 'product-oil'
+      ..['quantity'] = 4;
+    final secondConfig =
+        Map<String, dynamic>.from(secondWarehouseItem['config'] as Map);
+    secondConfig
+      ..['productsStoreId'] = 'store-second'
+      ..['sourceMeta'] = {
+        'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-oil',
+        'type': 'product',
+        'mediaType': 'application/json',
+      };
+    secondConfig['_writeoffSnapshot'] =
+        ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+      item: secondWarehouseItem,
+      config: secondConfig,
+      defaultOrganizationId: 'organization-main',
+    );
+    secondWarehouseItem['config'] = secondConfig;
+
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Списание с двух складов',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [...items, secondWarehouseItem],
+    );
+    final created = <String, Map<String, dynamic>>{};
+    var postCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          postCount++;
+          final payload = Map<String, dynamic>.from(jsonDecode(body as String) as Map);
+          final storeHref =
+              ((payload['store'] as Map)['meta'] as Map)['href'] as String;
+          if (storeHref.endsWith('store-second')) {
+            return jsonResponse(503, '{"message":"second warehouse unavailable"}');
+          }
+          created['loss-main'] = payload;
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-main',
+            'externalCode': payload['externalCode'],
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-main',
+              'type': 'loss',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-main/positions')) {
+          final positions = (created['loss-main']!['positions'] as List).cast<Map>();
+          return jsonResponse(200, jsonEncode({
+            'rows': positions.map((position) => {
+              'assortment': position['assortment'],
+              'quantity': position['quantity'],
+            }).toList(),
+          }));
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-main')) {
+          final payload = created['loss-main']!;
+          return jsonResponse(200, jsonEncode({
+            'id': 'loss-main',
+            'externalCode': payload['externalCode'],
+            'store': payload['store'],
+            'organization': payload['organization'],
+            'applicable': true,
+            'meta': {
+              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-main',
+              'type': 'loss',
+              'mediaType': 'application/json',
+            },
+          }));
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncWriteoffRecord(recordId);
+    final saved = (await repository.getRecordById(recordId))!;
+    final savedItems = (saved['items'] as List).cast<Map>();
+
+    expect(result.success, isFalse);
+    expect(result.queueStopped, isTrue);
+    expect(result.sentCount, 1);
+    expect(postCount, 2);
+    expect(
+      savedItems.where((item) =>
+          (jsonDecode(item['config_json'] as String) as Map)['productsStoreId'] ==
+          'store-main').map((item) => item['sync_status']),
+      everyElement('synced'),
+    );
+    expect(
+      savedItems.where((item) =>
+          (jsonDecode(item['config_json'] as String) as Map)['productsStoreId'] ==
+          'store-second').map((item) => item['sync_status']),
+      everyElement('pending_check'),
+    );
+  });
+
   test('creates a production document from the saved local record', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
