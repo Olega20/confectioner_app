@@ -48,6 +48,7 @@ function doPost(e) {
     }
 
     const rows = [];
+    const seenInBatch = new Set();
     let duplicates = 0;
     for (const event of events) {
       if (!event || typeof event !== 'object') continue;
@@ -57,10 +58,11 @@ function doPost(e) {
         .createTextFinder(eventId)
         .matchEntireCell(true)
         .findNext();
-      if (existing) {
+      if (existing || seenInBatch.has(eventId)) {
         duplicates++;
         continue;
       }
+      seenInBatch.add(eventId);
       rows.push([
         eventId,
         new Date().toISOString(),
