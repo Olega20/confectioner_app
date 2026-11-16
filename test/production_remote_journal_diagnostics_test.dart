@@ -134,6 +134,9 @@ class _DiagnosticsRepository extends ProductionWorkplaceRepository {
   Future<bool> isSyncEmergencyStopped() async => emergencyStopped;
 
   @override
+  Future<bool> isAutomaticSyncPaused(String scope) async => false;
+
+  @override
   Future<void> stopAllSync({String reason = 'manual_emergency_stop'}) async {
     emergencyStopped = true;
   }
