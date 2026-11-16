@@ -158,6 +158,7 @@ class ProductionWorkplaceNotifications {
           await showSyncFinished(sent: sent, pending: remaining);
         } else if (_queueStoppedOnFailure &&
             remaining > 0 &&
+            await _notificationsEnabled() &&
             await _shouldShowFailureNotification(repository)) {
           await showPendingNotification(remaining, alert: true);
         }
@@ -207,8 +208,8 @@ class ProductionWorkplaceNotifications {
     var sent = 0;
     var retryableFailure = false;
     var permanentFailure = false;
-    // Each queue gets its own API client and lease. A slow or failed request
-    // in one scope cannot hold the other scope behind the same client queue.
+    // The scopes run sequentially; the first failed record stops this batch
+    // before the next scope can start.
     final service = ProductionWorkplaceSyncService(repository: repository);
     try {
       final records = await repository.getPendingRecords(syncScope: scope);
@@ -802,6 +803,7 @@ void productionWorkmanagerDispatcher() {
           );
         } else if (retryNeeded &&
             remaining > 0 &&
+            await notifications._notificationsEnabled() &&
             await notifications._shouldShowFailureNotification(repository)) {
           await notifications.showPendingNotification(remaining, alert: true);
         }
