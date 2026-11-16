@@ -1342,8 +1342,10 @@ class ProductionWorkplaceSyncService {
                     error.statusCode! >= 500));
         retryableFailure = retryableFailure ||
             (diagnostic.canRetryAutomatically && !needsResultCheck);
-        final storedError =
-            '[${needsResultCheck ? 'SYNC_RESULT_REVIEW_REQUIRED' : diagnostic.code}] $message';
+        final storedErrorCode = needsResultCheck
+            ? 'SYNC_RESULT_REVIEW_REQUIRED'
+            : diagnostic.code;
+        final storedError = '[$storedErrorCode] $message';
         if (needsResultCheck || !diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync(
             itemType == 'writeoff' ? 'writeoff' : 'production',
