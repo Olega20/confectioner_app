@@ -4,6 +4,7 @@ class ProductionCalendarSyncSummary {
   const ProductionCalendarSyncSummary({
     required this.sentCount,
     required this.failedRecordCount,
+    required this.stoppedEarly,
   });
 
   final int sentCount;
