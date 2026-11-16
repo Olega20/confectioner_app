@@ -32,16 +32,20 @@ void main() {
 
     expect(await firstRepository.isSyncEmergencyStopped(), isFalse);
     await firstRepository.stopAllSync(reason: 'test');
+    await firstRepository.pauseAutomaticSync('production', 'SYNC_RESULT_REVIEW_REQUIRED');
     expect(await firstRepository.isSyncEmergencyStopped(), isTrue);
+    expect(await firstRepository.isAutomaticSyncPaused('production'), isTrue);
     await firstHelper.close();
 
     final reopenedHelper = DatabaseHelper.forTesting(databasePath: databasePath);
     final reopenedRepository =
         ProductionWorkplaceRepository(databaseHelper: reopenedHelper);
     expect(await reopenedRepository.isSyncEmergencyStopped(), isTrue);
+    expect(await reopenedRepository.isAutomaticSyncPaused('production'), isTrue);
 
     await reopenedRepository.resumeSyncAfterReview();
     expect(await reopenedRepository.isSyncEmergencyStopped(), isFalse);
+    expect(await reopenedRepository.isAutomaticSyncPaused('production'), isFalse);
     await reopenedHelper.close();
     await directory.delete(recursive: true);
   });
