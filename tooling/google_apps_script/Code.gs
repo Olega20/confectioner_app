@@ -103,10 +103,10 @@ function doPost(e) {
 
 function safeText(value, maxLength) {
   if (value === null || value === undefined) return '';
-  let text = String(value).replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, '');
+  let text = String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
   text = text.slice(0, maxLength);
   // Prevent spreadsheet formula injection from diagnostic text.
-  if (/^[=+\\-@]/.test(text)) text = "'" + text;
+  if (/^[=+\-@]/.test(text)) text = "'" + text;
   return text;
 }
 
