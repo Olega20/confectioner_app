@@ -785,7 +785,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось отправить сейчас. Запись сохранена, попробуем снова автоматически.')),
+        SnackBar(content: Text('Не удалось завершить отправку. Запись сохранена. Проверь ошибку в журнале перед повторной отправкой.')),
       );
     }
   }
