@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'production_workplace_repository.dart';
@@ -263,11 +265,31 @@ class _ProductionRemoteJournalDiagnosticsPageState
                           subtitle: Builder(
                             builder: (context) {
                               final raw = issue['sync_error']?.toString() ?? '';
-                              final diagnostic = ProductionSyncError.classify(raw);
+                              final diagnostic = ProductionSyncError.classify(
+                                raw,
+                                stage: issue['item_type']?.toString() ?? 'sync',
+                              );
+                              Map<String, dynamic> config = {};
+                              try {
+                                final decoded = jsonDecode(
+                                  issue['config_json']?.toString() ?? '{}',
+                                );
+                                if (decoded is Map) {
+                                  config = Map<String, dynamic>.from(decoded);
+                                }
+                              } catch (_) {}
+                              final warehouse = (config['productsStoreName'] ??
+                                      config['productsStoreId'] ??
+                                      'не указан')
+                                  .toString();
+                              final stage = issue['item_type'] == 'writeoff'
+                                  ? 'Списание'
+                                  : 'Производство';
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text('Запись #${issue['record_id']}: ${issue['record_title'] ?? ''}'),
+                                  Text('Операция: $stage · склад: $warehouse'),
                                   Text('Статус: ${issue['sync_status'] ?? 'unknown'}'),
                                   Text('${diagnostic.title}: ${diagnostic.message}'),
                                   Text('Код: ${diagnostic.code}'),
