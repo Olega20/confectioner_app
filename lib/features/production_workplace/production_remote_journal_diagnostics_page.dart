@@ -230,8 +230,6 @@ class _ProductionRemoteJournalDiagnosticsPageState
                       ),
                     ),
                   ),
-                  /*
-                  ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
                     onPressed: _retrying || _loading || _syncStopped ? null : _retryRecovery,
@@ -262,14 +260,31 @@ class _ProductionRemoteJournalDiagnosticsPageState
                                 ? issue['item_name'].toString()
                                 : 'Позиция #${issue['item_id']}',
                           ),
-                          subtitle: Text([
-                            'Запись #${issue['record_id']}: ${issue['record_title'] ?? ''}',
-                            'Статус: ${issue['sync_status'] ?? 'unknown'}',
-                            if (issue['sync_error']?.toString().trim().isNotEmpty == true)
-                              issue['sync_error'].toString(),
-                            if (issue['work_date'] != null)
-                              'Дата: ${issue['work_date']}',
-                          ].join(' · ')),
+                          subtitle: Builder(
+                            builder: (context) {
+                              final raw = issue['sync_error']?.toString() ?? '';
+                              final diagnostic = ProductionSyncError.classify(raw);
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Запись #${issue['record_id']}: ${issue['record_title'] ?? ''}'),
+                                  Text('Статус: ${issue['sync_status'] ?? 'unknown'}'),
+                                  Text('${diagnostic.title}: ${diagnostic.message}'),
+                                  Text('Код: ${diagnostic.code}'),
+                                  if (issue['work_date'] != null)
+                                    Text('Дата: ${issue['work_date']}'),
+                                  if (raw.isNotEmpty)
+                                    ExpansionTile(
+                                      tilePadding: EdgeInsets.zero,
+                                      title: const Text('Технические подробности'),
+                                      children: [
+                                        SelectableText(raw),
+                                      ],
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ),
                   const SizedBox(height: 20),
