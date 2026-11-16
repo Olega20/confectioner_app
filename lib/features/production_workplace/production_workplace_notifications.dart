@@ -758,8 +758,8 @@ void productionWorkmanagerDispatcher() {
             if (recordId == null) continue;
             try {
               final result = scope == 'writeoff'
-                  ? await syncService.syncWriteoffRecord(recordId)
-                  : await syncService.syncProductionRecord(recordId);
+                  ? await syncService.syncWriteoffRecord(recordId, automatic: true)
+                  : await syncService.syncProductionRecord(recordId, automatic: true);
               sent += result.sentCount;
               if (result.retryable ||
                   (result.skippedCount > 0 && result.sentCount == 0)) {
