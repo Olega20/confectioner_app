@@ -201,10 +201,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
               ? item['item_type']?.toString() == 'writeoff'
               : item['item_type']?.toString() != 'writeoff';
         });
-        final needsResume = queueItems.any((item) =>
-            item is Map &&
-            ProductionItemSyncStatus.fromStorage(item['sync_status'])
-                .isInFlight);
+        // Only interrupted transport phases are eligible for silent
+        // recovery. pending_check means an operator must verify the remote
+        // result before any further action.
+        final needsResume = queueItems.any((item) {
+          if (item is! Map) return false;
+          final status =
+              ProductionItemSyncStatus.fromStorage(item['sync_status']);
+          return status == ProductionItemSyncStatus.sending ||
+              status == ProductionItemSyncStatus.checking;
+        });
         if (!needsResume) continue;
         final queueKey = '$recordId:$scope';
         final retryAfter = _resumeRetryAfter[queueKey];
