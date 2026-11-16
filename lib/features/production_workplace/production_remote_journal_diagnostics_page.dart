@@ -32,6 +32,8 @@ class _ProductionRemoteJournalDiagnosticsPageState
   bool _loading = true;
   bool _retrying = false;
   bool _syncStopped = false;
+  bool _productionAutoPaused = false;
+  bool _writeoffAutoPaused = false;
   String? _error;
   Map<String, int> _counts = const {};
   List<Map<String, dynamic>> _journals = const [];
@@ -54,6 +56,10 @@ class _ProductionRemoteJournalDiagnosticsPageState
       final pendingDeletions = await _repository.getPendingRecordDeletions();
       final syncIssues = await _repository.getSyncIssues();
       final syncStopped = await _repository.isSyncEmergencyStopped();
+      final productionAutoPaused =
+          await _repository.isAutomaticSyncPaused('production');
+      final writeoffAutoPaused =
+          await _repository.isAutomaticSyncPaused('writeoff');
       if (!mounted) return;
       setState(() {
         _counts = counts;
@@ -61,6 +67,8 @@ class _ProductionRemoteJournalDiagnosticsPageState
         _pendingDeletions = pendingDeletions;
         _syncIssues = syncIssues;
         _syncStopped = syncStopped;
+        _productionAutoPaused = productionAutoPaused;
+        _writeoffAutoPaused = writeoffAutoPaused;
         _error = null;
         _loading = false;
       });
@@ -111,6 +119,33 @@ class _ProductionRemoteJournalDiagnosticsPageState
     await _repository.resumeSyncAfterReview();
     if (!mounted) return;
     setState(() => _syncStopped = false);
+    await _load();
+  }
+
+  Future<void> _resumeAutomaticQueuesAfterReview() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Возобновить автоматические очереди?'),
+        content: const Text(
+          'Подтверди, что проверил операции с ошибками и неопределённым результатом. '
+          'Они не будут отправлены повторно автоматически, пока не будут исправлены или проверены вручную.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Возобновить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _repository.resumeAllAutomaticSync();
+    if (!mounted) return;
     await _load();
   }
 
@@ -207,6 +242,24 @@ class _ProductionRemoteJournalDiagnosticsPageState
                               icon: const Icon(Icons.stop_circle_outlined),
                               label: const Text('Остановить все отправки'),
                             ),
+                          if (_productionAutoPaused || _writeoffAutoPaused) ...[
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.pause_circle_outline),
+                              title: const Text('Автоматические очереди приостановлены'),
+                              subtitle: Text([
+                                if (_productionAutoPaused) 'Производство',
+                                if (_writeoffAutoPaused) 'Списания',
+                              ].join(' · ')),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _loading || _retrying || _syncStopped
+                                  ? null
+                                  : _resumeAutomaticQueuesAfterReview,
+                              icon: const Icon(Icons.play_arrow),
+                              label: const Text('Возобновить автоматические очереди'),
+                            ),
+                          ],
                           const Divider(),
                           ListTile(
                             title: const Text('Ожидают синхронизации'),
