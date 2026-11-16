@@ -48,7 +48,7 @@ class ProductionSettingsNotificationsSection extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Напоминать о неотправленных работах'),
                   subtitle: const Text(
-                    'В уведомлении будет кнопка синхронизации с МойСклад.',
+                    'Отключает только напоминания. Автоматическая и ручная синхронизация продолжат работать.',
                   ),
                   value: enabled,
                   onChanged: onEnabledChanged,
