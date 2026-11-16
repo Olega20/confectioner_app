@@ -459,13 +459,6 @@ class ProductionWorkplaceSyncService {
         queueStopped: true,
       );
     }
-    if (!automatic) {
-      if (syncScope == ProductionSyncScope.all) {
-        await _repository.resumeAllAutomaticSync();
-      } else {
-        await _repository.resumeAutomaticSync(syncScope.storageKey);
-      }
-    }
     final queueKey = '$recordId:${syncScope.storageKey}';
     if (!_activeQueueKeys.add(queueKey)) {
       return const ProductionSyncResult(
