@@ -8,10 +8,11 @@ class ProductionCalendarSyncSummary {
 
   final int sentCount;
   final int failedRecordCount;
+  final bool stoppedEarly;
 }
 
-/// Runs the calendar's foreground queue sequentially and isolates failures
-/// per record so one transient error does not stop the remaining records.
+/// Runs the foreground queue sequentially and stops at the first failed
+/// record. Documents confirmed before the failure remain untouched.
 class ProductionCalendarSyncCoordinator {
   const ProductionCalendarSyncCoordinator();
 
@@ -23,14 +24,21 @@ class ProductionCalendarSyncCoordinator {
   }) async {
     var sent = 0;
     var failed = 0;
+    var stoppedEarly = false;
     for (final recordId in recordIds) {
       onRecordStarted?.call(recordId);
       try {
         final result = await syncRecord(recordId);
         sent += result.sentCount;
-        if (!result.success) failed++;
+        if (!result.success) {
+          failed++;
+          stoppedEarly = true;
+          break;
+        }
       } catch (_) {
         failed++;
+        stoppedEarly = true;
+        break;
       } finally {
         onRecordFinished?.call(recordId);
       }
@@ -38,6 +46,7 @@ class ProductionCalendarSyncCoordinator {
     return ProductionCalendarSyncSummary(
       sentCount: sent,
       failedRecordCount: failed,
+      stoppedEarly: stoppedEarly,
     );
   }
 }
