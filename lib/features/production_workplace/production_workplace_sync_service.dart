@@ -693,7 +693,7 @@ class ProductionWorkplaceSyncService {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
             status: 'error',
-            error: message,
+            error: storedError,
           );
         }
         queueStopped = true;
@@ -1047,6 +1047,8 @@ class ProductionWorkplaceSyncService {
                         error.statusCode! >= 500)));
         retryableFailure = retryableFailure ||
             (diagnostic.canRetryAutomatically && !needsResultCheck);
+        final storedError =
+            '[${needsResultCheck ? 'SYNC_RESULT_REVIEW_REQUIRED' : diagnostic.code}] $message';
         if (needsResultCheck || !diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync('writeoff', needsResultCheck
               ? 'SYNC_RESULT_REVIEW_REQUIRED'
@@ -1338,6 +1340,8 @@ class ProductionWorkplaceSyncService {
                     error.statusCode! >= 500));
         retryableFailure = retryableFailure ||
             (diagnostic.canRetryAutomatically && !needsResultCheck);
+        final storedError =
+            '[${needsResultCheck ? 'SYNC_RESULT_REVIEW_REQUIRED' : diagnostic.code}] $message';
         if (needsResultCheck || !diagnostic.canRetryAutomatically) {
           await _repository.pauseAutomaticSync(
             itemType == 'writeoff' ? 'writeoff' : 'production',
@@ -1361,7 +1365,7 @@ class ProductionWorkplaceSyncService {
                   : diagnostic.kind == ProductionSyncFailureKind.temporary
                       ? 'pending'
                       : 'error',
-          error: message,
+          error: storedError,
         );
         queueStopped = true;
         break;
