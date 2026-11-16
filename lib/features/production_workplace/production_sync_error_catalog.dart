@@ -26,6 +26,42 @@ class ProductionSyncError {
   static ProductionSyncError classify(Object error, {String stage = 'sync'}) {
     final raw = error.toString();
     final lower = raw.toLowerCase();
+    if (lower.contains('sync_result_review_required')) {
+      return ProductionSyncError(
+        code: 'SYNC_RESULT_REVIEW_REQUIRED',
+        title: 'Нужно проверить результат',
+        message: 'МойСклад мог принять запрос. Проверь документ и его состав перед повторной отправкой.',
+        kind: ProductionSyncFailureKind.verificationRequired,
+        stage: stage,
+      );
+    }
+    if (lower.contains('sync_temporary_network')) {
+      return ProductionSyncError(
+        code: 'SYNC_TEMPORARY_NETWORK',
+        title: 'Временная ошибка связи',
+        message: 'Не удалось связаться с МойСклад. Можно повторить отправку позже.',
+        kind: ProductionSyncFailureKind.temporary,
+        stage: stage,
+      );
+    }
+    if (lower.contains('sync_configuration')) {
+      return ProductionSyncError(
+        code: 'SYNC_CONFIGURATION',
+        title: 'Проверь настройки',
+        message: 'Проверь доступ к МойСклад, организацию и настройки склада.',
+        kind: ProductionSyncFailureKind.permanent,
+        stage: stage,
+      );
+    }
+    if (lower.contains('sync_validation')) {
+      return ProductionSyncError(
+        code: 'SYNC_VALIDATION',
+        title: 'Нужна проверка данных',
+        message: 'Документ не отправлен. Проверь состав, склад и настройки позиции.',
+        kind: ProductionSyncFailureKind.permanent,
+        stage: stage,
+      );
+    }
     if (lower.contains('socket') ||
         lower.contains('timeout') ||
         lower.contains('timed out') ||
