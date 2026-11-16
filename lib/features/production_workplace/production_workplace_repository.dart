@@ -1531,6 +1531,10 @@ class ProductionWorkplaceRepository {
       syncEmergencyStopSettingKey: 'false',
       'production_sync_emergency_stop_reason': '',
       'production_sync_resumed_at': _now(),
+      _automaticSyncPauseKey('production'): 'false',
+      _automaticSyncPauseKey('writeoff'): 'false',
+      'production_auto_sync_pause_reason_production': '',
+      'production_auto_sync_pause_reason_writeoff': '',
     });
   }
 
