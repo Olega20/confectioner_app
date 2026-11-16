@@ -23,6 +23,29 @@ void main() {
     await helper.close();
   });
 
+  test('persists the emergency stop across a database reopen', () async {
+    final directory = await Directory.systemTemp.createTemp('rmk-sync-stop-');
+    final databasePath = '${directory.path}/production.db';
+    final firstHelper = DatabaseHelper.forTesting(databasePath: databasePath);
+    final firstRepository =
+        ProductionWorkplaceRepository(databaseHelper: firstHelper);
+
+    expect(await firstRepository.isSyncEmergencyStopped(), isFalse);
+    await firstRepository.stopAllSync(reason: 'test');
+    expect(await firstRepository.isSyncEmergencyStopped(), isTrue);
+    await firstHelper.close();
+
+    final reopenedHelper = DatabaseHelper.forTesting(databasePath: databasePath);
+    final reopenedRepository =
+        ProductionWorkplaceRepository(databaseHelper: reopenedHelper);
+    expect(await reopenedRepository.isSyncEmergencyStopped(), isTrue);
+
+    await reopenedRepository.resumeSyncAfterReview();
+    expect(await reopenedRepository.isSyncEmergencyStopped(), isFalse);
+    await reopenedHelper.close();
+    await directory.delete(recursive: true);
+  });
+
   test('stores employee profile locally', () async {
     await repository.saveProfile({
       'firstName': 'Вера',
