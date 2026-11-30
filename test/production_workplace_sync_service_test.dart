@@ -1981,6 +1981,16 @@ void main() {
     expect(unpostCount, 1);
     expect(updateCount, 1);
     expect(postCount, 0);
+    final unresolvedJournals =
+        await repository.getPendingRemoteOperationJournals();
+    expect(
+      unresolvedJournals.any((operation) =>
+          operation['record_id'] == recordId &&
+          operation['operation'] == 'sync_document' &&
+          operation['action'] == 'update' &&
+          operation['phase'] == 'request_sent'),
+      isTrue,
+    );
     final recovered = (await repository.getRecordById(recordId))!;
     expect(
       (recovered['items'] as List).cast<Map>().map((item) => item['sync_status']),

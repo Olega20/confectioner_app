@@ -1311,9 +1311,18 @@ class ProductionWorkplaceSyncService {
             ? ''
             : linkedWriteoffIds.single;
         if (linkedId.isNotEmpty) {
-          final recoveringUncertainOperation = previousStatuses.any(
-            (status) => status.isInFlight,
-          );
+          final pendingOperationJournals =
+              await _repository.getPendingRemoteOperationJournals();
+          final hasUnresolvedUpdate = pendingOperationJournals.any((operation) =>
+              operation['invalid'] != true &&
+              operation['record_id'] == recordId &&
+              writeoffIds.contains(operation['item_id']) &&
+              operation['operation'] == 'sync_document' &&
+              operation['action'] == 'update' &&
+              operation['phase'] == 'request_sent');
+          final recoveringUncertainOperation =
+              hasUnresolvedUpdate ||
+              previousStatuses.any((status) => status.isInFlight);
           for (final itemId in writeoffIds) {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,

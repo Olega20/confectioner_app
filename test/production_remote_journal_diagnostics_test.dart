@@ -112,6 +112,7 @@ void main() {
     expect(find.text('Удаления записей не завершены'), findsOneWidget);
     expect(find.text('Запись #42'), findsOneWidget);
     expect(find.text('Ошибки синхронизации'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Запись #42'), 300);
     expect(find.text('Тестовая позиция'), findsOneWidget);
     expect(find.text('Код: SYNC_TEMPORARY_NETWORK'), findsOneWidget);
     expect(find.text('Остановить все отправки'), findsOneWidget);
