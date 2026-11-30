@@ -302,25 +302,6 @@ class ProductionWorkplaceSyncService {
         (statusCode >= 200 && statusCode < 300);
   }
 
-  Future<Map<String, dynamic>> _confirmCreatedDocument({
-    required String itemType,
-    required String documentId,
-    required String expectedExternalCode,
-  }) async {
-    await _wait(_creationVisibilityDelay);
-    final verified = itemType == 'writeoff'
-        ? await _api.getLoss(documentId)
-        : await _api.getProcessing(documentId);
-    if (_isDeletedDocument(verified) ||
-        _text(verified['externalCode']) != expectedExternalCode) {
-      throw const FormatException(
-        'МойСклад принял запрос, но через 1 секунду не подтвердил созданный документ. '
-        'Повторное создание и сверка заблокированы до подтверждения.',
-      );
-    }
-    return verified;
-  }
-
   Future<Map<String, dynamic>?> _recoverAmbiguousDocument({
     required String itemType,
     required String externalCode,
@@ -372,36 +353,17 @@ class ProductionWorkplaceSyncService {
   Future<Map<String, dynamic>> _ensureDocumentPosted({
     required String itemType,
     required String documentId,
-    required String expectedExternalCode,
     required Map<String, dynamic> document,
   }) async {
-    if (_isDeletedDocument(document)) {
-      throw const MoySkladApiException(
-        'Документ находится в корзине МойСклад.',
-        statusCode: 404,
-      );
-    }
     if (document['applicable'] == true) return document;
+    // The successful action response is the completion signal. Do not issue
+    // a follow-up GET or an automatic verification request.
     if (itemType == 'writeoff') {
       await _api.postLoss(documentId);
-      final verified = await _api.getLoss(documentId);
-      if (verified['applicable'] != true ||
-          _text(verified['externalCode']) != expectedExternalCode) {
-        throw const FormatException(
-          'Документ списания не прошёл проверку принадлежности или МойСклад не подтвердил проведение.',
-        );
-      }
-      return verified;
+    } else {
+      await _api.postProcessing(documentId);
     }
-    await _api.postProcessing(documentId);
-    final verified = await _api.getProcessing(documentId);
-    if (verified['applicable'] != true ||
-        _text(verified['externalCode']) != expectedExternalCode) {
-      throw const FormatException(
-        'Документ производства не прошёл проверку принадлежности или МойСклад не подтвердил проведение.',
-      );
-    }
-    return verified;
+    return <String, dynamic>{...document, 'applicable': true};
   }
 
   static final Set<String> _activeQueueKeys = <String>{};
@@ -1045,7 +1007,6 @@ class ProductionWorkplaceSyncService {
         document = await _ensureDocumentPosted(
           itemType: 'writeoff',
           documentId: documentId,
-          expectedExternalCode: groupedExternalCode,
           document: document,
         );
         for (final itemId in writeoffIds) {
@@ -1339,7 +1300,6 @@ class ProductionWorkplaceSyncService {
         document = await _ensureDocumentPosted(
           itemType: itemType,
           documentId: documentId,
-          expectedExternalCode: externalCode,
           document: document,
         );
         await _repository.updateRecordItemSyncStatus(
