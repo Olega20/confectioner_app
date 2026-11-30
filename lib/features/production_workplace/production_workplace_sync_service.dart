@@ -437,6 +437,16 @@ class ProductionWorkplaceSyncService {
     ProductionSyncScope syncScope, {
     required bool automatic,
   }) async {
+    if (automatic) {
+      return const ProductionSyncResult(
+        success: false,
+        message: 'Автоматическая отправка отключена. Отправь работу вручную.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        retryable: false,
+      );
+    }
     if (await _repository.isSyncEmergencyStopped()) {
       return const ProductionSyncResult(
         success: false,
@@ -470,11 +480,43 @@ class ProductionWorkplaceSyncService {
         retryable: true,
       );
     }
+    var globalLockAcquired = false;
     var lockAcquired = false;
     final lockOwner =
         '$recordId-${syncScope.storageKey}-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+    final globalLockOwner =
+        'global-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     Timer? lockHeartbeat;
+    Timer? globalLockHeartbeat;
     try {
+      // record_id=0 is a reserved SQLite lock key for the single global
+      // MoySklad mutation queue. It serializes production, write-offs,
+      // foreground taps and WorkManager isolates through the same database.
+      globalLockAcquired = await _repository.tryAcquireSyncLock(
+        0,
+        ownerToken: globalLockOwner,
+        syncScope: 'all',
+      );
+      if (!globalLockAcquired) {
+        return const ProductionSyncResult(
+          success: false,
+          message: 'Другая отправка уже выполняется. Дождись её завершения.',
+          sentCount: 0,
+          skippedCount: 1,
+          failedCount: 0,
+          retryable: false,
+        );
+      }
+      globalLockHeartbeat = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) {
+          unawaited(() async {
+            try {
+              await _repository.renewSyncLock(0, globalLockOwner, syncScope: 'all');
+            } catch (_) {}
+          }());
+        },
+      );
       lockAcquired = await _repository.tryAcquireSyncLock(
         recordId,
         ownerToken: lockOwner,
@@ -512,6 +554,7 @@ class ProductionWorkplaceSyncService {
       return await _syncRecordInternal(recordId, syncScope);
     } finally {
       lockHeartbeat?.cancel();
+      globalLockHeartbeat?.cancel();
       if (lockAcquired) {
         try {
           await _repository.releaseSyncLock(
@@ -519,6 +562,11 @@ class ProductionWorkplaceSyncService {
             lockOwner,
             syncScope: syncScope.storageKey,
           );
+        } catch (_) {}
+      }
+      if (globalLockAcquired) {
+        try {
+          await _repository.releaseSyncLock(0, globalLockOwner, syncScope: 'all');
         } catch (_) {}
       }
       _activeQueueKeys.remove(queueKey);
