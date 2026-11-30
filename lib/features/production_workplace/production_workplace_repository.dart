@@ -692,6 +692,7 @@ class ProductionWorkplaceRepository {
         limit: 1,
       );
       if (recordRows.isEmpty) return;
+      await _assertRecordNotSyncing(txn, recordId);
       final linkedItems = await txn.query(
         'production_record_items',
         columns: ['moysklad_document_id'],
@@ -801,13 +802,6 @@ class ProductionWorkplaceRepository {
       }
       final linkedDocumentId =
           item['moysklad_document_id']?.toString().trim() ?? '';
-      final itemStatus =
-          ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      if (itemStatus.isInFlight && !remoteDeletionConfirmed) {
-        throw StateError(
-          'Нельзя удалить локальную позицию, пока её синхронизация не завершена.',
-        );
-      }
       if (linkedDocumentId.isNotEmpty &&
           deletionState != 'remote_deleted' &&
           !remoteDeletionConfirmed) {
