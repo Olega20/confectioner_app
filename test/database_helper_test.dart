@@ -99,6 +99,13 @@ void main() {
             )
           ''');
           await database.insert('production_records', {'id': 7});
+          await database.insert('production_record_items', {
+            'id': 8,
+            'record_id': 7,
+            'sync_status': 'sending',
+            'item_type': 'production',
+            'moysklad_plan_id': 'legacy-plan',
+          });
           await database.insert('production_sync_locks', {
             'record_id': 7,
             'acquired_at': DateTime.now().toUtc().toIso8601String(),
@@ -137,6 +144,17 @@ void main() {
     expect(lockColumns.map((row) => row['name']), contains('sync_scope'));
     final legacyLocks = await migrated.query('production_sync_locks');
     expect(legacyLocks.single['sync_scope'], 'all');
+    final legacyItem = await migrated.query(
+      'production_record_items',
+      where: 'id = ?',
+      whereArgs: [8],
+    );
+    expect(legacyItem.single['sync_status'], 'error');
+    final globalLock = await migrated.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name = 'production_global_sync_lock'",
+    );
+    expect(globalLock, hasLength(1));
     expect(legacyLocks.single['owner_token'], 'legacy-worker');
     final migratedRepository = ProductionWorkplaceRepository(
       databaseHelper: migratedHelper,
@@ -200,6 +218,74 @@ void main() {
       expect(rows.single['deletion_state'], 'active');
       final version = await migrated.rawQuery('PRAGMA user_version');
       expect(version.single.values.single, 12);
+    } finally {
+      await migratedHelper.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('migrates version 11 transient send states to manual errors', () async {
+    final directory =
+        await Directory.systemTemp.createTemp('confectioner_migration_v11_');
+    final path = '${directory.path}/confectioner.db';
+    final oldDatabase = await databaseFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 11,
+        onCreate: (database, version) async {
+          await database.execute('''
+            CREATE TABLE production_records (
+              id INTEGER PRIMARY KEY,
+              sync_status TEXT NOT NULL,
+              sync_error TEXT
+            )
+          ''');
+          await database.execute('''
+            CREATE TABLE production_record_items (
+              id INTEGER PRIMARY KEY,
+              record_id INTEGER NOT NULL,
+              sync_status TEXT NOT NULL,
+              sync_error TEXT
+            )
+          ''');
+          await database.execute('''
+            CREATE TABLE production_global_sync_lock (
+              id INTEGER PRIMARY KEY,
+              acquired_at TEXT NOT NULL,
+              owner_token TEXT NOT NULL
+            )
+          ''');
+          await database.insert('production_records', {
+            'id': 1,
+            'sync_status': 'checking',
+          });
+          await database.insert('production_record_items', {
+            'id': 2,
+            'record_id': 1,
+            'sync_status': 'pending_check',
+          });
+        },
+      ),
+    );
+    await oldDatabase.close();
+
+    final migratedHelper = DatabaseHelper.forTesting(databasePath: path);
+    try {
+      final migrated = await migratedHelper.database;
+      final record = (await migrated.query('production_records')).single;
+      final item = (await migrated.query('production_record_items')).single;
+      expect(record['sync_status'], 'error');
+      expect(record['sync_error'], contains('Проверь МойСклад'));
+      expect(item['sync_status'], 'error');
+      expect(item['sync_error'], contains('Проверь МойСклад'));
+      final version = await migrated.rawQuery('PRAGMA user_version');
+      expect(version.single.values.single, 12);
+      expect(
+        await migrated.rawQuery('PRAGMA integrity_check').then(
+          (rows) => rows.single.values.single,
+        ),
+        'ok',
+      );
     } finally {
       await migratedHelper.close();
       await directory.delete(recursive: true);
