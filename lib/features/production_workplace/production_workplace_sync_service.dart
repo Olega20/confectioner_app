@@ -1116,6 +1116,10 @@ class ProductionWorkplaceSyncService {
         queueStopped = !emergencyStopped;
         break;
       }
+      final currentWriteoffIds = allWriteoffItems
+          .map((item) => item['id'] as int)
+          .toSet();
+      if (currentWriteoffIds.every(groupedWriteoffItemIds.contains)) continue;
       final isSnapshotGroup = allWriteoffItems.every((item) {
         final config = _decodeMap(item['config_json']);
         return config['_writeoffSnapshot'] is Map;
