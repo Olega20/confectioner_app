@@ -48,7 +48,7 @@ class ProductionSettingsNotificationsSection extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Напоминать о неотправленных работах'),
                   subtitle: const Text(
-                    'Отключает только напоминания. Автоматическая и ручная синхронизация продолжат работать.',
+                    'Отключает только напоминания. Отправка запускается вручную; фоновых и автоматических повторов нет.',
                   ),
                   value: enabled,
                   onChanged: onEnabledChanged,
