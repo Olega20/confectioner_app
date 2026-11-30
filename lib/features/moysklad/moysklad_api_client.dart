@@ -240,7 +240,7 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> _request(
     String path, {
     String method = 'GET',
-    Map<String, dynamic>? requestBody,
+    dynamic requestBody,
   }) async {
     for (var attempt = 0; ; attempt++) {
       // Reserve only the request start. The HTTP call runs outside the global
@@ -253,12 +253,11 @@ class MoySkladApiClient {
           requestBody: requestBody,
         );
       } on MoySkladApiException catch (error) {
-        // HTTP 429 explicitly rejects the request due to rate limiting,
-        // so it is safe to retry both reads and writes after the requested
-        // delay. A 503 on a write is ambiguous: the server may have applied
-        // it before failing, so only GET requests retry on 503.
-        final canRetry = error.statusCode == 429 ||
-            (method == 'GET' && error.statusCode == 503);
+        // Never replay a mutation automatically. Even a rate-limit response
+        // must not cause a second create/update request from this client.
+        // Read-only requests may be retried because they cannot create duplicates.
+        final canRetry = method == 'GET' &&
+            (error.statusCode == 429 || error.statusCode == 503);
         if (!canRetry || attempt >= 3) rethrow;
         final seconds = error.retryAfterSeconds ?? (1 << attempt);
         await Future<void>.delayed(
@@ -309,7 +308,7 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> _performRequest(
     String path, {
     String method = 'GET',
-    Map<String, dynamic>? requestBody,
+    dynamic requestBody,
   }) async {
     final token = (await _readAccessToken())?.trim();
     if (token == null || token.isEmpty) {
@@ -432,6 +431,21 @@ class MoySkladApiClient {
       }
       if (body.isEmpty && (response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.resetContent)) {
         return <String, dynamic>{};
+      }
+
+      // MoySklad collection POST endpoints return one result per submitted
+      // entity as a top-level JSON array. Normalize that array so callers can
+      // inspect successful rows and per-entity errors without replaying POST.
+      if (decoded is List &&
+          method == 'POST' &&
+          (path == '/entity/processing' || path == '/entity/loss')) {
+        return <String, dynamic>{
+          'rows': decoded
+              .map((row) => row is Map
+                  ? Map<String, dynamic>.from(row)
+                  : <String, dynamic>{'errors': [{'error': 'Некорректный элемент ответа МойСклад.'}]} )
+              .toList(),
+        };
       }
 
       // Current stock-by-store and stock-by-slot reports return a JSON array
@@ -1009,6 +1023,24 @@ class MoySkladApiClient {
     return rows;
   }
 
+  Future<List<Map<String, dynamic>>> createProcessingsBatch(
+    List<Map<String, dynamic>> payloads,
+  ) async {
+    if (payloads.isEmpty) return <Map<String, dynamic>>[];
+    if (payloads.length > 1000) {
+      throw ArgumentError.value(payloads.length, 'payloads', 'MoySklad accepts at most 1000 entities per collection request.');
+    }
+    final response = await _request(
+      '/entity/processing',
+      method: 'POST',
+      requestBody: payloads,
+    );
+    return (response['rows'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
   Future<Map<String, dynamic>> createProcessing(
     Map<String, dynamic> payload,
   ) =>
@@ -1062,6 +1094,24 @@ class MoySkladApiClient {
       );
     }
     return rawRows
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> createLossesBatch(
+    List<Map<String, dynamic>> payloads,
+  ) async {
+    if (payloads.isEmpty) return <Map<String, dynamic>>[];
+    if (payloads.length > 1000) {
+      throw ArgumentError.value(payloads.length, 'payloads', 'MoySklad accepts at most 1000 entities per collection request.');
+    }
+    final response = await _request(
+      '/entity/loss',
+      method: 'POST',
+      requestBody: payloads,
+    );
+    return (response['rows'] as List? ?? const [])
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
