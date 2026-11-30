@@ -103,22 +103,6 @@ class ProductionWorkplaceSyncService {
     return _text(meta['href']);
   }
 
-  String _metaHref(Object? value) {
-    if (value is! Map) return '';
-    final meta = value['meta'];
-    if (meta is! Map) return '';
-    return _text(meta['href']);
-  }
-
-  bool _lossDocumentHeaderMatches(
-    Map<String, dynamic> actual,
-    Map<String, dynamic> expected,
-  ) {
-    return _metaHref(actual['store']) == _metaHref(expected['store']) &&
-        _metaHref(actual['organization']) ==
-            _metaHref(expected['organization']);
-  }
-
   bool _lossPositionsMatch(
     List<Map<String, dynamic>> actual,
     List<Map<String, dynamic>> expected,
