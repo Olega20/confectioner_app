@@ -433,17 +433,22 @@ class MoySkladApiClient {
         return <String, dynamic>{};
       }
 
-      // MoySklad collection POST endpoints return one result per submitted
-      // entity as a top-level JSON array. Normalize that array so callers can
-      // inspect successful rows and per-entity errors without replaying POST.
-      if (decoded is List &&
-          method == 'POST' &&
-          (path == '/entity/processing' || path == '/entity/loss')) {
+      // Collection POST normally returns an array. Also normalize a single
+      // object response for one-element collections to keep the transport
+      // boundary tolerant of legacy/proxy responses.
+      if (method == 'POST' &&
+          (path == '/entity/processing' || path == '/entity/loss') &&
+          (decoded is List || decoded is Map<String, dynamic>)) {
+        final rows = decoded is List ? decoded : [decoded];
         return <String, dynamic>{
-          'rows': decoded
+          'rows': rows
               .map((row) => row is Map
                   ? Map<String, dynamic>.from(row)
-                  : <String, dynamic>{'errors': [{'error': 'Некорректный элемент ответа МойСклад.'}]} )
+                  : <String, dynamic>{
+                      'errors': [
+                        {'error': 'Некорректный элемент ответа МойСклад.'}
+                      ]
+                    })
               .toList(),
         };
       }
