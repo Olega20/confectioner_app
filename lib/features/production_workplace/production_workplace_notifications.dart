@@ -77,41 +77,28 @@ class ProductionWorkplaceNotifications {
       await Workmanager().initialize(productionWorkmanagerDispatcher);
       _workmanagerInitialized = true;
     }
-    // Android may defer background work while the app is closed. A periodic
-    // network-constrained worker is the durable fallback; it still probes the
-    // MoySklad API before touching either local queue.
-    try {
-      await Workmanager().cancelByUniqueName(_periodicSyncTaskUniqueName);
-    } catch (_) {}
-    // Register separately: failure to schedule one queue must not suppress
-    // the periodic worker of the other queue.
-    try {
-      await Workmanager().registerPeriodicTask(
-        _productionPeriodicTaskUniqueName,
-        _productionSyncTaskName,
-        frequency: const Duration(minutes: 15),
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      );
-    } catch (_) {}
-    try {
-      await Workmanager().registerPeriodicTask(
-        _writeoffPeriodicTaskUniqueName,
-        _writeoffSyncTaskName,
-        frequency: const Duration(minutes: 15),
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-      );
-    } catch (_) {}
+    // Background mutation is disabled: sending is initiated only by an
+    // explicit user action in the calendar. Cancel legacy periodic workers.
+    for (final name in [
+      _periodicSyncTaskUniqueName,
+      _productionPeriodicTaskUniqueName,
+      _writeoffPeriodicTaskUniqueName,
+      'production-sync-from-entry-production',
+      'production-sync-from-entry-writeoff',
+      'production-sync-from-notification',
+      'writeoff-sync-from-notification',
+    ]) {
+      try {
+        await Workmanager().cancelByUniqueName(name);
+      } catch (_) {}
+    }
   }
 
   void startAutoSyncMonitoring() {
-    if (_autoSyncTimer != null) return;
-    _autoSyncTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => unawaited(_probeMoySkladAndSync()),
-    );
-    unawaited(_probeMoySkladAndSync());
+    // Retained for compatibility with the app bootstrap. Automatic sync
+    // monitoring is intentionally disabled; only manual sends are allowed.
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
   }
 
   Future<void> _probeMoySkladAndSync() async {
@@ -318,7 +305,7 @@ class ProductionWorkplaceNotifications {
 
   void _onNotificationResponse(NotificationResponse response) {
     if (response.actionId == 'sync_all') {
-      unawaited(enqueueSyncAll());
+      _openCalendarFromPayload('open_calendar');
       return;
     }
     if (response.actionId == 'open_calendar' ||
@@ -615,38 +602,11 @@ class ProductionWorkplaceNotifications {
     if (scope != 'production' && scope != 'writeoff') {
       throw ArgumentError.value(scope, 'scope', 'Expected production or writeoff');
     }
-    if (await ProductionWorkplaceRepository().isSyncEmergencyStopped()) return;
-    await initializeBackgroundTasks();
-    final isWriteoff = scope == 'writeoff';
-    try {
-      await Workmanager().registerOneOffTask(
-        'production-sync-from-entry-$scope',
-        isWriteoff ? _writeoffSyncTaskName : _productionSyncTaskName,
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingWorkPolicy.keep,
-      );
-    } catch (_) {}
+    // Background sends are disabled by design.
   }
 
   Future<void> enqueueSyncAll() async {
-    if (await ProductionWorkplaceRepository().isSyncEmergencyStopped()) return;
-    await initializeBackgroundTasks();
-    try {
-      await Workmanager().registerOneOffTask(
-        'production-sync-from-notification',
-        _productionSyncTaskName,
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingWorkPolicy.keep,
-      );
-    } catch (_) {}
-    try {
-      await Workmanager().registerOneOffTask(
-        'writeoff-sync-from-notification',
-        _writeoffSyncTaskName,
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingWorkPolicy.keep,
-      );
-    } catch (_) {}
+    // The notification action now opens the calendar; it never sends.
   }
 }
 
