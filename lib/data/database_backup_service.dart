@@ -64,7 +64,7 @@ class DatabaseBackupService {
         if (integrity.length != 1 || integrity.single.values.single != 'ok') {
           throw const FormatException('The generated SQLite backup failed integrity_check.');
         }
-        if (userVersion.isEmpty || userVersion.single.values.single != 12) {
+        if (userVersion.isEmpty || userVersion.single.values.single != 13) {
           throw const FormatException('The generated SQLite backup has an unsupported schema version.');
         }
       } finally {
@@ -155,14 +155,14 @@ class DatabaseBackupService {
         for (final statement in indexStatements) {
           await transaction.execute(statement);
         }
-        await transaction.execute('PRAGMA backup_snapshot.user_version = 12');
+        await transaction.execute('PRAGMA backup_snapshot.user_version = 13');
       });
     } finally {
       await database.execute('DETACH DATABASE backup_snapshot');
     }
   }
 
-  /// Replaces local data from a validated version-12 backup in one transaction.
+  /// Replaces local data from a validated version-13 backup in one transaction.
   ///
   /// The current database is never closed or renamed. If any table copy fails,
   /// SQLite rolls back the transaction and the previous data remains intact.
@@ -193,9 +193,9 @@ class DatabaseBackupService {
             'Резервная копия повреждена: integrity_check не пройден.',
           );
         }
-        if (userVersion.isEmpty || userVersion.single.values.single != 12) {
+        if (userVersion.isEmpty || userVersion.single.values.single != 13) {
           throw const FormatException(
-            'Поддерживаются только резервные копии со схемой SQLite версии 12.',
+            'Поддерживаются только резервные копии со схемой SQLite версии 13.',
           );
         }
         final foreignKeyViolations =

@@ -336,7 +336,7 @@ void main() {
               },
             });
           }
-          return jsonResponse(200, jsonEncode({'rows': rows}));
+          return jsonResponse(200, jsonEncode(rows));
         }
         if (method == 'GET') {
           documentReads++;
@@ -1146,6 +1146,7 @@ void main() {
     final firstRecordId = await createRecord('Первая');
     final secondRecordId = await createRecord('Вторая');
     final releaseFirst = Completer<void>();
+    final firstRequestStarted = Completer<void>();
     var requests = 0;
     var activeRequests = 0;
     var maxActiveRequests = 0;
@@ -1167,7 +1168,10 @@ void main() {
             maxActiveRequests = activeRequests;
           }
           final requestNumber = requests;
-          if (requestNumber == 1) await releaseFirst.future;
+          if (requestNumber == 1) {
+            if (!firstRequestStarted.isCompleted) firstRequestStarted.complete();
+            await releaseFirst.future;
+          }
           activeRequests--;
           return jsonResponse(200, jsonEncode([
             {
@@ -1190,7 +1194,7 @@ void main() {
     final first = service.syncProductionRecord(firstRecordId);
     final duplicateTap = service.syncProductionRecord(firstRecordId);
     final second = service.syncProductionRecord(secondRecordId);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await firstRequestStarted.future.timeout(const Duration(seconds: 5));
 
     expect(requests, 1);
     expect(maxActiveRequests, 1);

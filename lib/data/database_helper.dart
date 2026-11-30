@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 12,
+      version: 13,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -122,7 +122,7 @@ class DatabaseHelper {
 
 
         }
-        if (oldVersion < 12) {
+        if (oldVersion < 13) {
           // Older supported database versions did not all persist the same
           // status/error columns. Normalize legacy transient states only
           // when the corresponding columns exist.

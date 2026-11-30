@@ -109,7 +109,7 @@ void main() {
     }
 
     expect(find.text('Локальный журнал операций'), findsOneWidget);
-    expect(find.text('Незавершённые удаления'), findsOneWidget);
+    expect(find.text('Удаления записей не завершены'), findsOneWidget);
     expect(find.text('Запись #42'), findsOneWidget);
     expect(find.text('Ошибки синхронизации'), findsOneWidget);
     expect(find.text('Тестовая позиция'), findsOneWidget);

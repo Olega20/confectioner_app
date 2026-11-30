@@ -75,15 +75,13 @@ void main() {
       );
     });
 
-    test('in-flight states are recoverable after interruption', () {
+    test('legacy transient labels are not treated as active sync operations', () {
       for (final status in [
         ProductionItemSyncStatus.sending,
         ProductionItemSyncStatus.checking,
         ProductionItemSyncStatus.pendingCheck,
       ]) {
-        expect(status.isInFlight, isTrue);
-        expect(status.canTransitionTo(ProductionItemSyncStatus.pending), isTrue);
-        expect(status.canTransitionTo(ProductionItemSyncStatus.error), isTrue);
+        expect(status.isInFlight, isFalse);
       }
     });
   });
