@@ -955,23 +955,24 @@ void main() {
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
           postCount++;
-          final payload = Map<String, dynamic>.from(jsonDecode(body as String) as Map);
-          final storeHref =
-              ((payload['store'] as Map)['meta'] as Map)['href'] as String;
-          if (storeHref.endsWith('store-second')) {
-            return jsonResponse(503, '{"message":"second warehouse unavailable"}');
-          }
-          created['loss-main'] = payload;
-          return jsonResponse(200, jsonEncode({
-            'id': 'loss-main',
-            'externalCode': payload['externalCode'],
-            'applicable': true,
-            'meta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-main',
-              'type': 'loss',
-              'mediaType': 'application/json',
+          final payloads = (jsonDecode(body as String) as List).cast<Map>();
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'loss-main',
+              'externalCode': payloads[0]['externalCode'],
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-main',
+                'type': 'loss',
+                'mediaType': 'application/json',
+              },
             },
-          }));
+            {
+              'errors': [
+                {'error': 'second warehouse unavailable'}
+              ],
+            },
+          ]));
         }
         if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-main/positions')) {
           final positions = (created['loss-main']!['positions'] as List).cast<Map>();
@@ -1012,7 +1013,7 @@ void main() {
     expect(result.success, isFalse);
     expect(result.queueStopped, isTrue);
     expect(result.sentCount, 1);
-    expect(postCount, 2);
+    expect(postCount, 1);
     expect(
       savedItems.where((item) =>
           (jsonDecode(item['config_json'] as String) as Map)['productsStoreId'] ==
