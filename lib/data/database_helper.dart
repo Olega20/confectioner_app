@@ -113,41 +113,70 @@ class DatabaseHelper {
         }
         if (oldVersion < 11) {
           await db.execute('''
-            CREATE TABLE production_global_sync_lock (
+            CREATE TABLE IF NOT EXISTS production_global_sync_lock (
               id INTEGER PRIMARY KEY CHECK (id = 1),
               acquired_at TEXT NOT NULL,
               owner_token TEXT NOT NULL
             )
           ''');
-          // Legacy "sending/checking/pending_check" states are no longer
-          // recovered or retried. After an app upgrade, surface them as
-          // failed manual sends instead of leaving a permanent spinner.
-          await db.execute("""
-            UPDATE production_record_items
-            SET sync_status = 'error',
-                sync_error = COALESCE(NULLIF(sync_error, ''),
-                  'Предыдущая отправка прервалась. Проверь МойСклад перед повтором.')
-            WHERE sync_status IN ('sending', 'checking', 'pending_check')
-          """);
-          await db.execute("""
-            UPDATE production_records
-            SET sync_status = 'error',
-                sync_error = COALESCE(NULLIF(sync_error, ''),
-                  'Предыдущая отправка прервалась. Проверь МойСклад перед повтором.')
-            WHERE sync_status IN ('sending', 'checking', 'pending_check')
-          """);
+
+          // Older supported database versions did not all persist the same
+          // status/error columns. Normalize legacy transient states only
+          // when the corresponding columns exist.
+          const interruptedMessage =
+              'Предыдущая отправка прервалась. Проверь МойСклад перед повтором.';
+          final itemColumns = await _tableColumns(db, 'production_record_items');
+          if (itemColumns.contains('sync_status')) {
+            if (itemColumns.contains('sync_error')) {
+              await db.execute(
+                "UPDATE production_record_items SET sync_status = 'error', "
+                "sync_error = COALESCE(NULLIF(sync_error, ''), ?) "
+                "WHERE sync_status IN ('sending', 'checking', 'pending_check')",
+                [interruptedMessage],
+              );
+            } else {
+              await db.execute(
+                "UPDATE production_record_items SET sync_status = 'error' "
+                "WHERE sync_status IN ('sending', 'checking', 'pending_check')",
+              );
+            }
+          }
+
+          final recordColumns = await _tableColumns(db, 'production_records');
+          if (recordColumns.contains('sync_status')) {
+            if (recordColumns.contains('sync_error')) {
+              await db.execute(
+                "UPDATE production_records SET sync_status = 'error', "
+                "sync_error = COALESCE(NULLIF(sync_error, ''), ?) "
+                "WHERE sync_status IN ('sending', 'checking', 'pending_check')",
+                [interruptedMessage],
+              );
+            } else {
+              await db.execute(
+                "UPDATE production_records SET sync_status = 'error' "
+                "WHERE sync_status IN ('sending', 'checking', 'pending_check')",
+              );
+            }
+          }
         }
         if (oldVersion < 10) {
-          await db.execute(
-            "ALTER TABLE production_records ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
-          );
+          final recordColumns = await _tableColumns(db, 'production_records');
+          if (!recordColumns.contains('sync_uuid')) {
+            await db.execute(
+              "ALTER TABLE production_records ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
+            );
+          }
           final itemTable = await db.rawQuery(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'production_record_items'",
           );
           if (itemTable.isNotEmpty) {
-            await db.execute(
-              "ALTER TABLE production_record_items ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
-            );
+            final itemColumns =
+                await _tableColumns(db, 'production_record_items');
+            if (!itemColumns.contains('sync_uuid')) {
+              await db.execute(
+                "ALTER TABLE production_record_items ADD COLUMN sync_uuid TEXT NOT NULL DEFAULT ''",
+              );
+            }
             await db.execute(
               "CREATE UNIQUE INDEX IF NOT EXISTS idx_production_record_items_sync_uuid ON production_record_items(sync_uuid) WHERE sync_uuid <> ''",
             );
@@ -159,6 +188,14 @@ class DatabaseHelper {
       },
     );
     return _database!;
+  }
+
+  Future<Set<String>> _tableColumns(
+    DatabaseExecutor db,
+    String table,
+  ) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.map((row) => row['name'].toString()).toSet();
   }
 
   Future<void> close() async {
