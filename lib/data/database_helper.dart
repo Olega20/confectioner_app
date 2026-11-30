@@ -119,6 +119,23 @@ class DatabaseHelper {
               owner_token TEXT NOT NULL
             )
           ''');
+          // Legacy "sending/checking/pending_check" states are no longer
+          // recovered or retried. After an app upgrade, surface them as
+          // failed manual sends instead of leaving a permanent spinner.
+          await db.execute("""
+            UPDATE production_record_items
+            SET sync_status = 'error',
+                sync_error = COALESCE(NULLIF(sync_error, ''),
+                  'Предыдущая отправка прервалась. Проверь МойСклад перед повтором.')
+            WHERE sync_status IN ('sending', 'checking', 'pending_check')
+          """);
+          await db.execute("""
+            UPDATE production_records
+            SET sync_status = 'error',
+                sync_error = COALESCE(NULLIF(sync_error, ''),
+                  'Предыдущая отправка прервалась. Проверь МойСклад перед повтором.')
+            WHERE sync_status IN ('sending', 'checking', 'pending_check')
+          """);
         }
         if (oldVersion < 10) {
           await db.execute(
