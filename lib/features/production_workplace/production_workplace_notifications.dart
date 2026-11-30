@@ -268,25 +268,6 @@ class ProductionWorkplaceNotifications {
     if (pendingCount <= 0) return;
     final records = await ProductionWorkplaceRepository().getPendingRecords();
 
-    // Newly created operations need time to complete their multi-step
-    // MoySklad create/lookup/verify/post workflow. Never warn about pending
-    // work during the first five minutes after the newest pending record.
-    DateTime? newestPendingCreation;
-    for (final record in records) {
-      final createdAt = DateTime.tryParse(record['created_at']?.toString() ?? '');
-      if (createdAt != null &&
-          (newestPendingCreation == null ||
-              createdAt.isAfter(newestPendingCreation))) {
-        newestPendingCreation = createdAt;
-      }
-    }
-    if (newestPendingCreation != null &&
-        DateTime.now().difference(newestPendingCreation) <
-            const Duration(minutes: 5)) {
-      await _notifications.cancel(id: _pendingNotificationId);
-      return;
-    }
-
     const pendingStatuses = {
       'local',
       'pending',
@@ -312,8 +293,10 @@ class ProductionWorkplaceNotifications {
         : 'open_calendar|${firstPendingRecord['original_work_date'] ?? firstPendingRecord['work_date']}|${firstPendingRecord['id']}';
     await _notifications.show(
       id: _pendingNotificationId,
-      title: 'Отправка завершена',
-      body: 'Остались работы, требующие внимания ($pendingCount). Проверь ошибки и незавершённые операции в журнале.',
+      title: alert ? 'Не удалось отправить работы' : 'Работы ожидают отправки',
+      body: alert
+          ? 'Не удалось отправить часть работ. Проверь МойСклад перед ручным повтором: при потере ответа документ мог быть создан.'
+          : 'Остались неотправленные работы ($pendingCount). Открой календарь и отправь их вручную.',
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           alert
@@ -328,14 +311,8 @@ class ProductionWorkplaceNotifications {
           autoCancel: false,
           actions: [
             AndroidNotificationAction(
-              'sync_all',
-              'Повторить отправку',
-              showsUserInterface: false,
-              cancelNotification: false,
-            ),
-            AndroidNotificationAction(
               'open_calendar',
-              'Открыть записи',
+              'Открыть календарь',
               showsUserInterface: true,
               cancelNotification: true,
             ),
