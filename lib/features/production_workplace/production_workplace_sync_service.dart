@@ -941,65 +941,30 @@ class ProductionWorkplaceSyncService {
               );
             }
             groupedResolvedDocumentId = createdId;
-            // Persist the returned ID before waiting for visibility/verification.
-            // If the follow-up GET fails or Android kills the process, retry
-            // must recover this exact document rather than issue another POST.
+            // Persist the ID from the successful create response before
+            // the separate posting action. A manual retry will reuse this ID.
             for (final itemId in writeoffIds) {
               await _repository.updateRecordItemSyncStatus(
                 itemId: itemId,
-                status: 'pending_check',
+                status: 'sending',
                 documentId: createdId,
                 documentHref: _documentHref(created),
               );
             }
-            document = await _confirmCreatedDocument(
-              itemType: 'writeoff',
-              documentId: createdId,
-              expectedExternalCode: groupedExternalCode,
-            );
-            if (!_lossPositionsMatch(
-              await _api.getLossPositions(createdId),
-              positionPayloads,
-            )) {
-              throw const FormatException(
-                'МойСклад создал документ, но состав позиций не совпал с отправленным списком. '
-                'Повторное создание заблокировано.',
-              );
-            }
+            document = created;
           }
-        }
-        if (allItemsHaveSnapshots &&
-            !_lossDocumentHeaderMatches(document, groupedPayload)) {
-          throw const FormatException(
-            'МойСклад вернул документ с другим складом или организацией. Проведение заблокировано.',
-          );
         }
         var documentId = _documentId(document);
-        if (documentId.isEmpty) {
-          final recovered = await _api.findLossByExternalCode(groupedExternalCode);
-          if (recovered != null) {
-            document = recovered;
-            documentId = _documentId(recovered);
-          }
-        }
         if (documentId.isEmpty) {
           throw const FormatException(
             'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
           );
         }
         groupedResolvedDocumentId = documentId;
-        for (final itemId in writeoffIds) {
+        for (final itemId of writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
-            status: 'pending',
-            documentId: documentId,
-            documentHref: _documentHref(document),
-          );
-        }
-        for (final itemId in writeoffIds) {
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'checking',
+            status: 'sending',
             documentId: documentId,
             documentHref: _documentHref(document),
           );
@@ -1257,28 +1222,15 @@ class ProductionWorkplaceSyncService {
             resolvedDocumentId = createdId;
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
-              status: 'pending_check',
+              status: 'sending',
               documentId: createdId,
               documentHref: _documentHref(created),
             );
-            document = await _confirmCreatedDocument(
-              itemType: itemType,
-              documentId: createdId,
-              expectedExternalCode: externalCode,
-            );
+            document = created;
           }
         }
 
         var documentId = _documentId(document);
-        if (documentId.isEmpty) {
-          final recovered = itemType == 'writeoff'
-              ? await _api.findLossByExternalCode(externalCode)
-              : await _api.findProcessingByExternalCode(externalCode);
-          if (recovered != null) {
-            document = recovered;
-            documentId = _documentId(recovered);
-          }
-        }
         if (documentId.isEmpty) {
           throw const FormatException(
             'МойСклад ответил без ID документа. Проверь документ в МойСклад перед повторной отправкой.',
@@ -1287,13 +1239,7 @@ class ProductionWorkplaceSyncService {
         resolvedDocumentId = documentId;
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
-          status: 'pending',
-          documentId: documentId,
-          documentHref: _documentHref(document),
-        );
-        await _repository.updateRecordItemSyncStatus(
-          itemId: itemId,
-          status: 'checking',
+          status: 'sending',
           documentId: documentId,
           documentHref: _documentHref(document),
         );
