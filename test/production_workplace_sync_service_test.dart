@@ -1260,7 +1260,7 @@ void main() {
       everyElement('error'),
     );
   });
-  test('recovers an interrupted write-off after the remote document was created', () async {
+  test('manual send treats a legacy in-flight write-off as a new batch', () async {
     final recordId = await createWriteoffRecord();
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
@@ -1315,7 +1315,18 @@ void main() {
         }
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
           createRequests++;
-          throw StateError('Recovery must not create a second document');
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'recovered-loss',
+              'applicable': true,
+              'externalCode': await writeoffExternalCode(recordId),
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/recovered-loss',
+                'type': 'loss',
+                'mediaType': 'application/json',
+              },
+            },
+          ]));
         }
         throw StateError('Unexpected MoySklad request: $method $uri');
       },
@@ -1329,7 +1340,7 @@ void main() {
 
     expect(result.success, isTrue);
     expect(result.sentCount, 1);
-    expect(createRequests, 0);
+    expect(createRequests, 1);
     final recovered = (await repository.getRecordById(recordId))!;
     expect(
       (recovered['items'] as List)
@@ -2341,7 +2352,7 @@ void main() {
   });
 
 
-  test('does not POST again when returned document ID could not be persisted', () async {
+  test('manual resend creates a new batch if returned document ID could not be persisted', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'production',
