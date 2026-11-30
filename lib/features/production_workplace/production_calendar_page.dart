@@ -648,8 +648,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         title: const Text('Отправить все работы?'),
         content: Text(
           'Будет обработано записей: ${recordIds.length}. '
-          'Сохранённые работы и изменения будут переданы. '
-          'Если предыдущая отправка прервалась, приложение сначала проверит, не была ли работа уже получена.',
+          'Отправка выполняется одной общей очередью без параллельных запросов и автоматических повторов. '
+          'Если ответ МойСклад потеряется, сервер мог успеть создать документ — ручной повтор может создать дубль.',
         ),
         actions: [
           TextButton(
@@ -664,15 +664,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ),
     );
     if (approved != true || !mounted) return;
-
-    // Keep a persistent Android recovery task in case the app process is
-    // stopped while the foreground queue is working.
-    try {
-      await ProductionWorkplaceNotifications.instance.initializeBackgroundTasks();
-      await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
-    } catch (_) {
-      // The foreground queue below still works without WorkManager.
-    }
 
     setState(() => _syncingRecordIds.addAll(recordIds));
     var remaining = 0;
@@ -714,24 +705,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Future<void> _syncRecord(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
     if (recordId == null || _syncingRecordIds.contains(recordId)) return;
-    final recordItems = (record['items'] as List? ?? const [])
-        .whereType<Map>()
-        .toList();
-    final hasUnresolvedCreate = recordItems.any(
-      (item) => item['sync_status']?.toString() == 'pending_check',
-    );
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(
-          hasUnresolvedCreate
-              ? 'Проверить результат отправки?'
-              : 'Отправить запись?',
-        ),
-        content: Text(
-          hasUnresolvedCreate
-              ? 'У некоторых работ результат прошлой отправки не подтверждён. Проверим документ по сохранённому ID и коду. Если МойСклад не подтвердит результат, повторная отправка останется заблокирована, чтобы не создать дубль.'
-              : 'Позиции списания будут переданы вместе, остальные работы — отдельно. Приложение проверит результат и не станет создавать повторные записи.',
+        title: const Text('Отправить запись?'),
+        content: const Text(
+          'Производство и списания отправляются через одну общую очередь. '
+          'Автоматических повторов и фоновых проверок нет. Если ответ потеряется, '
+          'МойСклад мог создать документ — повторная отправка может привести к дублю.',
         ),
         actions: [
           TextButton(
@@ -740,9 +721,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              hasUnresolvedCreate ? 'Проверить результат' : 'Отправить',
-            ),
+            child: const Text('Отправить'),
           ),
         ],
       ),
