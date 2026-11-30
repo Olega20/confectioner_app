@@ -972,7 +972,7 @@ void main() {
   });
 
 
-  test('record edits are blocked while a create has no confirmed remote ID', () async {
+  test('record edits are blocked while its manual sync lease is active', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'production',
@@ -1025,7 +1025,7 @@ void main() {
   });
 
 
-  test('record edits are blocked while a linked remote update is unresolved', () async {
+  test('linked record edits are blocked while its manual sync lease is active', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'production',

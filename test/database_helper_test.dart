@@ -466,6 +466,11 @@ void main() {
       'setting_key': 'portable_backup_probe',
       'setting_value': 'portable-snapshot',
     });
+    await db.insert('production_global_sync_lock', {
+      'id': 1,
+      'acquired_at': DateTime.now().toUtc().toIso8601String(),
+      'owner_token': 'portable-backup-lock',
+    });
     final backupBytes = await DatabaseBackupService.forTesting(
       databaseHelper: helper,
     ).createBackupBytes();
@@ -486,6 +491,8 @@ void main() {
       expect(rows.single['setting_value'], 'portable-snapshot');
       final integrity = await portable.rawQuery('PRAGMA integrity_check');
       expect(integrity.single.values.single, 'ok');
+      final copiedLock = await portable.query('production_global_sync_lock');
+      expect(copiedLock.single['owner_token'], 'portable-backup-lock');
       final version = await portable.rawQuery('PRAGMA user_version');
       expect(version.single.values.single, 12);
     } finally {

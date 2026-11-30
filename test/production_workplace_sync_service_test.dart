@@ -507,8 +507,6 @@ void main() {
 
   test('record deletion is blocked while its manual sync lease is active', () async {
     final recordId = await createWriteoffRecord();
-    final record = (await repository.getRecordById(recordId))!;
-    final item = Map<String, dynamic>.from((record['items'] as List).first as Map);
     expect(
       await repository.tryAcquireSyncLock(
         recordId,
