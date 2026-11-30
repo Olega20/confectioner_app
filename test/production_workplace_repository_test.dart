@@ -50,6 +50,17 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('global sync lock blocks different record types and releases atomically', () async {
+    expect(await repository.tryAcquireGlobalSyncLock('foreground'), isTrue);
+    expect(await repository.tryAcquireGlobalSyncLock('background'), isFalse);
+
+    await repository.renewGlobalSyncLock('foreground');
+    await repository.releaseGlobalSyncLock('foreground');
+
+    expect(await repository.tryAcquireGlobalSyncLock('background'), isTrue);
+    await repository.releaseGlobalSyncLock('background');
+  });
+
   test('automatic queues exclude errors and result-review states', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-12',
