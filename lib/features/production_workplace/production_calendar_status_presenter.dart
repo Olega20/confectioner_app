@@ -15,8 +15,8 @@ class ProductionCalendarStatusPresenter {
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
     if (hasDeletedOperations) return 'Не удалось завершить операцию';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Проверяем отправку';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Проверяем отправку';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Не отправлено';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Отправляем';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
     if (items.any((item) =>
         item is Map &&
@@ -56,10 +56,10 @@ class ProductionCalendarStatusPresenter {
       case 'synced':
         return 'Готово';
       case 'error':
-        return 'Не удалось отправить';
+        return 'Не отправлено';
       case 'pending':
       case 'local':
-        return 'Отправим автоматически';
+        return 'Ожидает отправки';
       case 'not_required':
         return 'Сохранено';
       default:
@@ -77,22 +77,22 @@ class ProductionCalendarStatusPresenter {
       case 'synced':
         return 'Готово';
       case 'error':
-        return 'Не удалось отправить';
+        return 'Не отправлено';
       case 'deleted':
         return 'Не удалось завершить операцию. Откройте запись';
       case 'pending_check':
       case 'checking':
-        return 'Проверяем отправку';
+        return 'Не отправлено';
       case 'sending':
         return 'Отправляем';
       case 'pending':
       case 'pending_update':
       case 'local':
-        return 'Отправим автоматически';
+        return 'Ожидает отправки';
       case 'not_required':
         return 'Сохранено';
       default:
-        return 'Отправим автоматически';
+        return 'Ожидает отправки';
     }
   }
 
