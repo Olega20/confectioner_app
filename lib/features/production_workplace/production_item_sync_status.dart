@@ -27,8 +27,9 @@ enum ProductionItemSyncStatus {
     return unknown;
   }
 
-  bool get isInFlight =>
-      this == pendingCheck || this == sending || this == checking;
+  /// Legacy transient labels are no longer used for recovery or automatic
+  /// replay. A request result is recorded immediately as synced or error.
+  bool get isInFlight => false;
 
   bool get needsSync =>
       this == local ||
