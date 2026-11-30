@@ -851,6 +851,265 @@ class ProductionWorkplaceSyncService {
       }
     }
 
+    // New write-off documents for different warehouses are also sent as
+    // one collection POST. Each document still contains positions for exactly
+    // one warehouse and organization.
+    if (!queueStopped && writeoffGroups.isNotEmpty) {
+      final writeoffBatchEntries = <Map<String, dynamic>>[];
+      for (final groupItems in writeoffGroups.values) {
+        final linkedIds = groupItems
+            .map((item) => _text(item['moysklad_document_id']))
+            .where((id) => id.isNotEmpty)
+            .toSet();
+        final allNeedSync = groupItems.every((item) =>
+            ProductionItemSyncStatus.fromStorage(item['sync_status']).needsSync);
+        final anyDeleted = groupItems.any((item) =>
+            ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
+            ProductionItemSyncStatus.deleted);
+        if (linkedIds.isNotEmpty || !allNeedSync || anyDeleted) continue;
+
+        final groupIds = groupItems.map((item) => item['id'] as int).toSet();
+        groupedWriteoffItemIds.addAll(groupIds);
+        final firstConfig = _decodeMap(groupItems.first['config_json']);
+        final groupStoreId = _text(firstConfig['productsStoreId']);
+        final groupOrganizationId =
+            _writeoffOrganizationId(firstConfig, defaultOrganizationId);
+        final recordSyncUuid = _text(record['sync_uuid']);
+        final recordCorrelationKey = recordSyncUuid.isNotEmpty
+            ? 'record-$recordSyncUuid'
+            : recordId.toString();
+        final externalCode =
+            'lzakup-workplace-$recordCorrelationKey-writeoff-store-$groupStoreId-org-$groupOrganizationId';
+        final positionPayloads = <Map<String, dynamic>>[];
+        Map<String, dynamic>? groupedPayload;
+        try {
+          for (final item in groupItems) {
+            final config = _decodeMap(item['config_json']);
+            final itemPayload = ProductionWorkplaceSyncPayloadBuilder.build(
+              item: item,
+              config: config,
+              defaultOrganizationId:
+                  _writeoffOrganizationId(config, defaultOrganizationId),
+              itemType: 'writeoff',
+              externalCode: externalCode,
+              employeeName: employeeName,
+              employeeRole: employeeRole,
+              workDate: workDate,
+            );
+            final snapshot = config['_writeoffSnapshot'];
+            if (snapshot is Map) {
+              final position = (itemPayload['positions'] as List).single as Map;
+              final storeHref =
+                  (((itemPayload['store'] as Map)['meta']) as Map)['href']?.toString() ?? '';
+              final organizationHref =
+                  ((((itemPayload['organization'] as Map?)?['meta']) as Map?)?['href'])
+                      ?.toString() ?? '';
+              final assortmentHref =
+                  ((((position['assortment'] as Map)['meta']) as Map)['href'])
+                      ?.toString() ?? '';
+              final quantity = (position['quantity'] as num?)?.toDouble();
+              final snapshotQuantity =
+                  (snapshot['quantity'] as num?)?.toDouble();
+              if (snapshot['storeHref'] != storeHref ||
+                  snapshot['organizationHref'] != organizationHref ||
+                  snapshot['assortmentHref'] != assortmentHref ||
+                  quantity == null ||
+                  snapshotQuantity == null ||
+                  (quantity - snapshotQuantity).abs() >= 0.000001) {
+                throw const FormatException(
+                  'Состав списания изменился после подтверждения. Отправка заблокирована.',
+                );
+              }
+            }
+            groupedPayload ??= itemPayload;
+            positionPayloads.addAll(
+              (itemPayload['positions'] as List)
+                  .whereType<Map>()
+                  .map((position) => Map<String, dynamic>.from(position)),
+            );
+          }
+          if (groupedPayload == null) {
+            throw const FormatException('Не удалось сформировать пакет списания.');
+          }
+          groupedPayload
+            ..['externalCode'] = externalCode
+            ..['positions'] = positionPayloads;
+          writeoffBatchEntries.add({
+            'items': groupItems,
+            'itemIds': groupIds,
+            'payload': groupedPayload,
+            'externalCode': externalCode,
+          });
+        } catch (error) {
+          queueStopped = true;
+          failedCount++;
+          final message = error.toString();
+          errors.add('Списание: $message');
+          for (final itemId in groupIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'error',
+              error: message,
+            );
+          }
+          break;
+        }
+      }
+
+      if (writeoffBatchEntries.isNotEmpty && !queueStopped) {
+        for (final entry in writeoffBatchEntries) {
+          for (final itemId in entry['itemIds'] as Set<int>) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'sending',
+            );
+          }
+        }
+        List<Map<String, dynamic>> batchRows = <Map<String, dynamic>>[];
+        try {
+          batchRows = await _api.createLossesBatch(
+            writeoffBatchEntries
+                .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
+                .toList(),
+          );
+        } catch (error) {
+          queueStopped = true;
+          failedCount += writeoffBatchEntries.fold<int>(
+            0,
+            (total, entry) => total + (entry['itemIds'] as Set<int>).length,
+          );
+          for (final entry in writeoffBatchEntries) {
+            final message = error.toString();
+            errors.add('Списание: $message');
+            for (final itemId in entry['itemIds'] as Set<int>) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'error',
+                error: message,
+              );
+            }
+          }
+        }
+
+        if (!queueStopped) {
+          final createdEntries = <Map<String, dynamic>>[];
+          var batchHadCreateFailure =
+              batchRows.length != writeoffBatchEntries.length;
+          for (var index = 0; index < writeoffBatchEntries.length; index++) {
+            final entry = writeoffBatchEntries[index];
+            final itemIds = entry['itemIds'] as Set<int>;
+            final row = index < batchRows.length
+                ? batchRows[index]
+                : <String, dynamic>{};
+            final rowErrors = row['errors'];
+            if (rowErrors is List && rowErrors.isNotEmpty) {
+              batchHadCreateFailure = true;
+              failedCount++;
+              final message = rowErrors
+                  .whereType<Map>()
+                  .map((value) => _text(value['error']))
+                  .where((value) => value.isNotEmpty)
+                  .join('; ');
+              final errorText = message.isEmpty
+                  ? 'МойСклад отклонил документ списания в пакетном запросе.'
+                  : message;
+              errors.add('Списание: $errorText');
+              for (final itemId in itemIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'error',
+                  error: errorText,
+                );
+              }
+              continue;
+            }
+            final documentId = _documentId(row);
+            if (documentId.isEmpty) {
+              batchHadCreateFailure = true;
+              failedCount++;
+              const errorText = 'МойСклад не вернул ID документа списания.';
+              errors.add('Списание: $errorText');
+              for (final itemId in itemIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'error',
+                  error: errorText,
+                );
+              }
+              continue;
+            }
+            for (final itemId in itemIds) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'sending',
+                documentId: documentId,
+                documentHref: _documentHref(row),
+              );
+            }
+            createdEntries.add({
+              ...entry,
+              'document': row,
+              'documentId': documentId,
+            });
+          }
+
+          for (var index = 0; index < createdEntries.length; index++) {
+            final entry = createdEntries[index];
+            final itemIds = entry['itemIds'] as Set<int>;
+            final documentId = entry['documentId'] as String;
+            try {
+              final document = await _ensureDocumentPosted(
+                itemType: 'writeoff',
+                documentId: documentId,
+                document: Map<String, dynamic>.from(entry['document'] as Map),
+              );
+              for (final itemId in itemIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'synced',
+                  documentId: documentId,
+                  documentHref: _documentHref(document),
+                );
+              }
+              sentCount++;
+              verifiedWriteoffPositionCount += itemIds.length;
+            } catch (error) {
+              queueStopped = true;
+              failedCount += itemIds.length;
+              final message = error.toString();
+              errors.add('Списание: $message');
+              for (final itemId in itemIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'error',
+                  error: message,
+                  documentId: documentId,
+                  documentHref: _documentHref(entry['document'] as Map<String, dynamic>),
+                );
+              }
+              for (final remaining in createdEntries.skip(index + 1)) {
+                const remainingError =
+                    'Документ списания создан, но очередь остановлена после ошибки предыдущего документа. Нажми «Отправить» ещё раз.';
+                final remainingIds = remaining['itemIds'] as Set<int>;
+                failedCount += remainingIds.length;
+                for (final itemId in remainingIds) {
+                  await _repository.updateRecordItemSyncStatus(
+                    itemId: itemId,
+                    status: 'error',
+                    error: remainingError,
+                    documentId: remaining['documentId'] as String,
+                    documentHref: _documentHref(remaining['document'] as Map<String, dynamic>),
+                  );
+                }
+              }
+              break;
+            }
+          }
+          if (batchHadCreateFailure) queueStopped = true;
+        }
+      }
+    }
+
     for (final allWriteoffItems in writeoffGroups.values) {
       if (queueStopped || await _repository.isSyncEmergencyStopped()) {
         emergencyStopped = await _repository.isSyncEmergencyStopped();
