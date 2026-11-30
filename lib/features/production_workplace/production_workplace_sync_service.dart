@@ -1120,6 +1120,15 @@ class ProductionWorkplaceSyncService {
         final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
         return _text(item['moysklad_document_id']).isEmpty || status.needsSync;
       });
+      if (linkedWriteoffIds.isEmpty &&
+          allWriteoffItems.every((item) {
+            final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+            return status == ProductionItemSyncStatus.synced ||
+                status == ProductionItemSyncStatus.notRequired;
+          })) {
+        skippedCount += allWriteoffItems.length;
+        continue;
+      }
       if (isSnapshotGroup && linkedWriteoffIds.length > 1) {
         failedCount++;
         const message =
@@ -1502,6 +1511,12 @@ class ProductionWorkplaceSyncService {
 
       var linkedDocumentId = _text(item['moysklad_document_id']);
       var itemStatus = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      if (linkedDocumentId.isEmpty &&
+          (itemStatus == ProductionItemSyncStatus.synced ||
+              itemStatus == ProductionItemSyncStatus.notRequired)) {
+        skippedCount++;
+        continue;
+      }
       final itemSyncUuid = _text(item['sync_uuid']);
       final externalCode = itemSyncUuid.isNotEmpty
           ? 'lzakup-workplace-item-$itemSyncUuid'
