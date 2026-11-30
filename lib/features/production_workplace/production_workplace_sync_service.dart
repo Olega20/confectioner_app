@@ -1849,7 +1849,7 @@ class ProductionWorkplaceSyncService {
           ? (sentCount == 0
               ? 'Нет новых документов для отправки.'
               : verifiedWriteoffPositionCount > 0
-                  ? 'Отправка подтверждена: позиций отправлено и найдено в МойСклад — $verifiedWriteoffPositionCount. Документов создано или обновлено: $sentCount.'
+                  ? 'Отправка подтверждена ответом МойСклад: позиций — $verifiedWriteoffPositionCount. Документов создано или обновлено: $sentCount.'
                   : 'Создано или обновлено документов: $sentCount.')
           : 'Обработано: $sentCount. Пропущено: $skippedCount. Ошибок этой попытки: $failedCount. Незавершённых позиций: $incompleteCount.',
       sentCount: sentCount,
