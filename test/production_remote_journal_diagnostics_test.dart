@@ -117,6 +117,7 @@ void main() {
     expect(find.textContaining('Запись #42:'), findsOneWidget);
     expect(find.text('Код: SYNC_TEMPORARY_NETWORK'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Незавершённые удаления'), 300);
+    await tester.scrollUntilVisible(find.text('Запись #42'), 300);
     expect(find.text('Запись #42'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Журнал удалённых операций'),
