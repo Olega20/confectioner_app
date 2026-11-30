@@ -770,17 +770,31 @@ class ProductionWorkplaceSyncService {
             );
             continue;
           }
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'sending',
-            documentId: documentId,
-            documentHref: _documentHref(row),
-          );
-          createdEntries.add({
-            ...entry,
-            'document': row,
-            'documentId': documentId,
-          });
+          try {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'sending',
+              documentId: documentId,
+              documentHref: _documentHref(row),
+            );
+            createdEntries.add({
+              ...entry,
+              'document': row,
+              'documentId': documentId,
+            });
+          } catch (error) {
+            batchHadCreateFailure = true;
+            failedCount++;
+            final errorText =
+                'МойСклад создал документ, но приложение не смогло сохранить его ID: $error';
+            errors.add('${_text(item['item_name'])}: $errorText');
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'error',
+              error: errorText,
+              clearDocumentLink: true,
+            );
+          }
         }
 
         for (var index = 0; index < createdEntries.length; index++) {
