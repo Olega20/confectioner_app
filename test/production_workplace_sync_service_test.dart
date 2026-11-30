@@ -1125,6 +1125,94 @@ void main() {
     );
   });
 
+  test('sends multiple production works in one request and stores partial results per item', () async {
+    final config = {
+      'needsMoySklad': true,
+      'piecesPerWhole': 1,
+      'organizationId': 'organization-main',
+      'productsStoreId': 'store-products',
+      'materialsStoreId': 'store-materials',
+    };
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Пакет производства',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'config': config,
+        },
+        {
+          'item_type': 'production',
+          'item_name': 'Медовик',
+          'moysklad_plan_id': 'plan-medovik',
+          'quantity': 5,
+          'quantity_unit': 'шт',
+          'config': config,
+        },
+      ],
+    );
+    var createRequests = 0;
+    List<Map>? sentPayloads;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          createRequests++;
+          sentPayloads = (jsonDecode(body as String) as List).cast<Map>();
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'processing-first',
+              'externalCode': sentPayloads![0]['externalCode'],
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-first',
+              },
+            },
+            {
+              'errors': [
+                {'error': 'Неверная технологическая карта'}
+              ],
+            },
+          ]));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).syncProductionRecord(recordId);
+    final saved = (await repository.getRecordById(recordId))!;
+    final savedItems = (saved['items'] as List).cast<Map>();
+
+    expect(createRequests, 1);
+    expect(sentPayloads, hasLength(2));
+    expect(result.success, isFalse);
+    expect(result.sentCount, 1);
+    expect(
+      savedItems.map((item) => item['sync_status']),
+      ['synced', 'error'],
+    );
+    expect(savedItems.first['moysklad_document_id'], 'processing-first');
+    expect(savedItems.last['moysklad_document_id'], isNull);
+  });
+
   test('a successful batch create response marks the write-off sent without verification GETs', () async {
     final recordId = await createWriteoffRecord();
     var createRequests = 0;
