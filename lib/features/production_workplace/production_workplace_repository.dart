@@ -782,6 +782,23 @@ class ProductionWorkplaceRepository {
         );
       }
       final item = itemRows.single;
+      final lockRows = await txn.query(
+        'production_sync_locks',
+        columns: ['acquired_at'],
+        where: 'record_id = ?',
+        whereArgs: [recordId],
+      );
+      final now = DateTime.now().toUtc();
+      final hasActiveSync = lockRows.any((row) {
+        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        return acquiredAt != null &&
+            now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
+      });
+      if (hasActiveSync && !remoteDeletionConfirmed) {
+        throw StateError(
+          'Нельзя удалить локальную позицию, пока её ручная отправка не завершена.',
+        );
+      }
       final linkedDocumentId =
           item['moysklad_document_id']?.toString().trim() ?? '';
       final itemStatus =
@@ -895,6 +912,29 @@ class ProductionWorkplaceRepository {
     return _attachItems(records);
   }
 
+  Future<void> _assertRecordNotSyncing(
+    DatabaseExecutor executor,
+    int recordId,
+  ) async {
+    final rows = await executor.query(
+      'production_sync_locks',
+      columns: ['acquired_at'],
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    );
+    final now = DateTime.now().toUtc();
+    final hasActiveLease = rows.any((row) {
+      final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+      return acquiredAt != null &&
+          now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
+    });
+    if (hasActiveLease) {
+      throw StateError(
+        'Нельзя менять работу: её ручная отправка ещё выполняется.',
+      );
+    }
+  }
+
   Future<void> _assertRecordEditable(
     DatabaseExecutor executor,
     int recordId,
@@ -911,20 +951,7 @@ class ProductionWorkplaceRepository {
     if (deletionState.isNotEmpty && deletionState != 'active') {
       throw StateError('Нельзя редактировать запись, для которой уже начато удаление.');
     }
-    final items = await executor.query(
-      'production_record_items',
-      columns: ['sync_status'],
-      where: 'record_id = ?',
-      whereArgs: [recordId],
-    );
-    final unresolvedMutation = items.any((item) =>
-        ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight);
-    if (unresolvedMutation) {
-      throw StateError(
-        'Нельзя менять работу: синхронизация документа МойСклад ещё не подтверждена. '
-        'Дождись завершения сверки, чтобы не перезаписать результат незавершённой операции.',
-      );
-    }
+    await _assertRecordNotSyncing(executor, recordId);
   }
 
   Future<void> updateRecord({
@@ -992,17 +1019,13 @@ class ProductionWorkplaceRepository {
     await db.transaction((txn) async {
       final rows = await txn.query(
         'production_record_items',
-        columns: ['sync_status'],
+        columns: ['record_id'],
         where: 'id = ?',
         whereArgs: [itemId],
         limit: 1,
       );
-      if (rows.isNotEmpty &&
-          ProductionItemSyncStatus.fromStorage(rows.single['sync_status'])
-              .isInFlight) {
-        throw StateError(
-          'Нельзя менять настройки позиции: синхронизация документа МойСклад ещё не подтверждена.',
-        );
+      if (rows.isNotEmpty) {
+        await _assertRecordEditable(txn, rows.single['record_id'] as int);
       }
       await txn.update(
         'production_record_items',
@@ -1025,17 +1048,13 @@ class ProductionWorkplaceRepository {
     await db.transaction((txn) async {
       final itemRows = await txn.query(
         'production_record_items',
-        columns: ['record_id', 'sync_status'],
+        columns: ['record_id'],
         where: 'id = ?',
         whereArgs: [itemId],
         limit: 1,
       );
-      if (itemRows.isNotEmpty &&
-          ProductionItemSyncStatus.fromStorage(itemRows.single['sync_status'])
-              .isInFlight) {
-        throw StateError(
-          'Нельзя изменить позицию: синхронизация документа МойСклад ещё не подтверждена.',
-        );
+      if (itemRows.isNotEmpty) {
+        await _assertRecordEditable(txn, itemRows.single['record_id'] as int);
       }
       await _validateItemStatusTransition(
         txn,
