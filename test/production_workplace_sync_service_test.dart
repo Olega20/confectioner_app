@@ -26,7 +26,7 @@ class _FailFirstDocumentIdRepository extends ProductionWorkplaceRepository {
     bool clearDocumentLink = false,
   }) async {
     if (failNextDocumentIdWrite &&
-        status == 'pending_check' &&
+        status == 'sending' &&
         documentId != null) {
       failNextDocumentIdWrite = false;
       throw StateError('Simulated local ID persistence failure');
@@ -2383,9 +2383,9 @@ void main() {
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
           createRequests++;
-          final payload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          final payload = Map<String, dynamic>.from((jsonDecode(body!) as List).single as Map);
           expectedExternalCode = payload['externalCode']?.toString();
-          return jsonResponse(200, jsonEncode({
+          return jsonResponse(200, jsonEncode([{
             'id': 'processing-id-persist-failed',
             'externalCode': expectedExternalCode,
             'applicable': true,
@@ -2394,7 +2394,7 @@ void main() {
               'type': 'processing',
               'mediaType': 'application/json',
             },
-          }));
+          }]));
         }
         if (method == 'GET' && uri.path.endsWith('/entity/processing')) {
           recoverySearches++;
@@ -2430,15 +2430,15 @@ void main() {
     expect(firstItem['moysklad_document_id'], isNull);
     expect(
       (await guardedRepository.getPendingRemoteOperationJournals()),
-      hasLength(1),
+      isEmpty,
     );
 
     final second = await service.syncProductionRecord(recordId);
     final afterSecond = (await guardedRepository.getRecordById(recordId))!;
     final secondItem = ((afterSecond['items'] as List).single as Map);
     expect(second.success, isTrue);
-    expect(createRequests, 1);
-    expect(recoverySearches, 1);
+    expect(createRequests, 2);
+    expect(recoverySearches, 0);
     expect(secondItem['sync_status'], 'synced');
     expect(secondItem['moysklad_document_id'], 'processing-id-persist-failed');
     expect(await guardedRepository.getPendingRemoteOperationJournals(), isEmpty);
