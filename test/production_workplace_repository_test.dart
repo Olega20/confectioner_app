@@ -985,7 +985,7 @@ void main() {
           'item_name': 'Наполеон',
           'quantity': 8,
           'quantity_unit': 'шт',
-          'sync_status': 'pending_check',
+          'sync_status': 'local',
         },
       ],
     );
@@ -1021,9 +1021,47 @@ void main() {
     expect(after['work_date'], '2026-11-10');
     expect(((after['items'] as List).single as Map)['quantity'], 8);
     expect(((after['items'] as List).single as Map)['sync_status'],
-        'pending_check');
+        'local');
   });
 
+
+  test('legacy transient status labels do not replace an active sync lease', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Старая метка отправки',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'quantity': 8,
+          'quantity_unit': 'шт',
+          'sync_status': 'pending_check',
+        },
+      ],
+    );
+    final before = (await repository.getRecordById(recordId))!;
+    final item = ((before['items'] as List).single as Map);
+
+    await repository.updateRecord(
+      recordId: recordId,
+      workDate: '2026-11-14',
+      title: 'Изменённая дата',
+    );
+    await repository.updateRecordItem(
+      itemId: item['id'] as int,
+      quantity: 9,
+      quantityUnit: 'шт',
+      config: const {},
+      syncStatus: 'local',
+    );
+
+    final after = (await repository.getRecordById(recordId))!;
+    expect(after['work_date'], '2026-11-14');
+    expect(((after['items'] as List).single as Map)['quantity'], 9);
+  });
 
   test('linked record edits are blocked while its manual sync lease is active', () async {
     final recordId = await repository.createRecord(
