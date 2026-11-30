@@ -136,6 +136,79 @@ void main() {
       expect(requestCount, 2);
     });
 
+    test('does not retry a rate-limited document creation', () async {
+      var requestCount = 0;
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          requestCount++;
+          expect(method, 'POST');
+          return const MoySkladTransportResponse(
+            statusCode: 429,
+            headers: {
+              'content-type': 'application/json',
+              'X-Lognex-Retry-After': '1',
+            },
+            body: '{"errors":[{"error":"rate limit"}]}',
+          );
+        },
+      );
+
+      await expectLater(
+        api.createProcessing({'name': 'Тест'}),
+        throwsA(isA<MoySkladApiException>().having(
+          (error) => error.statusCode,
+          'statusCode',
+          429,
+        )),
+      );
+      expect(requestCount, 1);
+    });
+
+    test('creates a batch and preserves per-document errors from the response', () async {
+      Object? capturedBody;
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          expect(method, 'POST');
+          expect(uri.path, '/api/remap/1.2/entity/processing');
+          capturedBody = jsonDecode(body!);
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '[{"id":"created-1"},{"errors":[{"error":"Неверный склад"}]}]',
+          );
+        },
+      );
+
+      final result = await api.createProcessingsBatch([
+        {'name': 'Работа 1'},
+        {'name': 'Работа 2'},
+      ]);
+
+      expect(capturedBody, [
+        {'name': 'Работа 1'},
+        {'name': 'Работа 2'},
+      ]);
+      expect(result, hasLength(2));
+      expect(result.first['id'], 'created-1');
+      expect((result.last['errors'] as List).single['error'], 'Неверный склад');
+    });
+
     test('rejects malformed JSON instead of treating it as a successful probe', () async {
       final api = MoySkladApiClient(
         tokenReader: () async => 'test-token',
