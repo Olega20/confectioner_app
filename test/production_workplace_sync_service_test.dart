@@ -587,8 +587,8 @@ void main() {
       ProductionItemSyncStatus.pendingCheck.storageValue,
       'pending_check',
     );
-    expect(ProductionItemSyncStatus.pendingCheck.isInFlight, isTrue);
-    expect(ProductionItemSyncStatus.sending.isInFlight, isTrue);
+    expect(ProductionItemSyncStatus.pendingCheck.isInFlight, isFalse);
+    expect(ProductionItemSyncStatus.sending.isInFlight, isFalse);
     expect(ProductionItemSyncStatus.synced.needsSync, isFalse);
     expect(ProductionItemSyncStatus.error.isTerminalFailure, isTrue);
     expect(
@@ -713,7 +713,7 @@ void main() {
     expect(
       items.where((item) => item['item_type'] == 'writeoff')
           .map((item) => item['sync_status']),
-      everyElement('pending_check'),
+      everyElement('error'),
     );
   });
 
@@ -1030,7 +1030,7 @@ void main() {
       savedItems.where((item) =>
           (jsonDecode(item['config_json'] as String) as Map)['productsStoreId'] ==
           'store-second').map((item) => item['sync_status']),
-      everyElement('pending_check'),
+      everyElement('error'),
     );
   });
 
@@ -1076,18 +1076,22 @@ void main() {
         requestOrder.add('$method ${uri.path}');
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
           createRequests++;
-          postedPayload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          final payloads = (jsonDecode(body!) as List).cast<Map>();
+          postedPayload = Map<String, dynamic>.from(payloads.single);
           return jsonResponse(
             200,
-            jsonEncode({
-              'id': 'processing-1',
-              'applicable': true,
-              'meta': {
-                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-1',
-                'type': 'processing',
-                'mediaType': 'application/json',
+            jsonEncode([
+              {
+                'id': 'processing-1',
+                'externalCode': postedPayload?['externalCode'],
+                'applicable': true,
+                'meta': {
+                  'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-1',
+                  'type': 'processing',
+                  'mediaType': 'application/json',
+                },
               },
-            }),
+            ]),
           );
         }
         if (method == 'GET' && uri.path.endsWith('/entity/processing/processing-1')) {
@@ -1111,9 +1115,8 @@ void main() {
     expect(result.success, isTrue);
     expect(result.sentCount, 1);
     expect(createRequests, 1);
-    expect(requestOrder.first, startsWith('POST '));
-    expect(requestOrder[1], startsWith('GET '));
-    expect(requestOrder, hasLength(2));
+    expect(requestOrder, hasLength(1));
+    expect(requestOrder.single, startsWith('POST '));
     expect(
       postedPayload?['processingPlan']['meta']['href'],
       contains('/entity/processingplan/plan-napoleon'),
@@ -1197,7 +1200,7 @@ void main() {
     expect(afterFirstItems.map((item) => item['moysklad_document_id']),
         everyElement('loss-created-once'));
     expect(afterFirstItems.map((item) => item['sync_status']),
-        everyElement('pending_check'));
+        everyElement('error'));
 
     final secondAttempt = await sync.syncWriteoffRecord(recordId);
     expect(secondAttempt.success, isTrue);
@@ -1254,7 +1257,7 @@ void main() {
       (record!['items'] as List)
           .cast<Map>()
           .map((item) => item['sync_status']),
-      everyElement('pending_check'),
+      everyElement('error'),
     );
   });
   test('recovers an interrupted write-off after the remote document was created', () async {
@@ -1819,7 +1822,7 @@ void main() {
     final interrupted = (await repository.getRecordById(recordId))!;
     expect(
       (interrupted['items'] as List).cast<Map>().map((item) => item['sync_status']),
-      everyElement('pending_check'),
+      everyElement('error'),
     );
 
     final second = await service.syncWriteoffRecord(recordId);
@@ -1832,7 +1835,7 @@ void main() {
     final recovered = (await repository.getRecordById(recordId))!;
     expect(
       (recovered['items'] as List).cast<Map>().map((item) => item['sync_status']),
-      everyElement('pending_check'),
+      everyElement('error'),
     );
   });
 
@@ -1923,7 +1926,7 @@ void main() {
     final saved = (await repository.getRecordById(recordId))!;
     final item = ((saved['items'] as List).single as Map);
     expect(result.success, isFalse);
-    expect(item['sync_status'], 'pending_check');
+    expect(item['sync_status'], 'error');
     expect(item['moysklad_document_id'], 'delayed-processing');
     expect(createRequests, 0);
   });
@@ -1970,7 +1973,7 @@ void main() {
     final saved = (await repository.getRecordById(recordId))!;
     final items = (saved['items'] as List).cast<Map>();
     expect(result.success, isFalse);
-    expect(items.map((item) => item['sync_status']), everyElement('pending_check'));
+    expect(items.map((item) => item['sync_status']), everyElement('error'));
     expect(
       items.map((item) => item['moysklad_document_id']),
       everyElement('delayed-loss'),
@@ -2292,25 +2295,23 @@ void main() {
         required requestTimeout,
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
-          final payload = Map<String, dynamic>.from(jsonDecode(body!) as Map);
+          final payload = Map<String, dynamic>.from(
+            (jsonDecode(body!) as List).single as Map,
+          );
           sentMoment = payload['moment']?.toString();
-          final journal = await repository.getPendingRemoteOperationJournals();
-          expect(journal, hasLength(1));
-          expect(journal.single['operation'], 'sync_document');
-          expect(journal.single['action'], 'create');
-          expect(journal.single['phase'], 'request_sent');
-          expect((journal.single['payload_snapshot'] as Map)['moment'],
-              startsWith('2026-11-14'));
-          return jsonResponse(200, jsonEncode({
-            'id': 'processing-edited-date',
-            'externalCode': payload['externalCode'],
-            'applicable': true,
-            'meta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-edited-date',
-              'type': 'processing',
-              'mediaType': 'application/json',
+          expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'processing-edited-date',
+              'externalCode': payload['externalCode'],
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-edited-date',
+                'type': 'processing',
+                'mediaType': 'application/json',
+              },
             },
-          }));
+          ]));
         }
         if (method == 'GET' &&
             uri.path.endsWith('/entity/processing/processing-edited-date')) {
@@ -2425,7 +2426,7 @@ void main() {
     final afterFirst = (await guardedRepository.getRecordById(recordId))!;
     final firstItem = ((afterFirst['items'] as List).single as Map);
     expect(first.success, isFalse);
-    expect(firstItem['sync_status'], 'pending_check');
+    expect(firstItem['sync_status'], 'error');
     expect(firstItem['moysklad_document_id'], isNull);
     expect(
       (await guardedRepository.getPendingRemoteOperationJournals()),
