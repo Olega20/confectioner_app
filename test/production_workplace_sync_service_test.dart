@@ -1125,6 +1125,92 @@ void main() {
     );
   });
 
+  test('global manual queue serializes records and coalesces duplicate taps', () async {
+    final config = {
+      'needsMoySklad': true,
+      'piecesPerWhole': 1,
+      'organizationId': 'organization-main',
+      'productsStoreId': 'store-products',
+      'materialsStoreId': 'store-materials',
+    };
+    Future<int> createRecord(String title) => repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: title,
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': title,
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'config': config,
+        },
+      ],
+    );
+    final firstRecordId = await createRecord('Первая');
+    final secondRecordId = await createRecord('Вторая');
+    final releaseFirst = Completer<void>();
+    var requests = 0;
+    var activeRequests = 0;
+    var maxActiveRequests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          requests++;
+          activeRequests++;
+          if (activeRequests > maxActiveRequests) {
+            maxActiveRequests = activeRequests;
+          }
+          final requestNumber = requests;
+          if (requestNumber == 1) await releaseFirst.future;
+          activeRequests--;
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'processing-$requestNumber',
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-$requestNumber',
+              },
+            },
+          ]));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    );
+
+    final first = service.syncProductionRecord(firstRecordId);
+    final duplicateTap = service.syncProductionRecord(firstRecordId);
+    final second = service.syncProductionRecord(secondRecordId);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(requests, 1);
+    expect(maxActiveRequests, 1);
+    releaseFirst.complete();
+    final results = await Future.wait([first, duplicateTap, second]);
+
+    expect(results[0].success, isTrue);
+    expect(results[1].success, isTrue);
+    expect(results[2].success, isTrue);
+    expect(requests, 2);
+    expect(maxActiveRequests, 1);
+  });
+
   test('sends multiple production works in one request and stores partial results per item', () async {
     final config = {
       'needsMoySklad': true,
