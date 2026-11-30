@@ -71,7 +71,7 @@ void main() {
     );
   });
 
-  test('migrates a version 4 database to version 11 indexed sync schema', () async {
+  test('migrates a version 4 database to version 12 indexed sync schema', () async {
     final directory =
         await Directory.systemTemp.createTemp('confectioner_migration_');
     final path = '${directory.path}/confectioner.db';
@@ -154,7 +154,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('migrates a version 8 database to version 11 without losing records', () async {
+  test('migrates a version 8 database to version 12 without losing records', () async {
     final directory =
         await Directory.systemTemp.createTemp('confectioner_migration_v8_');
     final path = '${directory.path}/confectioner.db';
@@ -199,7 +199,7 @@ void main() {
       expect(rows.single['title'], 'Сохранённая запись');
       expect(rows.single['deletion_state'], 'active');
       final version = await migrated.rawQuery('PRAGMA user_version');
-      expect(version.single.values.single, 11);
+      expect(version.single.values.single, 12);
     } finally {
       await migratedHelper.close();
       await directory.delete(recursive: true);
@@ -401,7 +401,7 @@ void main() {
       final integrity = await portable.rawQuery('PRAGMA integrity_check');
       expect(integrity.single.values.single, 'ok');
       final version = await portable.rawQuery('PRAGMA user_version');
-      expect(version.single.values.single, 11);
+      expect(version.single.values.single, 12);
     } finally {
       await portable.close();
       await directory.delete(recursive: true);
@@ -437,7 +437,7 @@ void main() {
       final integrity = await restored.rawQuery('PRAGMA integrity_check');
       expect(integrity.single.values.single, 'ok');
       final version = await restored.rawQuery('PRAGMA user_version');
-      expect(version.single.values.single, 11);
+      expect(version.single.values.single, 12);
     } finally {
       await restored.close();
       await directory.delete(recursive: true);
@@ -531,7 +531,7 @@ void main() {
       final locks = await migrated.rawQuery('PRAGMA table_info(production_sync_locks)');
       expect(locks.map((row) => row['name']), containsAll(['sync_scope', 'owner_token']));
       final version = await migrated.rawQuery('PRAGMA user_version');
-      expect(version.single.values.single, 11);
+      expect(version.single.values.single, 12);
       expect(await migrated.rawQuery('PRAGMA integrity_check').then(
         (rows) => rows.single.values.single,
       ), 'ok');
