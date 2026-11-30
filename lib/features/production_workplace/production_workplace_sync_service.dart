@@ -25,12 +25,11 @@ enum ProductionSyncScope {
   }
 }
 
-/// Sends locally saved production and write-off records to MoySklad when
-/// the API is reachable. Automatic retries never blindly recreate a document.
-///
-/// New documents are created first. Only after MoySklad confirms the POST do
-/// we wait for visibility and verify that exact document by ID. Search by
-/// externalCode is reserved for recovering an ambiguous earlier POST.
+/// Sends locally saved work only after an explicit user action.
+/// New production and write-off documents are created in collection requests
+/// per record and document type. All mutations share one durable SQLite lock;
+/// write requests are never automatically replayed and no post-create GET
+/// verification is performed.
 class ProductionWorkplaceSyncService {
   static const Duration defaultCreationVisibilityDelay = Duration(seconds: 5);
 
