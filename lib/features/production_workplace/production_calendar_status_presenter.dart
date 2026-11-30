@@ -103,8 +103,8 @@ class ProductionCalendarStatusPresenter {
         return colors.primary;
       case 'error':
       case 'deleted':
-        return colors.error;
       case 'pending_check':
+        return colors.error;
       case 'checking':
       case 'sending':
         return colors.tertiary;
