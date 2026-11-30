@@ -679,7 +679,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
     try {
       await ProductionWorkplaceNotifications.instance
-          .refreshPendingNotification();
+          .refreshPendingNotification(alert: summary.failedRecordCount > 0);
     } catch (_) {
       // Notification rendering must not change the sync result.
     }
@@ -746,7 +746,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
-      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+      await ProductionWorkplaceNotifications.instance
+          .refreshPendingNotification(alert: !result.success);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -761,7 +762,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
-      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+      await ProductionWorkplaceNotifications.instance
+          .refreshPendingNotification(alert: true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Не удалось завершить отправку. Запись сохранена. Проверь ошибку в журнале перед повторной отправкой.')),
