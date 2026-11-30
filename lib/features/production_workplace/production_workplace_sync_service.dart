@@ -1105,13 +1105,9 @@ class ProductionWorkplaceSyncService {
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
-            status: remoteWriteoffWasDeleted
-                ? 'deleted'
-                : needsResultCheck || diagnostic.kind == ProductionSyncFailureKind.verificationRequired
-                    ? 'pending_check'
-                    : diagnostic.kind == ProductionSyncFailureKind.temporary
-                        ? 'pending'
-                        : 'error',
+            // Every rejected or unanswered manual send is shown as
+            // not sent. We no longer persist an ambiguous "check later" state.
+            status: 'error',
             error: storedError,
           );
         }
@@ -1399,13 +1395,9 @@ class ProductionWorkplaceSyncService {
         errors.add('${_text(item['item_name'])}: $message');
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
-          status: remoteDocumentWasDeleted
-              ? 'deleted'
-              : needsResultCheck || diagnostic.kind == ProductionSyncFailureKind.verificationRequired
-                  ? 'pending_check'
-                  : diagnostic.kind == ProductionSyncFailureKind.temporary
-                      ? 'pending'
-                      : 'error',
+          // No automatic result recovery: a failed or unanswered
+          // manual request is surfaced as not sent.
+          status: 'error',
           error: storedError,
         );
         queueStopped = true;
