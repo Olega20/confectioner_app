@@ -515,13 +515,17 @@ void main() {
     );
   });
 
-  test('record deletion is blocked when a create result is unresolved', () async {
+  test('record deletion is blocked while its manual sync lease is active', () async {
     final recordId = await createWriteoffRecord();
     final record = (await repository.getRecordById(recordId))!;
     final item = Map<String, dynamic>.from((record['items'] as List).first as Map);
-    await repository.updateRecordItemSyncStatus(
-      itemId: item['id'] as int,
-      status: ProductionItemSyncStatus.sending.storageValue,
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'delete-active-sync',
+        syncScope: 'writeoff',
+      ),
+      isTrue,
     );
 
     var requestCount = 0;
@@ -551,7 +555,7 @@ void main() {
     expect(preserved['deletion_state'], 'active');
     expect(
       ((preserved['items'] as List).cast<Map>().first)['sync_status'],
-      'sending',
+      'local',
     );
     expect(requestCount, 0);
   });

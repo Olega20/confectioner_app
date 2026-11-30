@@ -519,7 +519,7 @@ void main() {
     );
   });
 
-  test('items in an in-flight sync state cannot be deleted locally', () async {
+  test('active sync leases prevent item deletion regardless of legacy status labels', () async {
     for (final status in ['sending', 'checking', 'pending_check']) {
       final recordId = await repository.createRecord(
         workDate: '2026-10-27',
@@ -539,6 +539,14 @@ void main() {
       final record = (await repository.getRecordById(recordId))!;
       final itemId = ((record['items'] as List).single['id'] as int);
 
+      expect(
+        await repository.tryAcquireSyncLock(
+          recordId,
+          ownerToken: 'delete-guard-$status',
+          syncScope: 'production',
+        ),
+        isTrue,
+      );
       await expectLater(
         repository.deleteRecordItemLocally(itemId, recordId),
         throwsStateError,
@@ -983,6 +991,14 @@ void main() {
     );
     final before = (await repository.getRecordById(recordId))!;
     final item = ((before['items'] as List).single as Map);
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'edit-unlinked-create',
+        syncScope: 'production',
+      ),
+      isTrue,
+    );
     await expectLater(
       repository.updateRecord(
         recordId: recordId,
@@ -1029,6 +1045,14 @@ void main() {
     );
     final before = (await repository.getRecordById(recordId))!;
     final item = ((before['items'] as List).single as Map);
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'edit-linked-update',
+        syncScope: 'production',
+      ),
+      isTrue,
+    );
 
     await expectLater(
       repository.updateRecord(
