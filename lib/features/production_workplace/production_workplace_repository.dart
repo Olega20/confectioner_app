@@ -1088,6 +1088,56 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Atomically acquires the one global MoySklad mutation lock shared by
+  /// all record types and background/foreground isolates.
+  Future<bool> tryAcquireGlobalSyncLock(
+    String ownerToken, {
+    Duration staleAfter = const Duration(minutes: 2),
+  }) async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'production_global_sync_lock',
+        where: 'id = 1',
+      );
+      if (rows.isNotEmpty) {
+        final row = rows.single;
+        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        final existingOwner = row['owner_token']?.toString() ?? '';
+        if (acquiredAt != null &&
+            DateTime.now().toUtc().difference(acquiredAt.toUtc()) < staleAfter &&
+            existingOwner != ownerToken) {
+          return false;
+        }
+      }
+      await txn.insert(
+        'production_global_sync_lock',
+        {'id': 1, 'acquired_at': _now(), 'owner_token': ownerToken},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      return true;
+    });
+  }
+
+  Future<void> renewGlobalSyncLock(String ownerToken) async {
+    final db = await _databaseHelper.database;
+    await db.update(
+      'production_global_sync_lock',
+      {'acquired_at': _now()},
+      where: 'id = 1 AND owner_token = ?',
+      whereArgs: [ownerToken],
+    );
+  }
+
+  Future<void> releaseGlobalSyncLock(String ownerToken) async {
+    final db = await _databaseHelper.database;
+    await db.delete(
+      'production_global_sync_lock',
+      where: 'id = 1 AND owner_token = ?',
+      whereArgs: [ownerToken],
+    );
+  }
+
   Future<bool> tryAcquireSyncLock(
     int recordId, {
     required String ownerToken,
