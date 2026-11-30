@@ -24,7 +24,7 @@ class DatabaseHelper {
 
     _database = await openDatabase(
       path,
-      version: 10,
+      version: 11,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -110,6 +110,15 @@ class DatabaseHelper {
           await db.execute(
             "ALTER TABLE production_records ADD COLUMN deletion_state TEXT NOT NULL DEFAULT 'active'",
           );
+        }
+        if (oldVersion < 11) {
+          await db.execute('''
+            CREATE TABLE production_global_sync_lock (
+              id INTEGER PRIMARY KEY CHECK (id = 1),
+              acquired_at TEXT NOT NULL,
+              owner_token TEXT NOT NULL
+            )
+          ''');
         }
         if (oldVersion < 10) {
           await db.execute(
@@ -295,6 +304,13 @@ class DatabaseHelper {
     await db.execute(
       'CREATE INDEX idx_production_sync_locks_scope ON production_sync_locks(sync_scope, acquired_at)',
     );
+    await db.execute('''
+      CREATE TABLE production_global_sync_lock (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        acquired_at TEXT NOT NULL,
+        owner_token TEXT NOT NULL
+      )
+    ''');
 
     await db.execute('''
       CREATE TABLE production_reports (
