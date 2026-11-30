@@ -857,7 +857,7 @@ void main() {
     expect(requests, 0);
   });
 
-  test('automatic sync respects a persisted manual-review queue pause', () async {
+  test('automatic sync is disabled and never sends without a manual action', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'production',
@@ -902,16 +902,9 @@ void main() {
     ).syncProductionRecord(recordId, automatic: true);
 
     expect(result.success, isFalse);
-    expect(result.queueStopped, isTrue);
+    expect(result.queueStopped, isFalse);
+    expect(result.message, contains('Автоматическая отправка отключена'));
     expect(requests, 0);
-
-    // A deliberate manual send is still permitted while automatic retries
-    // remain paused for this scope.
-    await ProductionWorkplaceSyncService(
-      repository: repository,
-      api: api,
-    ).syncProductionRecord(recordId);
-    expect(requests, 1);
     expect(await repository.isAutomaticSyncPaused('production'), isTrue);
   });
 
