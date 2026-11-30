@@ -350,13 +350,20 @@ class ProductionWorkplaceSyncService {
   }
 
   static final Set<String> _activeQueueKeys = <String>{};
+  static final Map<String, Future<ProductionSyncResult>> _queuedSyncs =
+      <String, Future<ProductionSyncResult>>{};
+  static Future<void> _globalSyncQueueTail = Future<void>.value();
 
   static bool isRecordSyncing(int recordId, {String? syncScope}) {
+    final activeOrQueued = <String>{
+      ..._activeQueueKeys,
+      ..._queuedSyncs.keys,
+    };
     if (syncScope != null) {
-      return _activeQueueKeys.contains('$recordId:$syncScope') ||
-          _activeQueueKeys.contains('$recordId:all');
+      return activeOrQueued.contains('$recordId:$syncScope') ||
+          activeOrQueued.contains('$recordId:all');
     }
-    return _activeQueueKeys.any((key) => key.startsWith('$recordId:'));
+    return activeOrQueued.any((key) => key.startsWith('$recordId:'));
   }
 
   Future<ProductionSyncResult> syncRecord(
@@ -378,6 +385,50 @@ class ProductionWorkplaceSyncService {
       _syncRecord(recordId, ProductionSyncScope.writeoff, automatic: automatic);
 
   Future<ProductionSyncResult> _syncRecord(
+    int recordId,
+    ProductionSyncScope syncScope, {
+    required bool automatic,
+  }) {
+    if (automatic) {
+      return Future<ProductionSyncResult>.value(const ProductionSyncResult(
+        success: false,
+        message: 'Автоматическая отправка отключена. Отправь работу вручную.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        retryable: false,
+      ));
+    }
+
+    final queueKey = '$recordId:${syncScope.storageKey}';
+    final alreadyQueued = _queuedSyncs[queueKey];
+    if (alreadyQueued != null) return alreadyQueued;
+
+    final completer = Completer<ProductionSyncResult>();
+    final previous = _globalSyncQueueTail;
+    _queuedSyncs[queueKey] = completer.future;
+    _globalSyncQueueTail = completer.future.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+
+    () async {
+      try {
+        await previous;
+        completer.complete(
+          await _syncRecordNow(recordId, syncScope, automatic: false),
+        );
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      } finally {
+        _queuedSyncs.remove(queueKey);
+      }
+    }();
+
+    return completer.future;
+  }
+
+  Future<ProductionSyncResult> _syncRecordNow(
     int recordId,
     ProductionSyncScope syncScope, {
     required bool automatic,
