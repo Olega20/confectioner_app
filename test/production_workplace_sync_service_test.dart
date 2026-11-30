@@ -258,7 +258,7 @@ void main() {
     );
   });
 
-  test('creates one verified write-off document per warehouse from immutable snapshots', () async {
+  test('batch-creates one write-off document per warehouse without verification GETs', () async {
     await repository.saveSetting(
       'production_workplace_default_organization_id',
       'organization-main',
@@ -300,6 +300,9 @@ void main() {
     );
 
     final created = <String, Map<String, dynamic>>{};
+    var createBatchRequests = 0;
+    var documentReads = 0;
+    List<Map>? sentPayloads;
     final api = MoySkladApiClient(
       databaseHelper: helper,
       tokenReader: () async => 'test-token',
@@ -312,48 +315,32 @@ void main() {
         required requestTimeout,
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
-          final payload = Map<String, dynamic>.from(jsonDecode(body as String) as Map);
-          final storeHref = ((payload['store'] as Map)['meta'] as Map)['href'] as String;
-          final id = storeHref.endsWith('store-main') ? 'loss-main' : 'loss-second';
-          created[id] = payload;
-          return jsonResponse(200, jsonEncode({
-            'id': id,
-            'externalCode': payload['externalCode'],
-            'applicable': true,
-            'meta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/$id',
-              'type': 'loss',
-              'mediaType': 'application/json',
-            },
-          }));
+          createBatchRequests++;
+          sentPayloads = (jsonDecode(body as String) as List).cast<Map>();
+          final rows = <Map<String, dynamic>>[];
+          for (final payload in sentPayloads!) {
+            final storeHref =
+                ((payload['store'] as Map)['meta'] as Map)['href'] as String;
+            final id = storeHref.endsWith('store-main')
+                ? 'loss-main'
+                : 'loss-second';
+            created[id] = Map<String, dynamic>.from(payload);
+            rows.add({
+              'id': id,
+              'externalCode': payload['externalCode'],
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/$id',
+                'type': 'loss',
+                'mediaType': 'application/json',
+              },
+            });
+          }
+          return jsonResponse(200, jsonEncode({'rows': rows}));
         }
-        final id = uri.path.contains('loss-main')
-            ? 'loss-main'
-            : uri.path.contains('loss-second')
-                ? 'loss-second'
-                : '';
-        if (method == 'GET' && id.isNotEmpty && uri.path.endsWith('/positions')) {
-          final positions = (created[id]!['positions'] as List).cast<Map>();
-          return jsonResponse(200, jsonEncode({
-            'rows': positions.map((position) => {
-              'assortment': position['assortment'],
-              'quantity': position['quantity'],
-            }).toList(),
-          }));
-        }
-        if (method == 'GET' && id.isNotEmpty && uri.path.endsWith('/entity/loss/$id')) {
-          return jsonResponse(200, jsonEncode({
-            'id': id,
-            'externalCode': created[id]!['externalCode'],
-            'store': created[id]!['store'],
-            'organization': created[id]!['organization'],
-            'applicable': true,
-            'meta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/$id',
-              'type': 'loss',
-              'mediaType': 'application/json',
-            },
-          }));
+        if (method == 'GET') {
+          documentReads++;
+          throw StateError('A successful collection response must not trigger verification GETs');
         }
         throw StateError('Unexpected request: $method $uri');
       },
@@ -368,6 +355,9 @@ void main() {
     expect(result.success, isTrue);
     expect(result.sentCount, 2);
     expect(result.verifiedWriteoffPositionCount, 3);
+    expect(createBatchRequests, 1);
+    expect(sentPayloads, hasLength(2));
+    expect(documentReads, 0);
     expect(created, hasLength(2));
     expect(created['loss-main']!['positions'], hasLength(2));
     expect(created['loss-second']!['positions'], hasLength(1));
