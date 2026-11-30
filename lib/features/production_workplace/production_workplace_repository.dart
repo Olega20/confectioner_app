@@ -874,7 +874,8 @@ class ProductionWorkplaceRepository {
     String syncScope = 'all',
   }) async {
     final db = await _databaseHelper.database;
-    const statuses = "'local', 'pending', 'pending_update', 'sending', 'checking'";
+    const statuses =
+        "'local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error'";
     final typeClause = switch (syncScope) {
       'production' => "AND i.item_type != 'writeoff'",
       'writeoff' => "AND i.item_type = 'writeoff'",
