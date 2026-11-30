@@ -1096,11 +1096,6 @@ class ProductionWorkplaceSyncService {
         if (definitiveCreateRejection) {
           await _clearSyncOperationJournal(recordId, writeoffIds);
         }
-        // A transient 404 after asynchronous creation is not proof of deletion.
-        final remoteWriteoffWasDeleted = allWriteoffItems.any(
-          (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
-              ProductionItemSyncStatus.deleted,
-        );
         errors.add('Списание: $message');
         for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
@@ -1390,8 +1385,6 @@ class ProductionWorkplaceSyncService {
         }
         // A 404 can be a temporary visibility delay
         // from one failed read; retain the link and retry the same document.
-        final remoteDocumentWasDeleted =
-            itemStatus == ProductionItemSyncStatus.deleted;
         errors.add('${_text(item['item_name'])}: $message');
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
