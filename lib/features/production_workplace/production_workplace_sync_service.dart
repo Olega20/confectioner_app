@@ -961,7 +961,7 @@ class ProductionWorkplaceSyncService {
           );
         }
         groupedResolvedDocumentId = documentId;
-        for (final itemId of writeoffIds) {
+        for (final itemId in writeoffIds) {
           await _repository.updateRecordItemSyncStatus(
             itemId: itemId,
             status: 'sending',
