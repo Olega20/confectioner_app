@@ -1048,8 +1048,15 @@ class MoySkladApiClient {
 
   Future<Map<String, dynamic>> createProcessing(
     Map<String, dynamic> payload,
-  ) =>
-      _request('/entity/processing', method: 'POST', requestBody: payload);
+  ) async {
+    final response =
+        await _request('/entity/processing', method: 'POST', requestBody: payload);
+    final rows = response['rows'] as List?;
+    if (rows != null && rows.isNotEmpty && rows.first is Map) {
+      return Map<String, dynamic>.from(rows.first as Map);
+    }
+    return response;
+  }
 
   Future<Map<String, dynamic>> updateProcessing({
     required String documentId,
@@ -1122,8 +1129,15 @@ class MoySkladApiClient {
         .toList();
   }
 
-  Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) =>
-      _request('/entity/loss', method: 'POST', requestBody: payload);
+  Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) async {
+    final response =
+        await _request('/entity/loss', method: 'POST', requestBody: payload);
+    final rows = response['rows'] as List?;
+    if (rows != null && rows.isNotEmpty && rows.first is Map) {
+      return Map<String, dynamic>.from(rows.first as Map);
+    }
+    return response;
+  }
 
   Future<Map<String, dynamic>> updateLoss({
     required String documentId,
