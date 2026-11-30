@@ -1131,7 +1131,7 @@ void main() {
     );
   });
 
-  test('persists the created loss ID and never POSTs again when visibility verification is delayed', () async {
+  test('a successful batch create response marks the write-off sent without verification GETs', () async {
     final recordId = await createWriteoffRecord();
     var createRequests = 0;
     var documentReads = 0;
@@ -1148,72 +1148,45 @@ void main() {
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
           createRequests++;
-          return jsonResponse(200, jsonEncode({
-            'id': 'loss-created-once',
-            'meta': {
-              'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-created-once',
-              'type': 'loss',
-              'mediaType': 'application/json',
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'loss-created-once',
+              'externalCode': await writeoffExternalCode(recordId),
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-created-once',
+                'type': 'loss',
+                'mediaType': 'application/json',
+              },
             },
-          }));
+          ]));
         }
-        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-created-once')) {
+        if (method == 'GET' && uri.path.contains('/entity/loss/')) {
           documentReads++;
-          if (documentReads == 1) {
-            return jsonResponse(404, '{"message":"Not visible yet"}');
-          }
-          return jsonResponse(200, jsonEncode({
-            'id': 'loss-created-once',
-            'externalCode': await writeoffExternalCode(recordId),
-            'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
-            'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
-            'applicable': true,
-          }));
-        }
-        if (method == 'GET' && uri.path.endsWith('/entity/loss/loss-created-once/positions')) {
-          return jsonResponse(200, jsonEncode({
-            'rows': [
-              {
-                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar'}},
-                'quantity': 2,
-              },
-              {
-                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour'}},
-                'quantity': 3,
-              },
-            ],
-          }));
         }
         throw StateError('Unexpected MoySklad request: $method $uri');
       },
     );
-    final sync = ProductionWorkplaceSyncService(
+
+    final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
       wait: (_) async {},
-    );
+    ).syncWriteoffRecord(recordId);
 
-    final firstAttempt = await sync.syncWriteoffRecord(recordId);
-    final afterFirstAttempt = (await repository.getRecordById(recordId))!;
-    final afterFirstItems = (afterFirstAttempt['items'] as List).cast<Map>();
-    expect(firstAttempt.success, isFalse);
-    expect(afterFirstItems.map((item) => item['moysklad_document_id']),
-        everyElement('loss-created-once'));
-    expect(afterFirstItems.map((item) => item['sync_status']),
-        everyElement('error'));
-
-    final secondAttempt = await sync.syncWriteoffRecord(recordId);
-    expect(secondAttempt.success, isTrue);
+    expect(result.success, isTrue);
     expect(createRequests, 1);
-    expect(documentReads, 2);
-    final completed = (await repository.getRecordById(recordId))!;
+    expect(documentReads, 0);
+    final saved = (await repository.getRecordById(recordId))!;
+    final savedItems = (saved['items'] as List).cast<Map>();
+    expect(savedItems.map((item) => item['sync_status']), everyElement('synced'));
     expect(
-      (completed['items'] as List).cast<Map>().map((item) => item['sync_status']),
-      everyElement('synced'),
+      savedItems.map((item) => item['moysklad_document_id']),
+      everyElement('loss-created-once'),
     );
   });
 
-  test('does not recreate a loss after an ambiguous server failure', () async {
+  test('manual resend issues one new batch after an ambiguous server failure', () async {
     final recordId = await createWriteoffRecord();
     var createRequests = 0;
 
@@ -1251,7 +1224,7 @@ void main() {
     expect(firstAttempt.retryable, isFalse);
     expect(secondAttempt.success, isFalse);
     expect(secondAttempt.retryable, isFalse);
-    expect(createRequests, 1);
+    expect(createRequests, 2);
     final record = await repository.getRecordById(recordId);
     expect(
       (record!['items'] as List)
