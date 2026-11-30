@@ -661,6 +661,196 @@ class ProductionWorkplaceSyncService {
       (writeoffGroups[key] ??= <Map<String, dynamic>>[]).add(item);
     }
 
+    // New production documents in this work are created with one collection
+    // POST. Per-document posting actions then run serially in the same global
+    // SQLite queue. Existing linked documents keep their guarded update path.
+    final batchProcessedProductionIds = <int>{};
+    final productionBatchEntries = <Map<String, dynamic>>[];
+    for (final item in items) {
+      final itemId = item['id'] as int?;
+      if (itemId == null) continue;
+      final itemType = _text(item['item_type']);
+      final config = _decodeMap(item['config_json']);
+      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      if (itemType == 'writeoff' ||
+          itemType == 'manual' ||
+          config['needsMoySklad'] == false ||
+          _text(item['moysklad_document_id']).isNotEmpty ||
+          !status.needsSync ||
+          status == ProductionItemSyncStatus.deleted) {
+        continue;
+      }
+      batchProcessedProductionIds.add(itemId);
+      try {
+        final itemSyncUuid = _text(item['sync_uuid']);
+        final externalCode = itemSyncUuid.isNotEmpty
+            ? 'lzakup-workplace-item-$itemSyncUuid'
+            : 'lzakup-workplace-$recordId-$itemId';
+        final payload = ProductionWorkplaceSyncPayloadBuilder.build(
+          item: item,
+          config: config,
+          defaultOrganizationId: defaultOrganizationId,
+          itemType: itemType,
+          externalCode: externalCode,
+          employeeName: employeeName,
+          employeeRole: employeeRole,
+          workDate: workDate,
+        );
+        productionBatchEntries.add({
+          'item': item,
+          'itemId': itemId,
+          'payload': payload,
+          'externalCode': externalCode,
+        });
+      } catch (error) {
+        failedCount++;
+        final message = error.toString();
+        errors.add('${_text(item['item_name'])}: $message');
+        await _repository.updateRecordItemSyncStatus(
+          itemId: itemId,
+          status: 'error',
+          error: message,
+        );
+        queueStopped = true;
+        break;
+      }
+    }
+
+    if (productionBatchEntries.isNotEmpty && !queueStopped) {
+      for (final entry in productionBatchEntries) {
+        await _repository.updateRecordItemSyncStatus(
+          itemId: entry['itemId'] as int,
+          status: 'sending',
+        );
+      }
+      List<Map<String, dynamic>> batchRows = <Map<String, dynamic>>[];
+      try {
+        batchRows = await _api.createProcessingsBatch(
+          productionBatchEntries
+              .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
+              .toList(),
+        );
+      } catch (error) {
+        failedCount += productionBatchEntries.length;
+        queueStopped = true;
+        for (final entry in productionBatchEntries) {
+          final item = entry['item'] as Map<String, dynamic>;
+          final message = error.toString();
+          errors.add('${_text(item['item_name'])}: $message');
+          await _repository.updateRecordItemSyncStatus(
+            itemId: entry['itemId'] as int,
+            status: 'error',
+            error: message,
+          );
+        }
+      }
+
+      if (!queueStopped) {
+        final createdEntries = <Map<String, dynamic>>[];
+        var batchHadCreateFailure = batchRows.length != productionBatchEntries.length;
+        for (var index = 0; index < productionBatchEntries.length; index++) {
+          final entry = productionBatchEntries[index];
+          final item = entry['item'] as Map<String, dynamic>;
+          final itemId = entry['itemId'] as int;
+          final row = index < batchRows.length ? batchRows[index] : <String, dynamic>{};
+          final rowErrors = row['errors'];
+          if (rowErrors is List && rowErrors.isNotEmpty) {
+            batchHadCreateFailure = true;
+            failedCount++;
+            final message = rowErrors
+                .whereType<Map>()
+                .map((value) => _text(value['error']))
+                .where((value) => value.isNotEmpty)
+                .join('; ');
+            final errorText = message.isEmpty
+                ? 'МойСклад отклонил документ в пакетном запросе.'
+                : message;
+            errors.add('${_text(item['item_name'])}: $errorText');
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'error',
+              error: errorText,
+            );
+            continue;
+          }
+          final documentId = _documentId(row);
+          if (documentId.isEmpty) {
+            batchHadCreateFailure = true;
+            failedCount++;
+            const errorText = 'МойСклад не вернул ID созданного документа.';
+            errors.add('${_text(item['item_name'])}: $errorText');
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'error',
+              error: errorText,
+            );
+            continue;
+          }
+          await _repository.updateRecordItemSyncStatus(
+            itemId: itemId,
+            status: 'sending',
+            documentId: documentId,
+            documentHref: _documentHref(row),
+          );
+          createdEntries.add({
+            ...entry,
+            'document': row,
+            'documentId': documentId,
+          });
+        }
+
+        for (var index = 0; index < createdEntries.length; index++) {
+          final entry = createdEntries[index];
+          final item = entry['item'] as Map<String, dynamic>;
+          final itemId = entry['itemId'] as int;
+          final documentId = entry['documentId'] as String;
+          try {
+            final document = await _ensureDocumentPosted(
+              itemType: _text(item['item_type']),
+              documentId: documentId,
+              document: Map<String, dynamic>.from(entry['document'] as Map),
+            );
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'synced',
+              documentId: documentId,
+              documentHref: _documentHref(document),
+            );
+            sentCount++;
+          } catch (error) {
+            failedCount++;
+            queueStopped = true;
+            final message = error.toString();
+            errors.add('${_text(item['item_name'])}: $message');
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'error',
+              error: message,
+              documentId: documentId,
+              documentHref: _documentHref(entry['document'] as Map<String, dynamic>),
+            );
+            for (final remaining in createdEntries.skip(index + 1)) {
+              final remainingItem = remaining['item'] as Map<String, dynamic>;
+              final remainingId = remaining['itemId'] as int;
+              const remainingError =
+                  'Документ создан, но очередь остановлена после ошибки предыдущего документа. Нажми «Отправить» ещё раз.';
+              failedCount++;
+              errors.add('${_text(remainingItem['item_name'])}: $remainingError');
+              await _repository.updateRecordItemSyncStatus(
+                itemId: remainingId,
+                status: 'error',
+                error: remainingError,
+                documentId: remaining['documentId'] as String,
+                documentHref: _documentHref(remaining['document'] as Map<String, dynamic>),
+              );
+            }
+            break;
+          }
+        }
+        if (batchHadCreateFailure) queueStopped = true;
+      }
+    }
+
     for (final allWriteoffItems in writeoffGroups.values) {
       if (queueStopped || await _repository.isSyncEmergencyStopped()) {
         emergencyStopped = await _repository.isSyncEmergencyStopped();
@@ -1045,7 +1235,11 @@ class ProductionWorkplaceSyncService {
         break;
       }
       final itemId = item['id'] as int?;
-      if (itemId == null || groupedWriteoffItemIds.contains(itemId)) continue;
+      if (itemId == null ||
+          groupedWriteoffItemIds.contains(itemId) ||
+          batchProcessedProductionIds.contains(itemId)) {
+        continue;
+      }
 
       final config = _decodeMap(item['config_json']);
       final needsMoySklad = config['needsMoySklad'] != false;
