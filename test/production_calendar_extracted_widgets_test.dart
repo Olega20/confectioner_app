@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:confectioner_app/features/production_workplace/production_calendar_day_record_card.dart';
 import 'package:confectioner_app/features/production_workplace/production_calendar_deleted_operation_card.dart';
+import 'package:confectioner_app/features/production_workplace/production_calendar_record_details_dialog.dart';
+import 'package:confectioner_app/features/production_workplace/production_calendar_quantity_format.dart';
 import 'package:confectioner_app/features/production_workplace/production_template_position_config_dialog.dart';
 
 void main() {
@@ -47,6 +49,56 @@ void main() {
       expect(find.textContaining('Проведено в МойСклад'), findsOneWidget);
       expect(find.textContaining('В МойСклад:'), findsNothing);
       expect(find.textContaining('позиции не найдены'), findsNothing);
+    });
+
+    testWidgets('record details show only locally saved quantity', (tester) async {
+      final record = <String, dynamic>{
+        'title': 'Торт',
+        'employee_role': 'Кондитер',
+        'employee_name': 'Анна',
+        'sync_status': 'synced',
+        'items': [
+          {
+            'id': 11,
+            'item_type': 'production',
+            'item_name': 'Бисквит',
+            'quantity': 1,
+            'quantity_unit': 'шт',
+            'sync_status': 'synced',
+            'moysklad_document_id': 'doc-11',
+          },
+        ],
+      };
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => ProductionCalendarRecordDetailsDialog(
+                  record: record,
+                  reports: const [],
+                  statusText: 'Готово',
+                  reportStatusText: 'Отчёт ещё не создавался',
+                  formatQuantity: ProductionCalendarQuantityFormat.formatQuantity,
+                  decodeConfig: ProductionCalendarQuantityFormat.decodeConfig,
+                  itemSyncText: (_) => 'Готово',
+                  itemSyncColor: (_, __) => Colors.green,
+                  onDeleteReport: (_) async {},
+                  onEdit: () async {},
+                ),
+              ),
+              child: const Text('Открыть запись'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Открыть запись'));
+      await tester.pumpAndSettle();
+      expect(find.text('Количество: 1 шт'), findsOneWidget);
+      expect(find.textContaining('В МойСклад:'), findsNothing);
+      expect(find.textContaining('позиции не найдены'), findsNothing);
+      expect(find.textContaining('Не удалось проверить количество'), findsNothing);
     });
 
     testWidgets('renders deleted operation label and quantity', (tester) async {
