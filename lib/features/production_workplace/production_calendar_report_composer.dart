@@ -1,4 +1,4 @@
-import 'production_calendar_quantity_reconciliation.dart';
+import 'production_calendar_quantity_format.dart';
 
 /// Builds the text payloads used by single-record and daily production reports.
 class ProductionCalendarReportComposer {
@@ -9,10 +9,10 @@ class ProductionCalendarReportComposer {
       '${date.month.toString().padLeft(2, '0')}.${date.year}';
 
   static String _quantity(Object? value, Object? unit) =>
-      ProductionCalendarQuantityReconciliation.formatQuantity(value, unit);
+      ProductionCalendarQuantityFormat.formatQuantity(value, unit);
 
   static Map<String, dynamic> _config(Object? value) =>
-      ProductionCalendarQuantityReconciliation.decodeConfig(value);
+      ProductionCalendarQuantityFormat.decodeConfig(value);
 
   static String _convertedLine(Map<String, dynamic> item) {
     final config = _config(item['config_json']);
