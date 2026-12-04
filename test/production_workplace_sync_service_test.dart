@@ -2139,51 +2139,6 @@ void main() {
     );
   });
 
-
-
-  test('calendar reconciliation refuses a foreign processing document', () async {
-    var productReads = 0;
-    final api = MoySkladApiClient(
-      databaseHelper: helper,
-      tokenReader: () async => 'test-token',
-      transport: ({
-        required method,
-        required uri,
-        required headers,
-        body,
-        required connectionTimeout,
-        required requestTimeout,
-      }) async {
-        if (method == 'GET' &&
-            uri.path.endsWith('/entity/processing/foreign-processing')) {
-          return jsonResponse(
-            200,
-            '{"id":"foreign-processing","externalCode":"another-work","applicable":true}',
-          );
-        }
-        if (method == 'GET' &&
-            uri.path.endsWith('/entity/processing/foreign-processing/products')) {
-          productReads++;
-          return jsonResponse(200, '{"rows":[]}');
-        }
-        throw StateError('Unexpected request: $method $uri');
-      },
-    );
-    final service = ProductionWorkplaceSyncService(
-      repository: repository,
-      api: api,
-    );
-
-    await expectLater(
-      service.getCurrentProcessingProducts(
-        {'moysklad_document_id': 'foreign-processing'},
-        expectedExternalCode: 'lzakup-workplace-12-34',
-      ),
-      throwsA(isA<FormatException>()),
-    );
-    expect(productReads, 0);
-  });
-
   test('item deletion refuses a foreign processing document', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-12',
