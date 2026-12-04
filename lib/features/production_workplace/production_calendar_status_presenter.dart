@@ -1,56 +1,25 @@
 import 'package:flutter/material.dart';
 
-import 'production_calendar_quantity_reconciliation.dart';
-
-/// Shared presentation rules for production sync and reconciliation states.
+/// Shared presentation rules for production sync states.
 class ProductionCalendarStatusPresenter {
   const ProductionCalendarStatusPresenter._();
 
-  static String statusText(
-    Map<String, dynamic> record, {
-    required bool Function(int itemId) isQuantityChecking,
-    required Map<String, List<Map<String, dynamic>>> currentProducts,
-  }) {
+  static String statusText(Map<String, dynamic> record) {
     final items = (record['items'] as List? ?? const []);
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
     if (hasDeletedOperations) return 'Не удалось завершить операцию';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) return 'Не отправлено';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'checking')) return 'Отправляем';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'sending')) return 'Отправляем';
+    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) {
+      return 'Не отправлено';
+    }
     if (items.any((item) =>
         item is Map &&
-        item['id'] is int &&
-        isQuantityChecking(item['id'] as int))) {
-      return 'Проверяем отправку';
-    }
-    if (items.any((rawItem) {
-      if (rawItem is! Map || rawItem['sync_status']?.toString() != 'synced') {
-        return false;
-      }
-      final documentId = rawItem['moysklad_document_id']?.toString().trim() ?? '';
-      if (documentId.isEmpty || !currentProducts.containsKey(documentId)) {
-        return false;
-      }
-      final item = Map<String, dynamic>.from(rawItem);
-      final remoteProducts = currentProducts[documentId]!;
-      if (remoteProducts.isEmpty) return true;
-      final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
-      final expectedOutputs = (config['outputs'] as List? ?? const []);
-      if (item['item_type']?.toString() == 'processing' &&
-          expectedOutputs.length != remoteProducts.length) {
-        return true;
-      }
-      return remoteProducts.any(
-        (product) => ProductionCalendarQuantityReconciliation.quantityDiffers(item, product),
-      );
-    })) {
-      return 'Нужно проверить количество';
+        const {'checking', 'sending'}.contains(item['sync_status']?.toString()))) {
+      return 'Отправляем';
     }
 
     switch (record['sync_status']?.toString()) {
       case 'checking':
-        return 'Проверяем отправку';
       case 'sending':
         return 'Отправляем';
       case 'synced':
@@ -67,12 +36,7 @@ class ProductionCalendarStatusPresenter {
     }
   }
 
-  static String itemSyncText(
-    Map<String, dynamic> item, {
-    required bool Function(int itemId) isQuantityChecking,
-  }) {
-    final itemId = item['id'] as int?;
-    if (itemId != null && isQuantityChecking(itemId)) return 'Проверяем отправку';
+  static String itemSyncText(Map<String, dynamic> item) {
     switch (item['sync_status']?.toString()) {
       case 'synced':
         return 'Готово';
@@ -81,8 +45,8 @@ class ProductionCalendarStatusPresenter {
       case 'deleted':
         return 'Не удалось завершить операцию. Откройте запись';
       case 'pending_check':
-      case 'checking':
         return 'Не отправлено';
+      case 'checking':
       case 'sending':
         return 'Отправляем';
       case 'pending':
@@ -119,7 +83,6 @@ class ProductionCalendarStatusPresenter {
     required String status,
   }) {
     final colors = Theme.of(context).colorScheme;
-    if (status == 'Нужно проверить количество') return colors.error;
     final items = (record['items'] as List? ?? const []);
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');

@@ -14,7 +14,6 @@ import 'production_calendar_day_record_card.dart';
 import 'production_calendar_deleted_operation_card.dart';
 import 'production_calendar_report_composer.dart';
 import 'production_calendar_quantity_reconciliation.dart';
-import 'production_calendar_quantity_reconciliation_service.dart';
 import 'production_workplace_sync_service.dart';
 import 'production_calendar_sync_coordinator.dart';
 import 'production_report_handoff_service.dart';
@@ -47,17 +46,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       widget.syncService ?? ProductionWorkplaceSyncService();
   late final ProductionReportHandoffService _reportHandoff =
       ProductionReportHandoffService(repository: _repository);
-  late final ProductionCalendarQuantityReconciliationService
-      _quantityReconciliation =
-      ProductionCalendarQuantityReconciliationService(
-    gateway: ProductionWorkplaceReconciliationGateway(
-      syncService: _syncService,
-      notifications: ProductionWorkplaceNotifications.instance,
-    ),
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-  );
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
   bool _calendarExpanded = false;
@@ -130,7 +118,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (!_records.any(_hasActiveSync)) {
       // No queue state can have changed; keep the cached list and only
       // continue the throttled quantity reconciliation in the background.
-      unawaited(_checkSyncedQuantities(_records));
+      unawaited(_checkTrashedDocuments(_records));
       return;
     }
     _statusRefreshInProgress = true;
@@ -179,7 +167,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       }
       if (changed && mounted) setState(() => _records = visibleLatest);
       _resumeInterruptedSyncs(latest);
-      unawaited(_checkSyncedQuantities(visibleLatest));
+      unawaited(_checkTrashedDocuments(visibleLatest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
     } finally {
@@ -252,17 +240,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     await _refreshSyncStatuses();
   }
 
-  Future<void> _checkSyncedQuantities(
+  Future<void> _checkTrashedDocuments(
     List<Map<String, dynamic>> records,
   ) async {
     final movedToTrash = await _syncService.reconcileTrashedDocuments(records);
-    if (movedToTrash > 0 && mounted) {
-      setState(() {});
-    }
-    await _quantityReconciliation.check(
-      records,
-      fallbackWorkDate: _dateKey(_selectedDate),
-    );
+    if (movedToTrash > 0 && mounted) setState(() {});
   }
 
   String _dateKey(DateTime date) =>
@@ -311,7 +293,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       });
       if (page.isNotEmpty) {
         _resumeInterruptedSyncs(page);
-        unawaited(_checkSyncedQuantities(page));
+        unawaited(_checkTrashedDocuments(page));
       }
     } catch (_) {
       // Preserve already loaded history; pull-to-refresh can retry.
@@ -368,7 +350,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
         // Quantity reconciliation starts only after cached records are on
         // screen. It is deliberately independent from the initial load.
-        unawaited(_checkSyncedQuantities(_records));
+        unawaited(_checkTrashedDocuments(_records));
         if (!_remoteRecoveryStarted) {
           _remoteRecoveryStarted = true;
           unawaited(_resumePendingRemoteOperations());
@@ -439,27 +421,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Map<String, dynamic> _decodeConfig(Object? value) =>
       ProductionCalendarQuantityReconciliation.decodeConfig(value);
 
-  bool _processingQuantityDiffers(
-    Map<String, dynamic> item,
-    Map<String, dynamic> remoteProduct,
-  ) =>
-      ProductionCalendarQuantityReconciliation.quantityDiffers(
-        item,
-        remoteProduct,
-      );
-
   String _statusText(Map<String, dynamic> record) =>
-      ProductionCalendarStatusPresenter.statusText(
-        record,
-        isQuantityChecking: _quantityReconciliation.isChecking,
-        currentProducts: _quantityReconciliation.currentProducts,
-      );
+      ProductionCalendarStatusPresenter.statusText(record);
 
   String _itemSyncText(Map<String, dynamic> item) =>
-      ProductionCalendarStatusPresenter.itemSyncText(
-        item,
-        isQuantityChecking: _quantityReconciliation.isChecking,
-      );
+      ProductionCalendarStatusPresenter.itemSyncText(item);
 
   Color _itemSyncColor(BuildContext context, Map<String, dynamic> item) =>
       ProductionCalendarStatusPresenter.itemSyncColor(context, item);
@@ -793,38 +759,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         ? <Map<String, dynamic>>[]
         : await _repository.getReportsForRecord(recordId);
     if (!mounted) return;
-    final currentProducts = <int, List<Map<String, dynamic>>>{};
-    final quantityErrors = <int, String>{};
-    if (_usesProcessingDocument(record)) {
-      for (final rawItem in (record['items'] as List? ?? const [])) {
-        if (rawItem is! Map) continue;
-        final item = Map<String, dynamic>.from(rawItem);
-        final itemId = item['id'] as int?;
-        if (itemId == null) continue;
-        final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
-        if (documentId.isNotEmpty &&
-            _quantityReconciliation.currentProducts.containsKey(documentId)) {
-          currentProducts[itemId] = _quantityReconciliation.currentProducts[documentId]!;
-        }
-        final error = _quantityReconciliation.errors[itemId];
-        if (error != null) quantityErrors[itemId] = error;
-      }
-    }
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => ProductionCalendarRecordDetailsDialog(
         record: record,
         reports: reports,
-        currentProducts: currentProducts,
-        quantityErrors: quantityErrors,
-        checkingItemIds: _quantityReconciliation.checkingItemIds,
         statusText: _statusText(record),
         reportStatusText: _reportStatusText(record),
-        usesProcessingDocument: _usesProcessingDocument(record),
         formatQuantity: _formatQuantity,
         decodeConfig: _decodeConfig,
-        quantityDiffers: _processingQuantityDiffers,
         itemSyncText: _itemSyncText,
         itemSyncColor: _itemSyncColor,
         onDeleteReport: (reportId) async {
@@ -994,9 +938,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                                   highlighted:recordId==_highlightedRecordId,
                                   expanded:_expandedRecordIds.contains(recordId),
                                   syncing:_syncingRecordIds.contains(recordId),
-                                  remoteProducts:_quantityReconciliation.currentProducts,
-                                  reconciliationErrors:_quantityReconciliation.errors,
-                                  checkingItemIds:_quantityReconciliation.checkingItemIds,
                                   statusText:_statusText(record),
                                   statusColor:_statusColor(context,record),
                                   onRecordTap:()=>_showRecord(record),

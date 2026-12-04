@@ -125,31 +125,6 @@ class ProductionWorkplaceSyncService {
     return remaining.isEmpty;
   }
 
-  /// Reads the live finished-product quantities for one linked workplace item.
-  Future<List<Map<String, dynamic>>> getCurrentProcessingProducts(
-    Map<String, dynamic> item, {
-    required String expectedExternalCode,
-  }) async {
-    final documentId = _text(item['moysklad_document_id']);
-    if (documentId.isEmpty) return <Map<String, dynamic>>[];
-    final document = await _api.getProcessing(documentId);
-    if (_isDeletedDocument(document)) {
-      throw const MoySkladApiException(
-        'Документ находится в корзине МойСклад.',
-        statusCode: 404,
-      );
-    }
-    final actualExternalCode = _text(document['externalCode']);
-    if (actualExternalCode.isEmpty ||
-        actualExternalCode != expectedExternalCode) {
-      throw const FormatException(
-        'Нельзя сверить продукцию: техоперация не подтверждена как документ этой работы. '
-        'Проверка расхождений заблокирована.',
-      );
-    }
-    return _api.getProcessingProducts(documentId);
-  }
-
   /// Checks linked documents against MoySklad's explicit trash filter.
   /// A local item is marked deleted only when both document ID and immutable
   /// externalCode match the trashed row returned by MoySklad.

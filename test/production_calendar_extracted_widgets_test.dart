@@ -6,7 +6,7 @@ import 'package:confectioner_app/features/production_workplace/production_templa
 
 void main() {
   group('Production calendar extracted cards', () {
-    testWidgets('shows a quantity mismatch on a synced production item', (tester) async {
+    testWidgets('shows the locally saved quantity without checking MoySklad', (tester) async {
       final record = <String, dynamic>{
         'id': 1,
         'record_type': 'production',
@@ -32,13 +32,6 @@ void main() {
             highlighted: false,
             expanded: false,
             syncing: false,
-            remoteProducts: {
-              'doc-10': [
-                {'quantity': 2},
-              ],
-            },
-            reconciliationErrors: const {},
-            checkingItemIds: const {},
             statusText: 'Синхронизировано',
             statusColor: Colors.green,
             onRecordTap: () {},
@@ -50,8 +43,10 @@ void main() {
           ),
         ),
       ));
-      expect(find.text('Не совпадает'), findsOneWidget);
-      expect(find.textContaining('2 шт'), findsOneWidget);
+      expect(find.textContaining('1 шт'), findsOneWidget);
+      expect(find.text('Проведено в МойСклад'), findsOneWidget);
+      expect(find.textContaining('В МойСклад:'), findsNothing);
+      expect(find.textContaining('позиции не найдены'), findsNothing);
     });
 
     testWidgets('renders deleted operation label and quantity', (tester) async {
