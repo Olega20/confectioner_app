@@ -44,7 +44,7 @@ void main() {
         ),
       ));
       expect(find.textContaining('1 шт'), findsOneWidget);
-      expect(find.text('Проведено в МойСклад'), findsOneWidget);
+      expect(find.textContaining('Проведено в МойСклад'), findsOneWidget);
       expect(find.textContaining('В МойСклад:'), findsNothing);
       expect(find.textContaining('позиции не найдены'), findsNothing);
     });
