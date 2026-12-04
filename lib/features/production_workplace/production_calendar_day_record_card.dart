@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'production_calendar_quantity_reconciliation.dart';
+import 'production_calendar_quantity_format.dart';
 
 class ProductionCalendarDayRecordCard extends StatelessWidget {
   const ProductionCalendarDayRecordCard({
@@ -172,7 +172,7 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
   }
 
   Widget _itemChip(BuildContext context, Map<String, dynamic> item) {
-    final config = ProductionCalendarQuantityReconciliation.decodeConfig(item['config_json']);
+    final config = ProductionCalendarQuantityFormat.decodeConfig(item['config_json']);
     final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
     final quantity = _processing
         ? (item['quantity'] as num? ?? 0) * multiplier
@@ -181,7 +181,7 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
         ? config['outputUnit'] ?? item['quantity_unit']
         : item['quantity_unit'];
     final label =
-        '${item['item_name'] ?? 'Работа'}: ${ProductionCalendarQuantityReconciliation.formatQuantity(quantity, unit)} • ${_itemStatus(item)}';
+        '${item['item_name'] ?? 'Работа'}: ${ProductionCalendarQuantityFormat.formatQuantity(quantity, unit)} • ${_itemStatus(item)}';
 
     return ActionChip(onPressed: onRecordTap, label: Text(label));
   }

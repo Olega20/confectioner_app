@@ -13,7 +13,7 @@ import 'production_calendar_history_list.dart';
 import 'production_calendar_day_record_card.dart';
 import 'production_calendar_deleted_operation_card.dart';
 import 'production_calendar_report_composer.dart';
-import 'production_calendar_quantity_reconciliation.dart';
+import 'production_calendar_quantity_format.dart';
 import 'production_workplace_sync_service.dart';
 import 'production_calendar_sync_coordinator.dart';
 import 'production_report_handoff_service.dart';
@@ -412,10 +412,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   String _formatQuantity(Object? quantity, Object? unit) =>
-      ProductionCalendarQuantityReconciliation.formatQuantity(quantity, unit);
+      ProductionCalendarQuantityFormat.formatQuantity(quantity, unit);
 
   Map<String, dynamic> _decodeConfig(Object? value) =>
-      ProductionCalendarQuantityReconciliation.decodeConfig(value);
+      ProductionCalendarQuantityFormat.decodeConfig(value);
 
   String _statusText(Map<String, dynamic> record) =>
       ProductionCalendarStatusPresenter.statusText(record);
@@ -805,7 +805,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       scrollController: _historyScrollController,
       onRefresh: _load,
       statusText: _statusText,
-      formatQuantity: ProductionCalendarQuantityReconciliation.formatQuantity,
+      formatQuantity: ProductionCalendarQuantityFormat.formatQuantity,
       displayDate: _displayDate,
       onRecordTap: _showRecord,
       loadingMore: _historyLoadingMore,
