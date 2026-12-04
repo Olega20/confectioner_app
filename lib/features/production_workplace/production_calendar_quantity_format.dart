@@ -34,6 +34,6 @@ class ProductionCalendarQuantityFormat {
     if (value == value.roundToDouble()) {
       formatted = value.round().toString();
     }
-    return formatted + ' ' + (unit?.toString() ?? '').trim();
+    return '$formatted ${unit?.toString() ?? ''}'.trim();
   }
 }

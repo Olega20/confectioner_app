@@ -83,7 +83,7 @@ void main() {
                   formatQuantity: ProductionCalendarQuantityFormat.formatQuantity,
                   decodeConfig: ProductionCalendarQuantityFormat.decodeConfig,
                   itemSyncText: (_) => 'Готово',
-                  itemSyncColor: (_, __) => Colors.green,
+                  itemSyncColor: (_, _) => Colors.green,
                   onDeleteReport: (_) async {},
                   onEdit: () async {},
                 ),
