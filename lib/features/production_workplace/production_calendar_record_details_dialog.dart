@@ -47,7 +47,7 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('\${record['employee_role']} \${record['employee_name']}'),
+              Text('${record['employee_role']} ${record['employee_name']}'),
               const SizedBox(height: 8),
               Text('Синхронизация: $statusText'),
               const SizedBox(height: 4),
@@ -60,7 +60,7 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     title: Text(report['channel']?.toString() ?? 'Отчёт'),
                     subtitle: Text(
-                      '\${report['status'] ?? 'без статуса'} • \${report['created_at'] ?? ''}',
+                      '${report['status'] ?? 'без статуса'} • ${report['created_at'] ?? ''}',
                     ),
                     trailing: IconButton(
                       tooltip: 'Удалить отчёт',
@@ -162,7 +162,7 @@ class _CalendarRecordDetailItem extends StatelessWidget {
                       'Работа',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                Text('Количество: \${formatQuantity(quantity, unit)}'),
+                Text('Количество: ${formatQuantity(quantity, unit)}'),
                 const SizedBox(height: 3),
                 Text(
                   itemSyncText(item),

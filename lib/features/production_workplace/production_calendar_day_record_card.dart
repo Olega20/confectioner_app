@@ -86,7 +86,7 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text(
-                '\${record['employee_role']} \${record['employee_name']}\n\${items.length} поз. • $statusText',
+                '${record['employee_role']} ${record['employee_name']}\n${items.length} поз. • $statusText',
               ),
               isThreeLine: true,
               onTap: onRecordTap,
@@ -101,7 +101,7 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
                   if (items.length > 3)
                     TextButton(
                       onPressed: onToggleExpanded,
-                      child: Text(expanded ? 'Свернуть' : 'Показать все (+\${items.length - 3})'),
+                      child: Text(expanded ? 'Свернуть' : 'Показать все (+${items.length - 3})'),
                     ),
                 ],
               ),
@@ -181,7 +181,7 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
         ? config['outputUnit'] ?? item['quantity_unit']
         : item['quantity_unit'];
     final label =
-        '\${item['item_name'] ?? 'Работа'}: \${ProductionCalendarQuantityReconciliation.formatQuantity(quantity, unit)} • \${_itemStatus(item)}';
+        '${item['item_name'] ?? 'Работа'}: ${ProductionCalendarQuantityReconciliation.formatQuantity(quantity, unit)} • ${_itemStatus(item)}';
 
     return ActionChip(onPressed: onRecordTap, label: Text(label));
   }

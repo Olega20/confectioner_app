@@ -252,10 +252,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
 
-  bool _usesProcessingDocument(Map<String, dynamic> record) =>
-      record['record_type'] == 'processing' ||
-      record['record_type'] == 'production';
-
   String _displayDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.'
       '${date.month.toString().padLeft(2, '0')}.${date.year}';
