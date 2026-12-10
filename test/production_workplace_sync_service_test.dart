@@ -1216,6 +1216,14 @@ void main() {
     expect(firstResult.success, isTrue);
     expect(requests, 1);
     expect(maxActiveRequests, 1);
+
+    // A fresh manual tap after completion starts normally; the rejected
+    // second request was not silently queued for later execution.
+    final retryAfterCompletion =
+        await service.syncProductionRecord(secondRecordId);
+    expect(retryAfterCompletion.success, isTrue);
+    expect(requests, 2);
+    expect(maxActiveRequests, 1);
   });
 
   test('sends multiple production works in one request and stores partial results per item', () async {
