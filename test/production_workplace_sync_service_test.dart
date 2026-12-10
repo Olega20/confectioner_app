@@ -1198,7 +1198,6 @@ void main() {
 
     expect(requests, 1);
     expect(maxActiveRequests, 1);
-    releaseFirst.complete();
     final duplicateResult = await duplicateTap;
     final secondResult = await second;
 
