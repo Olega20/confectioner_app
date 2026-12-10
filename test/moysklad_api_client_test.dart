@@ -316,12 +316,12 @@ void main() {
     test('migrates oversized legacy catalogs into bounded SQLite chunks', () async {
       const path = '/entity/assortment?expand=uom';
       final cacheKey =
-          'moysklad_catalog_cache_\${base64Url.encode(utf8.encode(path))}';
+          'moysklad_catalog_cache_${base64Url.encode(utf8.encode(path))}';
       final products = List.generate(
         3000,
         (index) => {
           'id': 'product-$index',
-          'name': 'Товар $index \${List.filled(700, 'x').join()}',
+          'name': 'Товар $index ${List.filled(700, 'x').join()}',
         },
       );
       final legacyValue = jsonEncode({
