@@ -666,15 +666,26 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _syncRecord(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
-    if (recordId == null || _syncingRecordIds.contains(recordId)) return;
+    if (recordId == null) return;
+    if (ProductionWorkplaceSyncService.isAnySyncInProgress) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
+          ),
+        ),
+      );
+      return;
+    }
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Отправить запись?'),
         content: const Text(
-          'Производство и списания отправляются через одну общую очередь. '
-          'Автоматических повторов и фоновых проверок нет. Если ответ потеряется, '
-          'МойСклад мог создать документ — повторная отправка может привести к дублю.',
+          'Работы создаются пакетным запросом, после чего каждая технологическая '
+          'операция проводится отдельно. Одновременно выполняется только одна '
+          'отправка. Если ответ потеряется, МойСклад мог создать документ — '
+          'перед повторной отправкой проверь историю, чтобы не создать дубль.',
         ),
         actions: [
           TextButton(
@@ -694,7 +705,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     setState(() => _syncingRecordIds.add(recordId));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Отправка запущена последовательно. Можно вернуться в календарь позже.'),
+        content: Text('Отправка запущена в фоне. Новую можно начать после её завершения.'),
       ),
     );
     // Intentionally not awaited: navigation away from this page does not cancel
