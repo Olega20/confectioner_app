@@ -510,10 +510,10 @@ class MoySkladApiClient {
   }
 
   String _catalogCacheKey(String path) =>
-      'moysklad_catalog_cache_\${base64Url.encode(utf8.encode(path))}';
+      'moysklad_catalog_cache_${base64Url.encode(utf8.encode(path))}';
 
   String _catalogCacheChunkKey(String path, int index) =>
-      '\${_catalogCacheKey(path)}.chunk.\$index';
+      '${_catalogCacheKey(path)}.chunk.$index';
 
   static const _catalogCacheMaxEntries = 100;
   static const _catalogCacheMaxBytes = 10 * 1024 * 1024;
@@ -550,7 +550,7 @@ class MoySkladApiClient {
       await txn.delete(
         'app_settings',
         where: 'setting_key = ? OR setting_key GLOB ?',
-        whereArgs: [key, '\$key.chunk.*'],
+        whereArgs: [key, '$key.chunk.*'],
       );
 
       if (value is List) {
@@ -631,7 +631,7 @@ class MoySkladApiClient {
         await txn.delete(
           'app_settings',
           where: 'setting_key = ? OR setting_key GLOB ?',
-          whereArgs: [entry.key, '\${entry.key}.chunk.*'],
+          whereArgs: [entry.key, '${entry.key}.chunk.*'],
         );
       }
     });
