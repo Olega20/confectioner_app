@@ -313,6 +313,105 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
 
+    test('migrates oversized legacy catalogs into bounded SQLite chunks', () async {
+      const path = '/entity/assortment?expand=uom';
+      final cacheKey =
+          'moysklad_catalog_cache_\${base64Url.encode(utf8.encode(path))}';
+      final products = List.generate(
+        3000,
+        (index) => {
+          'id': 'product-$index',
+          'name': 'Товар $index \${List.filled(700, 'x').join()}',
+        },
+      );
+      final legacyValue = jsonEncode({
+        'cached_at': DateTime.now().toUtc().toIso8601String(),
+        'data': products,
+      });
+      expect(utf8.encode(legacyValue).length, greaterThan(2 * 1024 * 1024));
+      await db.insert('app_settings', {
+        'setting_key': cacheKey,
+        'setting_value': legacyValue,
+      });
+
+      final refreshResponse = Completer<MoySkladTransportResponse>();
+      final requestStarted = Completer<void>();
+      final refreshFinished = Completer<void>();
+      var requestCount = 0;
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          requestCount++;
+          if (!requestStarted.isCompleted) requestStarted.complete();
+          final response = await refreshResponse.future;
+          if (!refreshFinished.isCompleted) refreshFinished.complete();
+          return response;
+        },
+      );
+
+      final firstRead = await api
+          .getAssortmentCatalog(cacheFirst: true)
+          .timeout(const Duration(seconds: 5));
+      expect(firstRead, hasLength(3000));
+      expect(firstRead.first['name'], startsWith('Товар 0'));
+
+      final metadataRows = await db.query(
+        'app_settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: [cacheKey],
+        limit: 1,
+      );
+      final metadata = jsonDecode(
+        metadataRows.single['setting_value']?.toString() ?? '{}',
+      ) as Map;
+      expect(metadata['format'], 2);
+      expect(metadata['data_type'], 'list_chunks');
+      expect(metadata['item_count'], 3000);
+
+      final chunkRows = await db.query(
+        'app_settings',
+        columns: ['setting_key', 'setting_value'],
+        where: 'setting_key GLOB ?',
+        whereArgs: ['$cacheKey.chunk.*'],
+      );
+      expect(chunkRows.length, greaterThan(1));
+      expect(
+        chunkRows.every(
+          (row) =>
+              utf8.encode(row['setting_value']?.toString() ?? '').length <=
+              256 * 1024,
+        ),
+        isTrue,
+      );
+
+      final secondRead = await api
+          .getAssortmentCatalog(cacheFirst: true)
+          .timeout(const Duration(seconds: 5));
+      expect(secondRead, hasLength(3000));
+      expect(secondRead.last['id'], 'product-2999');
+      await requestStarted.future.timeout(const Duration(seconds: 5));
+      expect(requestCount, 1);
+
+      refreshResponse.complete(
+        const MoySkladTransportResponse(
+          statusCode: 200,
+          headers: {'content-type': 'application/json'},
+          body: '{"rows":[]}',
+        ),
+      );
+      await refreshFinished.future.timeout(const Duration(seconds: 5));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+
     test('routes inventory position writes through the injectable API transport', () async {
       final requests = <({String method, String path, String? body})>[];
       final api = MoySkladApiClient(
