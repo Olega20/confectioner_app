@@ -1118,7 +1118,7 @@ void main() {
     );
   });
 
-  test('global manual queue serializes records and coalesces duplicate taps', () async {
+  test('rejects duplicate and different-record sends while a manual send is active', () async {
     final config = {
       'needsMoySklad': true,
       'piecesPerWhole': 1,
@@ -1199,12 +1199,23 @@ void main() {
     expect(requests, 1);
     expect(maxActiveRequests, 1);
     releaseFirst.complete();
-    final results = await Future.wait([first, duplicateTap, second]);
+    final duplicateResult = await duplicateTap;
+    final secondResult = await second;
 
-    expect(results[0].success, isTrue);
-    expect(results[1].success, isTrue);
-    expect(results[2].success, isTrue);
-    expect(requests, 2);
+    expect(duplicateResult.success, isFalse);
+    expect(
+      duplicateResult.message,
+      'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
+    );
+    expect(secondResult.success, isFalse);
+    expect(secondResult.message, duplicateResult.message);
+    expect(requests, 1);
+    expect(maxActiveRequests, 1);
+
+    releaseFirst.complete();
+    final firstResult = await first;
+    expect(firstResult.success, isTrue);
+    expect(requests, 1);
     expect(maxActiveRequests, 1);
   });
 
