@@ -29,12 +29,11 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   String _firstName = '';
   String _lastName = '';
   String _role = _roles.first;
-  bool _developerMode = false;
+  bool _developerMode = true;
   bool _showProductionLists = true;
   bool _showProcessing = true;
   bool _showTakeProduct = true;
   bool _showWriteoff = true;
-  int _developerTapCount = 0;
 
   String get _employeeName => [
         _firstName.trim(),
@@ -45,58 +44,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   void initState() {
     super.initState();
     _loadProfile();
-  }
-
-  static const String _developerPassword = 'Restart';
-
-  void _handleDeveloperTap() {
-    if (_developerMode) return;
-    _developerTapCount++;
-    if (_developerTapCount < 10) return;
-    _developerTapCount = 0;
-    _askDeveloperPassword();
-  }
-
-  Future<void> _askDeveloperPassword() async {
-    final controller = TextEditingController();
-    final password = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Режим разработчика'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          obscureText: true,
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-          decoration: const InputDecoration(
-            labelText: 'Введите пароль',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('Войти'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (!mounted || password == null) return;
-    if (password == _developerPassword) {
-      setState(() => _developerMode = true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Режим разработчика активирован.')),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Неверный пароль.')),
-      );
-    }
   }
 
   Future<void> _loadProfile() async {
@@ -144,7 +91,6 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   }
 
   Future<void> _editProfile() async {
-    if (!_developerMode) return;
     final firstNameController = TextEditingController(text: _firstName);
     final lastNameController = TextEditingController(text: _lastName);
     var selectedRole = _role;
@@ -284,10 +230,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     final profileComplete = name.isNotEmpty;
     return Scaffold(
       appBar: AppBar(
-        title: GestureDetector(
-          onTap: _handleDeveloperTap,
-          child: const Text('Рабочее место цеха'),
-        ),
+        title: const Text('Рабочее место цеха'),
         actions: [
           IconButton(
             tooltip: 'Настройки рабочего места',
