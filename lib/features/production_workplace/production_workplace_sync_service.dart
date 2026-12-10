@@ -325,20 +325,16 @@ class ProductionWorkplaceSyncService {
   }
 
   static final Set<String> _activeQueueKeys = <String>{};
-  static final Map<String, Future<ProductionSyncResult>> _queuedSyncs =
-      <String, Future<ProductionSyncResult>>{};
-  static Future<void> _globalSyncQueueTail = Future<void>.value();
+  static bool _globalSyncInProgress = false;
+
+  static bool get isAnySyncInProgress => _globalSyncInProgress;
 
   static bool isRecordSyncing(int recordId, {String? syncScope}) {
-    final activeOrQueued = <String>{
-      ..._activeQueueKeys,
-      ..._queuedSyncs.keys,
-    };
     if (syncScope != null) {
-      return activeOrQueued.contains('$recordId:$syncScope') ||
-          activeOrQueued.contains('$recordId:all');
+      return _activeQueueKeys.contains('$recordId:$syncScope') ||
+          _activeQueueKeys.contains('$recordId:all');
     }
-    return activeOrQueued.any((key) => key.startsWith('$recordId:'));
+    return _activeQueueKeys.any((key) => key.startsWith('$recordId:'));
   }
 
   Future<ProductionSyncResult> syncRecord(
@@ -375,34 +371,27 @@ class ProductionWorkplaceSyncService {
       ));
     }
 
+    // Manual sends are never queued. Reject a second tap immediately instead
+    // of silently scheduling it behind the currently running document.
+    if (_globalSyncInProgress) {
+      return Future<ProductionSyncResult>.value(const ProductionSyncResult(
+        success: false,
+        message: 'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        retryable: false,
+      ));
+    }
+
     final queueKey = '$recordId:${syncScope.storageKey}';
-    final alreadyQueued = _queuedSyncs[queueKey];
-    if (alreadyQueued != null) return alreadyQueued;
-
-    final completer = Completer<ProductionSyncResult>();
-    final previous = _globalSyncQueueTail;
-    _queuedSyncs[queueKey] = completer.future;
-    _globalSyncQueueTail = completer.future.then<void>(
-      (_) {},
-      onError: (Object _) {},
-    );
-
-    () async {
-      try {
-        await previous;
-        completer.complete(
-          await _syncRecordNow(recordId, syncScope, automatic: false),
-        );
-      } catch (error, stackTrace) {
-        completer.completeError(error, stackTrace);
-      } finally {
-        _queuedSyncs.remove(queueKey);
-      }
-    }();
-
-    return completer.future;
+    _globalSyncInProgress = true;
+    _activeQueueKeys.add(queueKey);
+    return _syncRecordNow(recordId, syncScope, automatic: false).whenComplete(() {
+      _activeQueueKeys.remove(queueKey);
+      _globalSyncInProgress = false;
+    });
   }
-
   Future<ProductionSyncResult> _syncRecordNow(
     int recordId,
     ProductionSyncScope syncScope, {
@@ -440,17 +429,6 @@ class ProductionWorkplaceSyncService {
         queueStopped: true,
       );
     }
-    final queueKey = '$recordId:${syncScope.storageKey}';
-    if (!_activeQueueKeys.add(queueKey)) {
-      return const ProductionSyncResult(
-        success: false,
-        message: 'Синхронизация этой записи уже выполняется. Результат ещё не подтверждён.',
-        sentCount: 0,
-        skippedCount: 1,
-        failedCount: 0,
-        retryable: true,
-      );
-    }
     var globalLockAcquired = false;
     var lockAcquired = false;
     final lockOwner =
@@ -467,7 +445,7 @@ class ProductionWorkplaceSyncService {
       if (!globalLockAcquired) {
         return const ProductionSyncResult(
           success: false,
-          message: 'Другая отправка уже выполняется. Дождись её завершения.',
+          message: 'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
           sentCount: 0,
           skippedCount: 1,
           failedCount: 0,
@@ -536,7 +514,6 @@ class ProductionWorkplaceSyncService {
           await _repository.releaseGlobalSyncLock(globalLockOwner);
         } catch (_) {}
       }
-      _activeQueueKeys.remove(queueKey);
     }
   }
 
