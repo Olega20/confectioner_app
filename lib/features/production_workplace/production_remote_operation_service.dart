@@ -114,7 +114,7 @@ class ProductionRemoteOperationService {
 
   Future<T> _withSyncLocks<T>(
     int recordId,
-    Future<T> Function(void Function() ensureLease) action,
+    Future<T> Function(void Function() ensureLease, String recordOwnerToken) action,
   ) async {
     final suffix =
         '${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
@@ -164,7 +164,7 @@ class ProductionRemoteOperationService {
 
     try {
       ensureLease();
-      return await action(ensureLease);
+      return await action(ensureLease, recordOwner);
     } finally {
       heartbeat.cancel();
       try {
@@ -191,7 +191,7 @@ class ProductionRemoteOperationService {
     final key = '$recordId:${item['id']}';
     if (!_activeOperationKeys.add(key)) return;
     try {
-      await _withSyncLocks(recordId, (ensureLease) {
+      await _withSyncLocks(recordId, (ensureLease, _) {
         return _deleteRecordItemDocument(
           recordId: recordId,
           item: item,
@@ -484,10 +484,11 @@ class ProductionRemoteOperationService {
   Future<void> deleteRecordDocuments(int recordId) async {
     if (!_activeRecordDeletionIds.add(recordId)) return;
     try {
-      await _withSyncLocks(recordId, (ensureLease) {
+      await _withSyncLocks(recordId, (ensureLease, recordOwnerToken) {
         return _deleteRecordDocuments(
           recordId,
           ensureLease: ensureLease,
+          syncLockOwnerToken: recordOwnerToken,
         );
       });
     } finally {
@@ -498,6 +499,7 @@ class ProductionRemoteOperationService {
   Future<void> _deleteRecordDocuments(
     int recordId, {
     required void Function() ensureLease,
+    required String syncLockOwnerToken,
   }) async {
     ensureLease();
     final record = await _repository.getRecordById(recordId);
@@ -532,7 +534,10 @@ class ProductionRemoteOperationService {
     // Persist intent before touching remote state. If the app stops after
     // deleting only some documents, retry resumes safely: 404 means the
     // remote document is already absent and is treated as completed.
-    await _repository.beginRecordDeletion(recordId);
+    await _repository.beginRecordDeletion(
+      recordId,
+      allowedSyncLockOwnerToken: syncLockOwnerToken,
+    );
     final deletedDocumentIds = <String>{};
     for (final item in items) {
       final documentId = _text(item['moysklad_document_id']);
