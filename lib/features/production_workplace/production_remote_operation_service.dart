@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_item_sync_status.dart';
@@ -109,6 +112,65 @@ class ProductionRemoteOperationService {
         },
       );
 
+  Future<T> _withSyncLocks<T>(
+    int recordId,
+    Future<T> Function(void Function() ensureLease) action,
+  ) async {
+    final suffix =
+        '${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
+    final globalOwner = 'remote-global-$suffix';
+    final recordOwner = 'remote-record-$recordId-$suffix';
+    final acquired = await _repository.tryAcquireSyncOperationLocks(
+      recordId: recordId,
+      globalOwnerToken: globalOwner,
+      recordOwnerToken: recordOwner,
+    );
+    if (!acquired) {
+      throw StateError(
+        'Нельзя изменить документ: другая операция синхронизации ещё выполняется.',
+      );
+    }
+    var leaseLost = false;
+    var heartbeatRunning = false;
+    final heartbeat = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (heartbeatRunning) return;
+      heartbeatRunning = true;
+      unawaited(() async {
+        try {
+          final globalRenewed =
+              await _repository.renewGlobalSyncLock(globalOwner);
+          final recordRenewed =
+              await _repository.renewSyncLock(recordId, recordOwner);
+          if (!globalRenewed || !recordRenewed) {
+            leaseLost = true;
+            debugPrint('Remote operation lost its sync lease.');
+          }
+        } catch (error) {
+          leaseLost = true;
+          debugPrint('Remote operation lease heartbeat failed: $error');
+        } finally {
+          heartbeatRunning = false;
+        }
+      }());
+    });
+    void ensureLease() {
+      if (leaseLost) {
+        throw StateError(
+          'Блокировка операции потеряна. Дальнейшие изменения в МойСклад остановлены.',
+        );
+      }
+    }
+
+    try {
+      ensureLease();
+      return await action(ensureLease);
+    } finally {
+      heartbeat.cancel();
+      await _repository.releaseSyncLock(recordId, recordOwner);
+      await _repository.releaseGlobalSyncLock(globalOwner);
+    }
+  }
+
   static final Set<String> _activeOperationKeys = <String>{};
   static final Set<int> _activeRecordDeletionIds = <int>{};
 
@@ -120,7 +182,13 @@ class ProductionRemoteOperationService {
     final key = '$recordId:${item['id']}';
     if (!_activeOperationKeys.add(key)) return;
     try {
-      await _deleteRecordItemDocument(recordId: recordId, item: item);
+      await _withSyncLocks(recordId, (ensureLease) {
+        return _deleteRecordItemDocument(
+          recordId: recordId,
+          item: item,
+          ensureLease: ensureLease,
+        );
+      });
     } finally {
       _activeOperationKeys.remove(key);
     }
@@ -131,7 +199,9 @@ class ProductionRemoteOperationService {
   Future<void> _deleteRecordItemDocument({
     required int recordId,
     required Map<String, dynamic> item,
+    required void Function() ensureLease,
   }) async {
+    ensureLease();
     final documentId = _text(item['moysklad_document_id']);
     if (documentId.isEmpty) return;
 
@@ -169,6 +239,7 @@ class ProductionRemoteOperationService {
               item: item,
             ),
           );
+          ensureLease();
           await _api.deleteProcessing(documentId);
         }
       } on MoySkladApiException catch (error) {
@@ -252,6 +323,7 @@ class ProductionRemoteOperationService {
     if (positionWasPresent) {
       positions.removeAt(matchingIndex);
       if (documentIsPosted) {
+        ensureLease();
         await _api.unpostLoss(documentId);
         documentIsPosted = false;
         await _repository.saveRemoteOperationJournal(
@@ -266,6 +338,7 @@ class ProductionRemoteOperationService {
         );
       }
       if (positions.isEmpty) {
+        ensureLease();
         await _api.deleteLoss(documentId);
         await _markRemoteOperationComplete(
           recordId: recordId,
@@ -275,6 +348,7 @@ class ProductionRemoteOperationService {
         );
         return;
       }
+      ensureLease();
       await _api.updateLoss(
         documentId: documentId,
         payload: {'positions': positions},
@@ -306,6 +380,7 @@ class ProductionRemoteOperationService {
     // before posting, the next attempt sees no matching position and an
     // unposted document. Posting it completes the interrupted operation.
     if (!documentIsPosted) {
+      ensureLease();
       await _api.postLoss(documentId);
       await _repository.saveRemoteOperationJournal(
         recordId: recordId,
@@ -399,13 +474,22 @@ class ProductionRemoteOperationService {
   Future<void> deleteRecordDocuments(int recordId) async {
     if (!_activeRecordDeletionIds.add(recordId)) return;
     try {
-      await _deleteRecordDocuments(recordId);
+      await _withSyncLocks(recordId, (ensureLease) {
+        return _deleteRecordDocuments(
+          recordId,
+          ensureLease: ensureLease,
+        );
+      });
     } finally {
       _activeRecordDeletionIds.remove(recordId);
     }
   }
 
-  Future<void> _deleteRecordDocuments(int recordId) async {
+  Future<void> _deleteRecordDocuments(
+    int recordId, {
+    required void Function() ensureLease,
+  }) async {
+    ensureLease();
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
       throw const FormatException('Локальная запись не найдена.');
@@ -458,6 +542,7 @@ class ProductionRemoteOperationService {
             item: item,
           ),
         );
+        ensureLease();
         if (itemType == 'writeoff') {
           await _api.deleteLoss(documentId);
         } else {
