@@ -522,6 +522,7 @@ class ProductionWorkplaceSyncService {
     final globalLockOwner =
         'global-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     Timer? lockHeartbeat;
+    var heartbeatRunning = false;
     try {
       // Acquire both leases in one SQLite transaction. This closes the gap
       // where a global lock could be held while the record lock was not.
@@ -548,6 +549,8 @@ class ProductionWorkplaceSyncService {
       lockHeartbeat = Timer.periodic(
         const Duration(seconds: 30),
         (_) {
+          if (heartbeatRunning) return;
+          heartbeatRunning = true;
           unawaited(() async {
             try {
               final globalRenewed =
@@ -564,6 +567,8 @@ class ProductionWorkplaceSyncService {
               lockLeaseLost = true;
               debugPrint('Sync lease heartbeat failed: $error');
               debugPrintStack(stackTrace: stackTrace);
+            } finally {
+              heartbeatRunning = false;
             }
           }());
         },
