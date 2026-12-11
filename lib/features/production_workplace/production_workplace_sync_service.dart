@@ -270,6 +270,31 @@ class ProductionWorkplaceSyncService {
         : _api.findProcessingByExternalCode(externalCode);
   }
 
+  Future<bool> _hasPendingCreateJournal({
+    required int recordId,
+    required Iterable<int> itemIds,
+    required String itemType,
+    required String externalCode,
+  }) async {
+    final ids = itemIds.toSet();
+    if (ids.isEmpty) return false;
+    final journals = await _repository.getPendingRemoteOperationJournals();
+    return journals.any((operation) =>
+        operation['invalid'] != true &&
+        operation['record_id'] == recordId &&
+        ids.contains(operation['item_id']) &&
+        operation['operation'] == 'sync_document' &&
+        operation['action'] == 'create' &&
+        operation['phase'] == 'request_sent' &&
+        operation['item_type'] == itemType &&
+        operation['external_code'] == externalCode);
+  }
+
+  bool _mayHaveInterruptedCreate(ProductionItemSyncStatus status) =>
+      status == ProductionItemSyncStatus.sending ||
+      status == ProductionItemSyncStatus.checking ||
+      status == ProductionItemSyncStatus.pendingCheck;
+
   Future<void> _saveSyncOperationJournal({
     required int recordId,
     required Iterable<int> itemIds,
@@ -1356,7 +1381,15 @@ class ProductionWorkplaceSyncService {
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          if (previousStatuses.any((status) => status.isInFlight)) {
+          final pendingCreateJournal = await _hasPendingCreateJournal(
+            recordId: recordId,
+            itemIds: writeoffIds,
+            itemType: 'writeoff',
+            externalCode: groupedExternalCode,
+          );
+          final interruptedCreate = pendingCreateJournal ||
+              previousStatuses.any(_mayHaveInterruptedCreate);
+          if (interruptedCreate) {
             document = await _recoverAmbiguousDocument(
               itemType: 'writeoff',
               externalCode: groupedExternalCode,
@@ -1669,7 +1702,13 @@ class ProductionWorkplaceSyncService {
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          if (itemStatus.isInFlight) {
+          final pendingCreateJournal = await _hasPendingCreateJournal(
+            recordId: recordId,
+            itemIds: [itemId],
+            itemType: itemType,
+            externalCode: externalCode,
+          );
+          if (pendingCreateJournal || _mayHaveInterruptedCreate(itemStatus)) {
             document = await _recoverAmbiguousDocument(
               itemType: itemType,
               externalCode: externalCode,
