@@ -850,10 +850,19 @@ class ProductionWorkplaceSyncService {
       } catch (error) {
         failedCount += productionBatchEntries.length;
         queueStopped = true;
+        final definitiveRejection = error is MoySkladApiException &&
+            error.statusCode != null &&
+            error.statusCode! >= 400 &&
+            error.statusCode! < 500 &&
+            error.statusCode != 429;
         for (final entry in productionBatchEntries) {
           final item = entry['item'] as Map<String, dynamic>;
+          final itemId = entry['itemId'] as int;
           final message = error.toString();
           errors.add('${_text(item['item_name'])}: $message');
+          if (definitiveRejection) {
+            await _clearSyncOperationJournal(recordId, [itemId]);
+          }
           await _repository.updateRecordItemSyncStatus(
             itemId: entry['itemId'] as int,
             status: 'error',
@@ -1163,10 +1172,19 @@ class ProductionWorkplaceSyncService {
             0,
             (total, entry) => total + (entry['itemIds'] as Set<int>).length,
           );
+          final definitiveRejection = error is MoySkladApiException &&
+              error.statusCode != null &&
+              error.statusCode! >= 400 &&
+              error.statusCode! < 500 &&
+              error.statusCode != 429;
           for (final entry in writeoffBatchEntries) {
+            final itemIds = entry['itemIds'] as Set<int>;
             final message = error.toString();
             errors.add('Списание: $message');
-            for (final itemId in entry['itemIds'] as Set<int>) {
+            if (definitiveRejection) {
+              await _clearSyncOperationJournal(recordId, itemIds);
+            }
+            for (final itemId in itemIds) {
               await _repository.updateRecordItemSyncStatus(
                 itemId: itemId,
                 status: 'error',
