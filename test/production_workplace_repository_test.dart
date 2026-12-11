@@ -54,11 +54,118 @@ void main() {
     expect(await repository.tryAcquireGlobalSyncLock('foreground'), isTrue);
     expect(await repository.tryAcquireGlobalSyncLock('background'), isFalse);
 
-    await repository.renewGlobalSyncLock('foreground');
+    expect(await repository.renewGlobalSyncLock('foreground'), isTrue);
+    expect(await repository.renewGlobalSyncLock('background'), isFalse);
     await repository.releaseGlobalSyncLock('foreground');
+    expect(await repository.renewGlobalSyncLock('foreground'), isFalse);
 
     expect(await repository.tryAcquireGlobalSyncLock('background'), isTrue);
     await repository.releaseGlobalSyncLock('background');
+  });
+
+  test('acquires global and record leases atomically', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Атомарная блокировка',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [],
+    );
+
+    // A conflicting record lease must not leave a global lease behind.
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'record-owner',
+        syncScope: 'production',
+      ),
+      isTrue,
+    );
+    expect(
+      await repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-owner',
+        recordOwnerToken: 'combined-owner',
+        syncScope: 'production',
+      ),
+      isFalse,
+    );
+    final db = await helper.database;
+    expect(await db.query('production_global_sync_lock'), isEmpty);
+
+    await repository.releaseSyncLock(
+      recordId,
+      'record-owner',
+      syncScope: 'production',
+    );
+    expect(
+      await repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-owner',
+        recordOwnerToken: 'combined-owner',
+        syncScope: 'production',
+      ),
+      isTrue,
+    );
+    expect(await db.query('production_global_sync_lock'), hasLength(1));
+    expect(await db.query('production_sync_locks'), hasLength(1));
+    expect(
+      await repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'other-global',
+        recordOwnerToken: 'other-record',
+        syncScope: 'production',
+      ),
+      isFalse,
+    );
+    await repository.releaseSyncLock(
+      recordId,
+      'combined-owner',
+      syncScope: 'production',
+    );
+    await repository.releaseGlobalSyncLock('global-owner');
+  });
+
+  test('lease renewal confirms exact ownership and never refreshes another owner', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Проверка владельца',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [],
+    );
+    expect(
+      await repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-owner',
+        recordOwnerToken: 'record-owner',
+      ),
+      isTrue,
+    );
+
+    expect(await repository.renewGlobalSyncLock('wrong-global'), isFalse);
+    expect(await repository.renewSyncLock(recordId, 'wrong-record'), isFalse);
+    expect(await repository.renewGlobalSyncLock('global-owner'), isTrue);
+    expect(await repository.renewSyncLock(recordId, 'record-owner'), isTrue);
+
+    await repository.releaseSyncLock(recordId, 'record-owner');
+    await repository.releaseGlobalSyncLock('global-owner');
+    expect(await repository.renewGlobalSyncLock('global-owner'), isFalse);
+    expect(await repository.renewSyncLock(recordId, 'record-owner'), isFalse);
+  });
+
+  test('malformed lock timestamps fail closed instead of being stolen', () async {
+    final db = await helper.database;
+    await db.insert('production_global_sync_lock', {
+      'id': 1,
+      'owner_token': 'unknown-owner',
+      'acquired_at': 'not-a-date',
+    });
+
+    expect(await repository.tryAcquireGlobalSyncLock('new-owner'), isFalse);
+    expect(await repository.renewGlobalSyncLock('unknown-owner'), isTrue);
   });
 
   test('automatic queues exclude errors and result-review states', () async {
