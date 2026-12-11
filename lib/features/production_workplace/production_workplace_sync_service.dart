@@ -573,17 +573,31 @@ class ProductionWorkplaceSyncService {
           }());
         },
       );
-      return await _syncRecordInternal(
-        recordId,
-        syncScope,
-        ensureLease: () {
-          if (lockLeaseLost) {
-            throw StateError(
-              'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
-            );
-          }
-        },
-      );
+      try {
+        return await _syncRecordInternal(
+          recordId,
+          syncScope,
+          ensureLease: () {
+            if (lockLeaseLost) {
+              throw StateError(
+                'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
+              );
+            }
+          },
+        );
+      } on StateError catch (error) {
+        if (!lockLeaseLost) rethrow;
+        return ProductionSyncResult(
+          success: false,
+          message: error.toString(),
+          sentCount: 0,
+          skippedCount: 0,
+          failedCount: 1,
+          errors: [error.toString()],
+          retryable: true,
+          queueStopped: true,
+        );
+      }
     } finally {
       lockHeartbeat?.cancel();
       if (lockAcquired) {
