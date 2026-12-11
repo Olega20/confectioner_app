@@ -1224,6 +1224,9 @@ class ProductionWorkplaceRepository {
     String syncScope = 'all',
     Duration staleAfter = const Duration(minutes: 2),
   }) async {
+    if (staleAfter <= Duration.zero) {
+      throw ArgumentError.value(staleAfter, 'staleAfter', 'Must be positive.');
+    }
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
       final rows = await txn.query(
@@ -1235,9 +1238,10 @@ class ProductionWorkplaceRepository {
       final now = DateTime.now().toUtc();
       for (final row in rows) {
         final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
-        if (acquiredAt != null && now.difference(acquiredAt.toUtc()) < staleAfter) {
-          return false;
-        }
+        final owner = row['owner_token']?.toString() ?? '';
+        final isActive = acquiredAt == null ||
+            now.difference(acquiredAt.toUtc()) < staleAfter;
+        if (isActive && owner != ownerToken) return false;
       }
       if (rows.isNotEmpty) {
         await txn.delete(
