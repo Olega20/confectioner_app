@@ -389,8 +389,8 @@ class _ProductionWorkplaceSettingsPageState
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final bytes = await _fileTransfer.pickDatabaseBackup();
-      if (bytes == null || !mounted) return;
+      final backupFile = await _fileTransfer.pickDatabaseBackup();
+      if (backupFile == null || !mounted) return;
 
       final confirmed = await showDialog<bool>(
         context: context,
@@ -413,7 +413,7 @@ class _ProductionWorkplaceSettingsPageState
       );
       if (confirmed != true || !mounted) return;
 
-      await _fileTransfer.restoreDatabaseBackup(bytes);
+      await _fileTransfer.restoreDatabaseBackup(backupFile);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
