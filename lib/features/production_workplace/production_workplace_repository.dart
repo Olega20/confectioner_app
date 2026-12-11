@@ -1231,7 +1231,7 @@ class ProductionWorkplaceRepository {
     return db.transaction((txn) async {
       final rows = await txn.query(
         'production_sync_locks',
-        columns: ['sync_scope', 'acquired_at'],
+        columns: ['sync_scope', 'acquired_at', 'owner_token'],
         where: "record_id = ? AND (sync_scope = 'all' OR ? = 'all' OR sync_scope = ?)",
         whereArgs: [recordId, syncScope, syncScope],
       );
