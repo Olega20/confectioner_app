@@ -65,6 +65,24 @@ void main() {
           .toUtc()
           .subtract(const Duration(minutes: 10))
           .toIso8601String();
+      final recordId = await sourceDb.insert('production_records', {
+        'work_date': '2026-01-01',
+        'original_work_date': '2026-01-01',
+        'record_type': 'production',
+        'title': 'Тестовая запись',
+        'employee_name': 'Тест',
+        'employee_role': 'Кондитер',
+        'sync_status': 'local',
+        'report_status': 'not_requested',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await sourceDb.insert('production_sync_locks', {
+        'record_id': recordId,
+        'sync_scope': 'all',
+        'acquired_at': stale,
+        'owner_token': 'abandoned-record-owner',
+      });
       await sourceDb.insert('production_global_sync_lock', {
         'id': 1,
         'acquired_at': stale,
@@ -103,6 +121,29 @@ void main() {
           {'acquired_at': stale},
           where: 'id = 1',
         );
+        final targetRecordId = await targetDb.insert('production_records', {
+          'work_date': '2026-01-02',
+          'original_work_date': '2026-01-02',
+          'record_type': 'production',
+          'title': 'Активная запись',
+          'employee_name': 'Тест',
+          'employee_role': 'Кондитер',
+          'sync_status': 'local',
+          'report_status': 'not_requested',
+          'created_at': DateTime.now().toUtc().toIso8601String(),
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        });
+        await targetDb.insert('production_sync_locks', {
+          'record_id': targetRecordId,
+          'sync_scope': 'all',
+          'acquired_at': DateTime.now().toUtc().toIso8601String(),
+          'owner_token': 'active-record-owner',
+        });
+        await expectLater(
+          targetService.restoreBackupFile(snapshot),
+          throwsA(isA<StateError>()),
+        );
+        await targetDb.delete('production_sync_locks');
         await targetService.restoreBackupFile(snapshot);
 
         final settings = await targetDb.query(
