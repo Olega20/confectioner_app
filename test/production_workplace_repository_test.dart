@@ -147,8 +147,44 @@ void main() {
 
     expect(await repository.renewGlobalSyncLock('wrong-global'), isFalse);
     expect(await repository.renewSyncLock(recordId, 'wrong-record'), isFalse);
-    expect(await repository.renewGlobalSyncLock('global-owner'), isTrue);
-    expect(await repository.renewSyncLock(recordId, 'record-owner'), isTrue);
+    expect(
+      await repository.renewSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'wrong-global',
+        recordOwnerToken: 'record-owner',
+      ),
+      isFalse,
+    );
+    expect(
+      await repository.renewSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-owner',
+        recordOwnerToken: 'record-owner',
+      ),
+      isTrue,
+    );
+
+    final db = await helper.database;
+    await db.delete('production_global_sync_lock');
+    final beforeFailedRenewal = (await db.query(
+      'production_sync_locks',
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    )).single['acquired_at'];
+    expect(
+      await repository.renewSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-owner',
+        recordOwnerToken: 'record-owner',
+      ),
+      isFalse,
+    );
+    final afterFailedRenewal = (await db.query(
+      'production_sync_locks',
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    )).single['acquired_at'];
+    expect(afterFailedRenewal, beforeFailedRenewal);
 
     await repository.releaseSyncLock(recordId, 'record-owner');
     await repository.releaseGlobalSyncLock('global-owner');
