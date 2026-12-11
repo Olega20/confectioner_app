@@ -553,16 +553,13 @@ class ProductionWorkplaceSyncService {
           heartbeatRunning = true;
           unawaited(() async {
             try {
-              final globalRenewed =
-                  await _repository.renewGlobalSyncLock(globalLockOwner);
-              final recordRenewed = await _repository.renewSyncLock(
-                recordId,
-                lockOwner,
+              final renewed = await _repository.renewSyncOperationLocks(
+                recordId: recordId,
+                globalOwnerToken: globalLockOwner,
+                recordOwnerToken: lockOwner,
                 syncScope: syncScope.storageKey,
               );
-              if (!globalRenewed || !recordRenewed) {
-                lockLeaseLost = true;
-              }
+              if (!renewed) lockLeaseLost = true;
             } catch (error, stackTrace) {
               lockLeaseLost = true;
               debugPrint('Sync lease heartbeat failed: $error');
