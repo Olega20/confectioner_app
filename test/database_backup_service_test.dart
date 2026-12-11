@@ -90,6 +90,9 @@ void main() {
       });
 
       final snapshot = await sourceService.createBackupFile();
+      // Close the source before opening another :memory: database; the FFI
+      // factory treats identical in-memory paths as a single instance.
+      await sourceHelper.close();
       final targetHelper = DatabaseHelper.forTesting(databasePath: ':memory:');
       final targetDb = await targetHelper.database;
       final targetService = DatabaseBackupService.forTesting(
