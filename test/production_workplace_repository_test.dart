@@ -127,6 +127,49 @@ void main() {
     await repository.releaseGlobalSyncLock('global-owner');
   });
 
+  test('concurrent lock-pair acquisition grants ownership to only one caller', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Гонка захвата блокировки',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [],
+    );
+    final results = await Future.wait([
+      repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-a',
+        recordOwnerToken: 'record-a',
+      ),
+      repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-b',
+        recordOwnerToken: 'record-b',
+      ),
+    ]);
+
+    expect(results.where((value) => value).length, 1);
+    expect(results.where((value) => !value).length, 1);
+    final db = await helper.database;
+    final global = (await db.query('production_global_sync_lock')).single;
+    final record = (await db.query(
+      'production_sync_locks',
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    )).single;
+    expect(global['owner_token'], record['owner_token'] == 'record-a'
+        ? 'global-a'
+        : 'global-b');
+    expect(record['owner_token'], anyOf('record-a', 'record-b'));
+
+    final winner = record['owner_token'] as String;
+    await repository.releaseSyncLock(recordId, winner);
+    await repository.releaseGlobalSyncLock(
+      winner == 'record-a' ? 'global-a' : 'global-b',
+    );
+  });
+
   test('lease renewal confirms exact ownership and never refreshes another owner', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-12',
