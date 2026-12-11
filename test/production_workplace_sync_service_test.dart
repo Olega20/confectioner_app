@@ -470,6 +470,54 @@ void main() {
     expect(requestCount, 1);
   });
 
+  test('remote item deletion cannot overlap an active global sync', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'writeoff',
+      title: 'Удаление под общей блокировкой',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          ...writeoffItems().first,
+          'moysklad_document_id': 'locked-loss',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final item = Map<String, dynamic>.from(
+      (record['items'] as List).first as Map,
+    );
+    expect(await repository.tryAcquireGlobalSyncLock('active-sync'), isTrue);
+
+    var requestCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requestCount++;
+        throw StateError('Remote request must not start while sync is locked');
+      },
+    );
+
+    await expectLater(
+      ProductionWorkplaceSyncService(repository: repository, api: api)
+          .deleteRecordItemDocument(recordId: recordId, item: item),
+      throwsStateError,
+    );
+    expect(requestCount, 0);
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+    await repository.releaseGlobalSyncLock('active-sync');
+  });
+
   test('does not sync a record after its deletion has started', () async {
     final recordId = await createWriteoffRecord();
     await repository.beginRecordDeletion(recordId);
