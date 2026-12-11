@@ -137,11 +137,12 @@ class ProductionRemoteOperationService {
       heartbeatRunning = true;
       unawaited(() async {
         try {
-          final globalRenewed =
-              await _repository.renewGlobalSyncLock(globalOwner);
-          final recordRenewed =
-              await _repository.renewSyncLock(recordId, recordOwner);
-          if (!globalRenewed || !recordRenewed) {
+          final renewed = await _repository.renewSyncOperationLocks(
+            recordId: recordId,
+            globalOwnerToken: globalOwner,
+            recordOwnerToken: recordOwner,
+          );
+          if (!renewed) {
             leaseLost = true;
             debugPrint('Remote operation lost its sync lease.');
           }
