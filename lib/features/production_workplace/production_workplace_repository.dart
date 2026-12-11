@@ -1198,6 +1198,50 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Renews both leases atomically and only while both exact owner tokens
+  /// still match. A partially owned lock pair is treated as lost.
+  Future<bool> renewSyncOperationLocks({
+    required int recordId,
+    required String globalOwnerToken,
+    required String recordOwnerToken,
+    String syncScope = 'all',
+  }) async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final globalRows = await txn.query(
+        'production_global_sync_lock',
+        columns: ['id'],
+        where: 'id = 1 AND owner_token = ?',
+        whereArgs: [globalOwnerToken],
+        limit: 1,
+      );
+      if (globalRows.length != 1) return false;
+      final recordRows = await txn.query(
+        'production_sync_locks',
+        columns: ['record_id'],
+        where: 'record_id = ? AND sync_scope = ? AND owner_token = ?',
+        whereArgs: [recordId, syncScope, recordOwnerToken],
+        limit: 1,
+      );
+      if (recordRows.length != 1) return false;
+
+      final now = _now();
+      final globalChanged = await txn.update(
+        'production_global_sync_lock',
+        {'acquired_at': now},
+        where: 'id = 1 AND owner_token = ?',
+        whereArgs: [globalOwnerToken],
+      );
+      final recordChanged = await txn.update(
+        'production_sync_locks',
+        {'acquired_at': now},
+        where: 'record_id = ? AND sync_scope = ? AND owner_token = ?',
+        whereArgs: [recordId, syncScope, recordOwnerToken],
+      );
+      return globalChanged == 1 && recordChanged == 1;
+    });
+  }
+
   Future<bool> renewGlobalSyncLock(String ownerToken) async {
     final db = await _databaseHelper.database;
     final changed = await db.update(
