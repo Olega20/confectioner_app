@@ -615,7 +615,10 @@ class ProductionWorkplaceRepository {
 
   /// Persists the intent to delete remote documents before issuing any
   /// destructive MoySklad request. A pending marker survives process death.
-  Future<void> beginRecordDeletion(int recordId) async {
+  Future<void> beginRecordDeletion(
+    int recordId, {
+    String? allowedSyncLockOwnerToken,
+  }) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
       final rows = await txn.query(
@@ -629,16 +632,20 @@ class ProductionWorkplaceRepository {
       if (rows.single['deletion_state'] != 'remote_deleted') {
         final lockRows = await txn.query(
           'production_sync_locks',
-          columns: ['acquired_at'],
+          columns: ['acquired_at', 'owner_token'],
           where: 'record_id = ?',
           whereArgs: [recordId],
         );
         final now = DateTime.now().toUtc();
         final hasActiveSync = lockRows.any((lock) {
+          if (allowedSyncLockOwnerToken != null &&
+              lock['owner_token'] == allowedSyncLockOwnerToken) {
+            return false;
+          }
           final acquiredAt = DateTime.tryParse(
             lock['acquired_at']?.toString() ?? '',
           );
-          return acquiredAt != null &&
+          return acquiredAt == null ||
               now.difference(acquiredAt.toUtc()) <
                   const Duration(minutes: 2);
         });
@@ -1110,7 +1117,7 @@ class ProductionWorkplaceRepository {
     String syncScope = 'all',
     Duration staleAfter = const Duration(minutes: 2),
   }) async {
-    if (staleAfter <= Duration.zero) {
+    if (staleAfter < Duration.zero) {
       throw ArgumentError.value(staleAfter, 'staleAfter', 'Must be positive.');
     }
     final db = await _databaseHelper.database;
@@ -1171,7 +1178,7 @@ class ProductionWorkplaceRepository {
     String ownerToken, {
     Duration staleAfter = const Duration(minutes: 2),
   }) async {
-    if (staleAfter <= Duration.zero) {
+    if (staleAfter < Duration.zero) {
       throw ArgumentError.value(staleAfter, 'staleAfter', 'Must be positive.');
     }
     final db = await _databaseHelper.database;
@@ -1268,7 +1275,7 @@ class ProductionWorkplaceRepository {
     String syncScope = 'all',
     Duration staleAfter = const Duration(minutes: 2),
   }) async {
-    if (staleAfter <= Duration.zero) {
+    if (staleAfter < Duration.zero) {
       throw ArgumentError.value(staleAfter, 'staleAfter', 'Must be positive.');
     }
     final db = await _databaseHelper.database;
