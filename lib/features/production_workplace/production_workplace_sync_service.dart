@@ -623,6 +623,23 @@ class ProductionWorkplaceSyncService {
     required void Function() ensureLease,
   }) async {
     ensureLease();
+    final pendingOperations =
+        await _repository.getPendingRemoteOperationJournals();
+    final hasPendingDeletion = pendingOperations.any((operation) =>
+        operation['invalid'] != true &&
+        operation['record_id'] == recordId &&
+        operation['operation'] == 'delete_item_document');
+    if (hasPendingDeletion) {
+      return const ProductionSyncResult(
+        success: false,
+        message: 'Для этой работы ещё не завершено удаление документа. Сначала восстановите или завершите удаление.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        retryable: true,
+        queueStopped: true,
+      );
+    }
     await _repository.ensureSyncUuidsForUnsentRecord(recordId);
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
