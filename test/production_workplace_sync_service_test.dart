@@ -1401,6 +1401,9 @@ void main() {
     );
 
     final firstAttempt = await sync.syncRecord(recordId);
+    print('DEBUG after first writeoff attempt: ${await repository.getPendingRemoteOperationJournals()}');
+    final firstRecordDebug = (await repository.getRecordById(recordId))!;
+    print('DEBUG writeoff statuses: ${(firstRecordDebug['items'] as List).map((item) => (item as Map)['sync_status']).toList()}');
     final secondAttempt = await sync.syncRecord(recordId);
 
     expect(firstAttempt.success, isFalse);
@@ -1495,6 +1498,7 @@ void main() {
       },
     );
 
+    print('DEBUG legacy before sync: ${(await repository.getRecordById(recordId))!['items']}');
     final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
