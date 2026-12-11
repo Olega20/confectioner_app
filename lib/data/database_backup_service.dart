@@ -32,12 +32,15 @@ class DatabaseBackupService {
     'moysklad_api_logs',
   ];
 
-  Future<Uint8List> createBackupBytes() async {
+  /// Creates a verified snapshot on disk without loading the database into RAM.
+  /// The caller must delete it with [deleteBackupFile] after sharing/saving.
+  Future<File> createBackupFile() async {
     final database = await _databaseHelper.database;
     final temporaryDirectory =
         await Directory.systemTemp.createTemp('confectioner_backup_');
     final snapshot = File(p.join(temporaryDirectory.path, 'snapshot.db'));
 
+    var keepSnapshot = false;
     try {
       final sqliteVersionRows =
           await database.rawQuery('SELECT sqlite_version() AS version');
@@ -71,11 +74,29 @@ class DatabaseBackupService {
         await verification.close();
       }
 
-      return await snapshot.readAsBytes();
+      keepSnapshot = true;
+      return snapshot;
     } finally {
-      if (await temporaryDirectory.exists()) {
+      if (!keepSnapshot && await temporaryDirectory.exists()) {
         await temporaryDirectory.delete(recursive: true);
       }
+    }
+  }
+
+  Future<void> deleteBackupFile(File snapshot) async {
+    final directory = snapshot.parent;
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  }
+
+  /// Compatibility helper for callers that explicitly require in-memory bytes.
+  Future<Uint8List> createBackupBytes() async {
+    final snapshot = await createBackupFile();
+    try {
+      return await snapshot.readAsBytes();
+    } finally {
+      await deleteBackupFile(snapshot);
     }
   }
 
@@ -167,19 +188,16 @@ class DatabaseBackupService {
   /// The current database is never closed or renamed. If any table copy fails,
   /// SQLite rolls back the transaction and the previous data remains intact.
   /// Restore is refused while a sync lease or record deletion is in progress.
-  Future<void> restoreBackupBytes(Uint8List bytes) async {
-    if (bytes.isEmpty) {
-      throw const FormatException('Файл резервной копии пуст.');
+  /// Restores directly from a selected file; no full-file byte buffer is made.
+  Future<void> restoreBackupFile(File snapshot) async {
+    if (!await snapshot.exists() || await snapshot.length() == 0) {
+      throw const FormatException('Файл резервной копии пуст или недоступен.');
     }
 
     final database = await _databaseHelper.database;
-    final temporaryDirectory =
-        await Directory.systemTemp.createTemp('confectioner_restore_');
-    final snapshot = File(p.join(temporaryDirectory.path, 'restore.db'));
     var attached = false;
 
     try {
-      await snapshot.writeAsBytes(bytes, flush: true);
       final verification = await databaseFactory.openDatabase(
         snapshot.path,
         options: OpenDatabaseOptions(readOnly: true),
@@ -247,10 +265,21 @@ class DatabaseBackupService {
       attached = true;
 
       await database.transaction((transaction) async {
-        final locks = await transaction.rawQuery(
-          'SELECT COUNT(*) AS count FROM production_sync_locks',
+        final now = DateTime.now().toUtc();
+        bool isActiveLease(Map<String, Object?> row) {
+          final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+          // Unknown timestamps fail closed, matching sync-lock acquisition.
+          return acquiredAt == null ||
+              now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
+        }
+
+        final globalLocks = await transaction.query(
+          'production_global_sync_lock',
+          where: 'id = 1',
+          limit: 1,
         );
-        if ((locks.single['count'] as int? ?? 0) > 0) {
+        final recordLocks = await transaction.query('production_sync_locks');
+        if (globalLocks.any(isActiveLease) || recordLocks.any(isActiveLease)) {
           throw StateError(
             'Нельзя восстановить базу во время синхронизации. Дождись завершения отправки документов и повтори импорт.',
           );
@@ -291,14 +320,30 @@ class DatabaseBackupService {
           );
         }
 
-        // A backup can contain abandoned leases from the previous install.
-        // No live lease was present at the start of this transaction.
+        // Never import transient process ownership from a backup. Both lock
+        // tables are cleared even when the snapshot contains stale leases.
         await transaction.delete('production_sync_locks');
+        await transaction.delete('production_global_sync_lock');
       });
     } finally {
       if (attached) {
         await database.execute('DETACH DATABASE restore_source');
       }
+    }
+  }
+
+  /// Compatibility helper for callers that already hold backup bytes.
+  Future<void> restoreBackupBytes(Uint8List bytes) async {
+    if (bytes.isEmpty) {
+      throw const FormatException('Файл резервной копии пуст.');
+    }
+    final temporaryDirectory =
+        await Directory.systemTemp.createTemp('confectioner_restore_');
+    final snapshot = File(p.join(temporaryDirectory.path, 'restore.db'));
+    try {
+      await snapshot.writeAsBytes(bytes, flush: true);
+      await restoreBackupFile(snapshot);
+    } finally {
       if (await temporaryDirectory.exists()) {
         await temporaryDirectory.delete(recursive: true);
       }
