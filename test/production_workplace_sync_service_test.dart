@@ -1389,7 +1389,6 @@ void main() {
         }
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
           createRequests++;
-          print('DEBUG POST before 503 journals: ${await repository.getPendingRemoteOperationJournals()}');
           return jsonResponse(503, '{"message":"Temporary server failure"}');
         }
         throw StateError('Unexpected MoySklad request: $method $uri');
@@ -1402,10 +1401,12 @@ void main() {
     );
 
     final firstAttempt = await sync.syncRecord(recordId);
-    print('DEBUG after first writeoff attempt: ${await repository.getPendingRemoteOperationJournals()}');
-    final firstRecordDebug = (await repository.getRecordById(recordId))!;
-    print('DEBUG writeoff statuses: ${(firstRecordDebug['items'] as List).map((item) => (item as Map)['sync_status']).toList()}');
-    final secondAttempt = await sync.syncRecord(recordId);
+    final restartedSync = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    );
+    final secondAttempt = await restartedSync.syncRecord(recordId);
 
     expect(firstAttempt.success, isFalse);
     expect(firstAttempt.retryable, isFalse);
@@ -1427,6 +1428,90 @@ void main() {
       hasLength(2),
     );
   });
+  test('recovers a write-off batch accepted by MoySklad when its response is lost', () async {
+    final recordId = await createWriteoffRecord();
+    final externalCode = await writeoffExternalCode(recordId);
+    var createRequests = 0;
+    var remoteCreated = false;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
+          createRequests++;
+          remoteCreated = true;
+          return jsonResponse(503, '{"message":"Response lost after remote commit"}');
+        }
+        if (method == 'GET' && uri.path.endsWith('/entity/loss')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': remoteCreated
+                ? [{
+                    'id': 'loss-accepted-before-timeout',
+                    'externalCode': externalCode,
+                    'applicable': true,
+                    'meta': {
+                      'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-accepted-before-timeout',
+                      'type': 'loss',
+                      'mediaType': 'application/json',
+                    },
+                  }]
+                : <Map<String, dynamic>>[],
+          }));
+        }
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/loss/loss-accepted-before-timeout/positions')) {
+          return jsonResponse(200, jsonEncode({
+            'rows': [
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-sugar'}},
+                'quantity': 2,
+              },
+              {
+                'assortment': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/product/product-flour'}},
+                'quantity': 3,
+              },
+            ],
+          }));
+        }
+        throw StateError('Unexpected MoySklad request: $method $uri');
+      },
+    );
+
+    final first = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncWriteoffRecord(recordId);
+    expect(first.success, isFalse);
+    expect(createRequests, 1);
+    expect(await repository.getPendingRemoteOperationJournals(), hasLength(2));
+
+    final restarted = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    );
+    final second = await restarted.syncWriteoffRecord(recordId);
+
+    expect(second.success, isTrue);
+    expect(createRequests, 1);
+    final saved = (await repository.getRecordById(recordId))!;
+    final savedItems = (saved['items'] as List).cast<Map>();
+    expect(savedItems.map((item) => item['sync_status']), everyElement('synced'));
+    expect(
+      savedItems.map((item) => item['moysklad_document_id']),
+      everyElement('loss-accepted-before-timeout'),
+    );
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+  });
+
   test('recovers a legacy in-flight write-off instead of creating another batch', () async {
     final recordId = await createWriteoffRecord();
     final record = (await repository.getRecordById(recordId))!;
@@ -1499,7 +1584,6 @@ void main() {
       },
     );
 
-    print('DEBUG legacy before sync: ${(await repository.getRecordById(recordId))!['items']}');
     final result = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
@@ -2531,7 +2615,6 @@ void main() {
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
           createRequests++;
-          print('DEBUG processing POST journals: ${await repository.getPendingRemoteOperationJournals()}');
           final payload = Map<String, dynamic>.from((jsonDecode(body!) as List).single as Map);
           expectedExternalCode = payload['externalCode']?.toString();
           return jsonResponse(200, jsonEncode([{
