@@ -166,6 +166,28 @@ void main() {
 
     expect(await repository.tryAcquireGlobalSyncLock('new-owner'), isFalse);
     expect(await repository.renewGlobalSyncLock('unknown-owner'), isTrue);
+
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Неизвестная дата блокировки',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [],
+    );
+    await db.insert('production_sync_locks', {
+      'record_id': recordId,
+      'sync_scope': 'all',
+      'owner_token': 'unknown-record-owner',
+      'acquired_at': 'not-a-date',
+    });
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'new-record-owner',
+      ),
+      isFalse,
+    );
   });
 
   test('automatic queues exclude errors and result-review states', () async {
