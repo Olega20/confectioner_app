@@ -514,6 +514,7 @@ class ProductionWorkplaceSyncService {
     }
     var globalLockAcquired = false;
     var lockAcquired = false;
+    var lockLeaseLost = false;
     final lockOwner =
         '$recordId-${syncScope.storageKey}-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     final globalLockOwner =
@@ -521,11 +522,17 @@ class ProductionWorkplaceSyncService {
     Timer? lockHeartbeat;
     Timer? globalLockHeartbeat;
     try {
-      // The dedicated lock row has no record foreign key, so it serializes
-      // different records and types across foreground and WorkManager isolates.
-      globalLockAcquired =
-          await _repository.tryAcquireGlobalSyncLock(globalLockOwner);
-      if (!globalLockAcquired) {
+      // Acquire both leases in one SQLite transaction. This closes the gap
+      // where a global lock could be held while the record lock was not.
+      final acquired = await _repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: globalLockOwner,
+        recordOwnerToken: lockOwner,
+        syncScope: syncScope.storageKey,
+      );
+      globalLockAcquired = acquired;
+      lockAcquired = acquired;
+      if (!acquired) {
         return const ProductionSyncResult(
           success: false,
           message: 'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
@@ -535,51 +542,42 @@ class ProductionWorkplaceSyncService {
           retryable: false,
         );
       }
-      globalLockHeartbeat = Timer.periodic(
-        const Duration(seconds: 30),
-        (_) {
-          unawaited(() async {
-            try {
-              await _repository.renewGlobalSyncLock(globalLockOwner);
-            } catch (_) {}
-          }());
-        },
-      );
-      lockAcquired = await _repository.tryAcquireSyncLock(
-        recordId,
-        ownerToken: lockOwner,
-        syncScope: syncScope.storageKey,
-      );
-      if (!lockAcquired) {
-        return const ProductionSyncResult(
-          success: false,
-          message: 'Эта работа уже обрабатывается другим процессом. Результат ещё не подтверждён.',
-          sentCount: 0,
-          skippedCount: 1,
-          failedCount: 0,
-          retryable: true,
-        );
-      }
-      // Renew the two-minute lease while this process is alive. If Android
-      // kills the worker, the lease expires quickly instead of blocking sync
-      // recovery for fifteen minutes.
+      // A failed renewal means ownership is no longer proven. Never swallow
+      // it: the operation checks this flag before each remote mutation.
       lockHeartbeat = Timer.periodic(
         const Duration(seconds: 30),
         (_) {
           unawaited(() async {
             try {
-              await _repository.renewSyncLock(
+              final globalRenewed =
+                  await _repository.renewGlobalSyncLock(globalLockOwner);
+              final recordRenewed = await _repository.renewSyncLock(
                 recordId,
                 lockOwner,
                 syncScope: syncScope.storageKey,
               );
-            } catch (_) {
-              // A missed heartbeat is recovered by the lease timeout.
+              if (!globalRenewed || !recordRenewed) {
+                lockLeaseLost = true;
+              }
+            } catch (error, stackTrace) {
+              lockLeaseLost = true;
+              debugPrint('Sync lease heartbeat failed: $error');
+              debugPrintStack(stackTrace: stackTrace);
             }
           }());
         },
       );
-      return await _syncRecordInternal(recordId, syncScope);
+      return await _syncRecordInternal(
+        recordId,
+        syncScope,
+        ensureLease: () {
+          if (lockLeaseLost) {
+            throw StateError(
+              'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
+            );
+          }
+        },
+      );
     } finally {
       lockHeartbeat?.cancel();
       globalLockHeartbeat?.cancel();
@@ -602,8 +600,10 @@ class ProductionWorkplaceSyncService {
 
   Future<ProductionSyncResult> _syncRecordInternal(
     int recordId,
-    ProductionSyncScope syncScope,
-  ) async {
+    ProductionSyncScope syncScope, {
+    required void Function() ensureLease,
+  }) async {
+    ensureLease();
     await _repository.ensureSyncUuidsForUnsentRecord(recordId);
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
