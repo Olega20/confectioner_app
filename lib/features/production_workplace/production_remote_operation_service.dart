@@ -166,8 +166,16 @@ class ProductionRemoteOperationService {
       return await action(ensureLease);
     } finally {
       heartbeat.cancel();
-      await _repository.releaseSyncLock(recordId, recordOwner);
-      await _repository.releaseGlobalSyncLock(globalOwner);
+      try {
+        await _repository.releaseSyncLock(recordId, recordOwner);
+      } catch (error) {
+        debugPrint('Could not release remote record lease: $error');
+      }
+      try {
+        await _repository.releaseGlobalSyncLock(globalOwner);
+      } catch (error) {
+        debugPrint('Could not release remote global lease: $error');
+      }
     }
   }
 
