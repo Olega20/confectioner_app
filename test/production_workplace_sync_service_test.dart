@@ -1389,6 +1389,7 @@ void main() {
         }
         if (method == 'POST' && uri.path.endsWith('/entity/loss')) {
           createRequests++;
+          print('DEBUG POST before 503 journals: ${await repository.getPendingRemoteOperationJournals()}');
           return jsonResponse(503, '{"message":"Temporary server failure"}');
         }
         throw StateError('Unexpected MoySklad request: $method $uri');
@@ -2530,6 +2531,7 @@ void main() {
       }) async {
         if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
           createRequests++;
+          print('DEBUG processing POST journals: ${await repository.getPendingRemoteOperationJournals()}');
           final payload = Map<String, dynamic>.from((jsonDecode(body!) as List).single as Map);
           expectedExternalCode = payload['externalCode']?.toString();
           return jsonResponse(200, jsonEncode([{
