@@ -1007,156 +1007,237 @@ class ProductionWorkplaceSyncService {
     }
 
     if (writeoffBatchEntries.isNotEmpty && !queueStopped) {
+        final createdEntries = <Map<String, dynamic>>[];
+        final freshEntries = <Map<String, dynamic>>[];
+
         for (final entry in writeoffBatchEntries) {
-          for (final itemId in entry['itemIds'] as Set<int>) {
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'sending',
+          final itemIds = entry['itemIds'] as Set<int>;
+          final entryItems = (entry['items'] as List).cast<Map<String, dynamic>>();
+          final externalCode = entry['externalCode'] as String;
+          try {
+            final recovered = await _recoverPendingCreateIfNeeded(
+              recordId: recordId,
+              itemIds: itemIds,
+              itemType: 'writeoff',
+              externalCode: externalCode,
+              payload: Map<String, dynamic>.from(entry['payload'] as Map),
+              previousStatuses: entryItems.map(
+                (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']),
+              ),
             );
-          }
-        }
-        List<Map<String, dynamic>> batchRows = <Map<String, dynamic>>[];
-        try {
-          batchRows = await _api.createLossesBatch(
-            writeoffBatchEntries
-                .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
-                .toList(),
-          );
-        } catch (error) {
-          queueStopped = true;
-          failedCount += writeoffBatchEntries.fold<int>(
-            0,
-            (total, entry) => total + (entry['itemIds'] as Set<int>).length,
-          );
-          for (final entry in writeoffBatchEntries) {
+            if (recovered == null) {
+              freshEntries.add(entry);
+            } else {
+              createdEntries.add({
+                ...entry,
+                'document': recovered,
+                'documentId': _documentId(recovered),
+              });
+            }
+          } catch (error) {
+            queueStopped = true;
+            failedCount += itemIds.length;
             final message = error.toString();
             errors.add('Списание: $message');
-            for (final itemId in entry['itemIds'] as Set<int>) {
+            for (final itemId in itemIds) {
               await _repository.updateRecordItemSyncStatus(
                 itemId: itemId,
                 status: 'error',
                 error: message,
               );
             }
+            break;
           }
         }
 
+        var batchHadCreateFailure = false;
         if (!queueStopped) {
-          final createdEntries = <Map<String, dynamic>>[];
-          var batchHadCreateFailure =
-              batchRows.length != writeoffBatchEntries.length;
-          for (var index = 0; index < writeoffBatchEntries.length; index++) {
-            final entry = writeoffBatchEntries[index];
-            final itemIds = entry['itemIds'] as Set<int>;
-            final row = index < batchRows.length
-                ? batchRows[index]
-                : <String, dynamic>{};
-            final rowErrors = row['errors'];
-            if (rowErrors is List && rowErrors.isNotEmpty) {
-              batchHadCreateFailure = true;
-              failedCount++;
-              final message = rowErrors
-                  .whereType<Map>()
-                  .map((value) => _text(value['error']))
-                  .where((value) => value.isNotEmpty)
-                  .join('; ');
-              final errorText = message.isEmpty
-                  ? 'МойСклад отклонил документ списания в пакетном запросе.'
-                  : message;
-              errors.add('Списание: $errorText');
+          var createRequestAttempted = false;
+          List<Map<String, dynamic>> batchRows = <Map<String, dynamic>>[];
+          try {
+            for (final entry in freshEntries) {
+              final itemIds = entry['itemIds'] as Set<int>;
               for (final itemId in itemIds) {
                 await _repository.updateRecordItemSyncStatus(
                   itemId: itemId,
-                  status: 'error',
-                  error: errorText,
+                  status: 'sending',
                 );
               }
-              continue;
-            }
-            final documentId = _documentId(row);
-            if (documentId.isEmpty) {
-              batchHadCreateFailure = true;
-              failedCount++;
-              const errorText = 'МойСклад не вернул ID документа списания.';
-              errors.add('Списание: $errorText');
-              for (final itemId in itemIds) {
-                await _repository.updateRecordItemSyncStatus(
-                  itemId: itemId,
-                  status: 'error',
-                  error: errorText,
-                );
-              }
-              continue;
-            }
-            for (final itemId in itemIds) {
-              await _repository.updateRecordItemSyncStatus(
-                itemId: itemId,
-                status: 'sending',
-                documentId: documentId,
-                documentHref: _documentHref(row),
-              );
-            }
-            createdEntries.add({
-              ...entry,
-              'document': row,
-              'documentId': documentId,
-            });
-          }
-
-          for (var index = 0; index < createdEntries.length; index++) {
-            final entry = createdEntries[index];
-            final itemIds = entry['itemIds'] as Set<int>;
-            final documentId = entry['documentId'] as String;
-            try {
-              final document = await _ensureDocumentPosted(
+              await _saveSyncOperationJournal(
+                recordId: recordId,
+                itemIds: itemIds,
                 itemType: 'writeoff',
-                documentId: documentId,
-                document: Map<String, dynamic>.from(entry['document'] as Map),
+                action: 'create',
+                externalCode: entry['externalCode'] as String,
+                payload: Map<String, dynamic>.from(entry['payload'] as Map),
               );
-              for (final itemId in itemIds) {
-                await _repository.updateRecordItemSyncStatus(
-                  itemId: itemId,
-                  status: 'synced',
-                  documentId: documentId,
-                  documentHref: _documentHref(document),
-                );
-              }
-              sentCount++;
-              verifiedWriteoffPositionCount += itemIds.length;
-            } catch (error) {
-              queueStopped = true;
-              failedCount += itemIds.length;
+            }
+            if (freshEntries.isNotEmpty) {
+              createRequestAttempted = true;
+              batchRows = await _api.createLossesBatch(
+                freshEntries
+                    .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
+                    .toList(),
+              );
+            }
+          } catch (error) {
+            queueStopped = true;
+            batchHadCreateFailure = true;
+            final definitiveRejection = createRequestAttempted &&
+                error is MoySkladApiException &&
+                error.statusCode != null &&
+                error.statusCode! >= 400 &&
+                error.statusCode! < 500 &&
+                error.statusCode != 429;
+            for (final entry in freshEntries) {
+              final itemIds = entry['itemIds'] as Set<int>;
               final message = error.toString();
               errors.add('Списание: $message');
+              if (definitiveRejection) {
+                await _clearSyncOperationJournal(recordId, itemIds);
+              }
               for (final itemId in itemIds) {
                 await _repository.updateRecordItemSyncStatus(
                   itemId: itemId,
                   status: 'error',
                   error: message,
-                  documentId: documentId,
-                  documentHref: _documentHref(entry['document'] as Map<String, dynamic>),
                 );
               }
-              for (final remaining in createdEntries.skip(index + 1)) {
-                const remainingError =
-                    'Документ списания создан, но очередь остановлена после ошибки предыдущего документа. Нажми «Отправить» ещё раз.';
-                final remainingIds = remaining['itemIds'] as Set<int>;
-                failedCount += remainingIds.length;
-                for (final itemId in remainingIds) {
+            }
+          }
+
+          if (!queueStopped) {
+            batchHadCreateFailure = batchRows.length != freshEntries.length;
+            for (var index = 0; index < freshEntries.length; index++) {
+              final entry = freshEntries[index];
+              final itemIds = entry['itemIds'] as Set<int>;
+              final row = index < batchRows.length
+                  ? batchRows[index]
+                  : <String, dynamic>{};
+              final rowErrors = row['errors'];
+              if (rowErrors is List && rowErrors.isNotEmpty) {
+                batchHadCreateFailure = true;
+                failedCount += itemIds.length;
+                final message = rowErrors
+                    .whereType<Map>()
+                    .map((value) => _text(value['error']))
+                    .where((value) => value.isNotEmpty)
+                    .join('; ');
+                final errorText = message.isEmpty
+                    ? 'МойСклад отклонил документ списания в пакетном запросе.'
+                    : message;
+                errors.add('Списание: $errorText');
+                await _clearSyncOperationJournal(recordId, itemIds);
+                for (final itemId in itemIds) {
                   await _repository.updateRecordItemSyncStatus(
                     itemId: itemId,
                     status: 'error',
-                    error: remainingError,
-                    documentId: remaining['documentId'] as String,
-                    documentHref: _documentHref(remaining['document'] as Map<String, dynamic>),
+                    error: errorText,
+                  );
+                }
+                continue;
+              }
+              final documentId = _documentId(row);
+              if (documentId.isEmpty) {
+                batchHadCreateFailure = true;
+                failedCount += itemIds.length;
+                const errorText = 'МойСклад не вернул ID документа списания.';
+                errors.add('Списание: $errorText');
+                for (final itemId in itemIds) {
+                  await _repository.updateRecordItemSyncStatus(
+                    itemId: itemId,
+                    status: 'error',
+                    error: errorText,
+                  );
+                }
+                continue;
+              }
+              try {
+                for (final itemId in itemIds) {
+                  await _repository.updateRecordItemSyncStatus(
+                    itemId: itemId,
+                    status: 'sending',
+                    documentId: documentId,
+                    documentHref: _documentHref(row),
+                  );
+                }
+                createdEntries.add({
+                  ...entry,
+                  'document': row,
+                  'documentId': documentId,
+                });
+              } catch (error) {
+                batchHadCreateFailure = true;
+                failedCount += itemIds.length;
+                final errorText =
+                    'МойСклад создал документ, но приложение не смогло сохранить его ID: $error';
+                errors.add('Списание: $errorText');
+                for (final itemId in itemIds) {
+                  await _repository.updateRecordItemSyncStatus(
+                    itemId: itemId,
+                    status: 'error',
+                    error: errorText,
                   );
                 }
               }
-              break;
             }
           }
-          if (batchHadCreateFailure) queueStopped = true;
         }
+
+        for (var index = 0; index < createdEntries.length; index++) {
+          final entry = createdEntries[index];
+          final itemIds = entry['itemIds'] as Set<int>;
+          final documentId = entry['documentId'] as String;
+          try {
+            final document = await _ensureDocumentPosted(
+              itemType: 'writeoff',
+              documentId: documentId,
+              document: Map<String, dynamic>.from(entry['document'] as Map),
+            );
+            for (final itemId in itemIds) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'synced',
+                documentId: documentId,
+                documentHref: _documentHref(document),
+              );
+            }
+            await _clearSyncOperationJournal(recordId, itemIds);
+            sentCount++;
+            verifiedWriteoffPositionCount += itemIds.length;
+          } catch (error) {
+            queueStopped = true;
+            failedCount += itemIds.length;
+            final message = error.toString();
+            errors.add('Списание: $message');
+            for (final itemId in itemIds) {
+              await _repository.updateRecordItemSyncStatus(
+                itemId: itemId,
+                status: 'error',
+                error: message,
+                documentId: documentId,
+                documentHref: _documentHref(entry['document'] as Map<String, dynamic>),
+              );
+            }
+            for (final remaining in createdEntries.skip(index + 1)) {
+              const remainingError =
+                  'Документ списания создан, но отправка остановлена после ошибки предыдущего документа. Нажми «Отправить» ещё раз.';
+              final remainingIds = remaining['itemIds'] as Set<int>;
+              failedCount += remainingIds.length;
+              for (final itemId in remainingIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'error',
+                  error: remainingError,
+                  documentId: remaining['documentId'] as String,
+                  documentHref: _documentHref(remaining['document'] as Map<String, dynamic>),
+                );
+              }
+            }
+            break;
+          }
+        }
+        if (batchHadCreateFailure) queueStopped = true;
       }
     }
 
