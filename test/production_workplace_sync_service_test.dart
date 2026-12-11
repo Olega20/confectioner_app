@@ -553,6 +553,75 @@ void main() {
     );
   });
 
+  test('manual sync cannot start while remote item deletion holds the lease', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Параллельное удаление и отправка',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'moysklad_plan_id': 'plan-1',
+          'moysklad_document_id': 'processing-being-deleted',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final item = Map<String, dynamic>.from(
+      (record['items'] as List).single as Map,
+    );
+    final requestStarted = Completer<void>();
+    final releaseResponse = Completer<void>();
+    var postCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' &&
+            uri.path.endsWith('/entity/processing/processing-being-deleted')) {
+          if (!requestStarted.isCompleted) requestStarted.complete();
+          await releaseResponse.future;
+          return jsonResponse(404, '{"message":"Not found"}');
+        }
+        if (method == 'POST') postCount++;
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+    final service = ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    );
+    final deleting = service.deleteRecordItemDocument(
+      recordId: recordId,
+      item: item,
+    );
+    await requestStarted.future;
+
+    final overlappingSync = await service.syncRecord(recordId);
+    expect(overlappingSync.success, isFalse);
+    expect(overlappingSync.skippedCount, 1);
+    expect(overlappingSync.sentCount, 0);
+    expect(postCount, 0);
+
+    releaseResponse.complete();
+    await deleting;
+    expect(await repository.getPendingRemoteOperationJournals(), hasLength(1));
+  });
+
   test('record deletion is blocked while its manual sync lease is active', () async {
     final recordId = await createWriteoffRecord();
     expect(
