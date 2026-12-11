@@ -366,6 +366,7 @@ class ProductionRemoteOperationService {
     } else if (positions.isEmpty) {
       // A previous attempt may have removed the final position but lost the
       // response. Treat the already-empty document as an interrupted delete.
+      ensureLease();
       await _api.deleteLoss(documentId);
       await _markRemoteOperationComplete(
         recordId: recordId,
