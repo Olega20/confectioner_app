@@ -85,9 +85,13 @@ class DatabaseBackupService {
 
   Future<void> deleteBackupFile(File snapshot) async {
     final directory = snapshot.parent;
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
+    if (p.basename(directory.path).startsWith('confectioner_backup_')) {
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+      return;
     }
+    if (await snapshot.exists()) await snapshot.delete();
   }
 
   /// Compatibility helper for callers that explicitly require in-memory bytes.
