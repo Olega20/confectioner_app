@@ -620,6 +620,14 @@ void main() {
     releaseResponse.complete();
     await deleting;
     expect(await repository.getPendingRemoteOperationJournals(), hasLength(1));
+
+    // The remote delete has finished, but the caller has not yet removed the
+    // local item. Its durable journal must still prevent a new sync.
+    final retryBeforeLocalCleanup = await service.syncRecord(recordId);
+    expect(retryBeforeLocalCleanup.success, isFalse);
+    expect(retryBeforeLocalCleanup.queueStopped, isTrue);
+    expect(retryBeforeLocalCleanup.skippedCount, 1);
+    expect(postCount, 0);
   });
 
   test('record deletion is blocked while its manual sync lease is active', () async {
