@@ -520,7 +520,6 @@ class ProductionWorkplaceSyncService {
     final globalLockOwner =
         'global-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     Timer? lockHeartbeat;
-    Timer? globalLockHeartbeat;
     try {
       // Acquire both leases in one SQLite transaction. This closes the gap
       // where a global lock could be held while the record lock was not.
@@ -580,7 +579,6 @@ class ProductionWorkplaceSyncService {
       );
     } finally {
       lockHeartbeat?.cancel();
-      globalLockHeartbeat?.cancel();
       if (lockAcquired) {
         try {
           await _repository.releaseSyncLock(
@@ -841,6 +839,7 @@ class ProductionWorkplaceSyncService {
       List<Map<String, dynamic>> batchRows = <Map<String, dynamic>>[];
       try {
         if (productionBatchEntries.isNotEmpty) {
+          ensureLease();
           batchRows = await _api.createProcessingsBatch(
             productionBatchEntries
               .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
@@ -1160,6 +1159,7 @@ class ProductionWorkplaceSyncService {
         List<Map<String, dynamic>> batchRows = <Map<String, dynamic>>[];
         try {
           if (writeoffBatchEntries.isNotEmpty) {
+            ensureLease();
             batchRows = await _api.createLossesBatch(
               writeoffBatchEntries
                 .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
@@ -1532,11 +1532,13 @@ class ProductionWorkplaceSyncService {
             );
             if (existing['applicable'] == true) {
               groupedDocumentMutationAttempted = true;
+              ensureLease();
               await _api.unpostLoss(linkedId);
             }
             final existingName = _text(existing['name']);
             if (existingName.isNotEmpty) groupedPayload['name'] = existingName;
             groupedDocumentMutationAttempted = true;
+            ensureLease();
             document = await _api.updateLoss(
               documentId: linkedId,
               payload: groupedPayload,
@@ -1619,6 +1621,7 @@ class ProductionWorkplaceSyncService {
               payload: groupedPayload,
             );
             groupedCreateAttempted = true;
+            ensureLease();
             final created = await _api.createLoss(groupedPayload);
             final createdId = _documentId(created);
             if (createdId.isEmpty) {
@@ -1854,14 +1857,17 @@ class ProductionWorkplaceSyncService {
           if (existing['applicable'] == true) {
             documentMutationAttempted = true;
             if (itemType == 'writeoff') {
+              ensureLease();
               await _api.unpostLoss(linkedDocumentId);
             } else {
+              ensureLease();
               await _api.unpostProcessing(linkedDocumentId);
             }
           }
           final existingName = _text(existing['name']);
           if (existingName.isNotEmpty) payload['name'] = existingName;
           documentMutationAttempted = true;
+          ensureLease();
           document = itemType == 'writeoff'
               ? await _api.updateLoss(
                   documentId: linkedDocumentId,
@@ -1912,6 +1918,7 @@ class ProductionWorkplaceSyncService {
               payload: payload,
             );
             createAttempted = true;
+            ensureLease();
             final created = itemType == 'writeoff'
                 ? await _api.createLoss(payload)
                 : await _api.createProcessing(payload);
