@@ -1369,7 +1369,7 @@ void main() {
     );
   });
 
-  test('manual resend issues one new batch after an ambiguous server failure', () async {
+  test('does not repeat a batch POST when the previous result is ambiguous', () async {
     final recordId = await createWriteoffRecord();
     var createRequests = 0;
 
@@ -1407,7 +1407,7 @@ void main() {
     expect(firstAttempt.retryable, isFalse);
     expect(secondAttempt.success, isFalse);
     expect(secondAttempt.retryable, isFalse);
-    expect(createRequests, 2);
+    expect(createRequests, 1);
     final record = await repository.getRecordById(recordId);
     expect(
       (record!['items'] as List)
@@ -1415,8 +1415,15 @@ void main() {
           .map((item) => item['sync_status']),
       everyElement('error'),
     );
+    final journals = await repository.getPendingRemoteOperationJournals();
+    expect(
+      journals.where((operation) =>
+          operation['record_id'] == recordId &&
+          operation['action'] == 'create'),
+      hasLength(2),
+    );
   });
-  test('manual send treats a legacy in-flight write-off as a new batch', () async {
+  test('recovers a legacy in-flight write-off instead of creating another batch', () async {
     final recordId = await createWriteoffRecord();
     final record = (await repository.getRecordById(recordId))!;
     final items = (record['items'] as List).cast<Map>();
@@ -1496,7 +1503,7 @@ void main() {
 
     expect(result.success, isTrue);
     expect(result.sentCount, 1);
-    expect(createRequests, 1);
+    expect(createRequests, 0);
     final recovered = (await repository.getRecordById(recordId))!;
     expect(
       (recovered['items'] as List)
@@ -2431,7 +2438,11 @@ void main() {
             (jsonDecode(body!) as List).single as Map,
           );
           sentMoment = payload['moment']?.toString();
-          expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+          final journals = await repository.getPendingRemoteOperationJournals();
+          expect(journals, hasLength(1));
+          expect(journals.single['action'], 'create');
+          expect(journals.single['phase'], 'request_sent');
+          expect(journals.single['payload_snapshot'], isA<Map>());
           return jsonResponse(200, jsonEncode([
             {
               'id': 'processing-edited-date',
@@ -2473,7 +2484,7 @@ void main() {
   });
 
 
-  test('manual resend creates a new batch if returned document ID could not be persisted', () async {
+  test('recovers a created document if its returned ID could not be persisted', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'production',
@@ -2562,15 +2573,15 @@ void main() {
     expect(firstItem['moysklad_document_id'], isNull);
     expect(
       (await guardedRepository.getPendingRemoteOperationJournals()),
-      isEmpty,
+      hasLength(1),
     );
 
     final second = await service.syncProductionRecord(recordId);
     final afterSecond = (await guardedRepository.getRecordById(recordId))!;
     final secondItem = ((afterSecond['items'] as List).single as Map);
     expect(second.success, isTrue);
-    expect(createRequests, 2);
-    expect(recoverySearches, 0);
+    expect(createRequests, 1);
+    expect(recoverySearches, 1);
     expect(secondItem['sync_status'], 'synced');
     expect(secondItem['moysklad_document_id'], 'processing-id-persist-failed');
     expect(await guardedRepository.getPendingRemoteOperationJournals(), isEmpty);
