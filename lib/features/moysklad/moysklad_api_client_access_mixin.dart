@@ -13,6 +13,4 @@ mixin MoySkladApiClientAccessMixin {
     String path, {
     int pageSize = 100,
   }) => _apiClient._getRows(path, pageSize: pageSize);
-
-  String get _baseUrl => _apiClient._baseUrl;
 }
