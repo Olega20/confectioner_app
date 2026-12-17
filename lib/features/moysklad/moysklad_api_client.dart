@@ -327,7 +327,7 @@ class MoySkladApiClient {
         HttpHeaders.authorizationHeader: 'Bearer $token',
         HttpHeaders.acceptHeader: 'application/json;charset=utf-8',
         HttpHeaders.acceptEncodingHeader: 'gzip',
-        HttpHeaders.userAgentHeader: 'Otchety Lerua Android app',
+        HttpHeaders.userAgentHeader: 'Confectioner Workplace Android app',
       };
       // MoySklad validates Content-Type on body-less write actions too.
       if (requestBody != null || method != 'GET') {
@@ -1399,8 +1399,8 @@ class MoySkladApiClient {
     final organization = await _requireDefaultOrganizationMeta();
     final payload = <String, dynamic>{
       'description': writeOff
-          ? 'Черновик приложения «Отчёты Леруа» для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
-          : 'Черновик приложения «Отчёты Леруа» для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
+          ? 'Черновик приложения «Рабочее место кондитера» для обнуления положительных остатков по складу и ячейкам. Проверь позиции и проведи вручную.'
+          : 'Черновик приложения «Рабочее место кондитера» для обнуления отрицательных остатков по складу и ячейкам. Проверь позиции и проведи вручную.',
       'applicable': false,
       'store': {'meta': storeMeta},
       'positions': positions,
@@ -1477,8 +1477,8 @@ class MoySkladApiClient {
 
     final isCorrection = nameSuffix.toLowerCase().contains('отрицательных');
     final description = isCorrection
-        ? 'Корректирующий черновик приложения «Отчёты Леруа»: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
-        : 'Черновик создан приложением «Отчёты Леруа» для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
+        ? 'Корректирующий черновик приложения «Рабочее место кондитера»: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
+        : 'Черновик создан приложением «Рабочее место кондитера» для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
     final organization = await _requireDefaultOrganizationMeta();
     final response = await _request('/entity/move', method: 'POST', requestBody: {
       'description': description,
