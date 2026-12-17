@@ -151,7 +151,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     try {
       await _syncService.syncRecord(recordId);
     } catch (_) {
-      // The record remains queued and can be retried from the calendar.
+      // The local record remains pending and can be sent manually from the calendar.
     }
     try {
       await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
@@ -314,7 +314,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
           builder: (context) => AlertDialog(
             title: const Text('Сохранить изменения?'),
             content: const Text(
-              'Изменения сохранены. Приложение обновит уже отправленные работы и добавит новые позиции. Повторные записи создаваться не будут.',
+              'Изменения сохранены локально. «Отправить сейчас» выполнит ручную отправку. '
+              '«Позже» оставит запись в календаре без фоновой отправки.',
             ),
             actions: [
               TextButton(
@@ -328,17 +329,6 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
             ],
           ),
         );
-        // Queue every saved edit, including when the user chooses
-        // "Later". The network-constrained one-off task waits for connectivity,
-        // while the periodic worker remains the durable fallback after reboot.
-        try {
-          await ProductionWorkplaceNotifications.instance
-              .initializeBackgroundTasks();
-          await ProductionWorkplaceNotifications.instance.enqueueSyncAll();
-        } catch (_) {
-          // The local edit is already durable; foreground/periodic recovery
-          // remains available if one-off scheduling is temporarily unavailable.
-        }
         if (send == true && mounted) {
           // Save first, return to the calendar immediately, and perform the
           // network operation independently from the editor route lifecycle.
