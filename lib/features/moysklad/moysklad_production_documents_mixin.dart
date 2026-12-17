@@ -1,6 +1,6 @@
 part of 'moysklad_api_client.dart';
 
-mixin MoySkladProductionDocumentsMixin on MoySkladApiClient {
+mixin MoySkladProductionDocumentsMixin on MoySkladApiClientAccessMixin {
   Future<Map<String, dynamic>?> findProcessingByExternalCode(
     String externalCode,
   ) async {
