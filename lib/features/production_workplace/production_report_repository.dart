@@ -1,5 +1,3 @@
-import 'package:sqflite/sqflite.dart';
-
 import '../../data/database_helper.dart';
 
 /// Persists report handoff state independently from production records.
