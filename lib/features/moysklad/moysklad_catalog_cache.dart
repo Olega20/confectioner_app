@@ -5,7 +5,7 @@ import '../../data/database_helper.dart';
 /// Owns the bounded SQLite cache for MoySklad catalog snapshots.
 class MoySkladCatalogCache {
   MoySkladCatalogCache({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   final DatabaseHelper _databaseHelper;
 
@@ -28,7 +28,9 @@ class MoySkladCatalogCache {
     for (final row in rows) {
       final rowBytes = utf8.encode(jsonEncode(row)).length;
       if (rowBytes > _catalogCacheChunkMaxBytes) {
-        throw StateError('A single MoySklad catalog row exceeds the local cache chunk limit.');
+        throw StateError(
+          'A single MoySklad catalog row exceeds the local cache chunk limit.',
+        );
       }
       final nextBytes = currentBytes + rowBytes + (current.isEmpty ? 0 : 1);
       if (current.isNotEmpty && nextBytes > _catalogCacheChunkMaxBytes) {
@@ -74,16 +76,13 @@ class MoySkladCatalogCache {
         }
         await batch.commit(noResult: true);
       } else {
-        await txn.insert(
-          'app_settings',
-          {
-            'setting_key': key,
-            'setting_value': jsonEncode({
-              'cached_at': DateTime.now().toUtc().toIso8601String(),
-              'data': value,
-            }),
-          },
-        );
+        await txn.insert('app_settings', {
+          'setting_key': key,
+          'setting_value': jsonEncode({
+            'cached_at': DateTime.now().toUtc().toIso8601String(),
+            'data': value,
+          }),
+        });
       }
 
       // Evict whole catalog snapshots, never individual chunks. The newest
@@ -106,8 +105,8 @@ class MoySkladCatalogCache {
           rootKey,
           () => <String, int>{'bytes': 0, 'newest': 0},
         );
-        group['bytes'] = group['bytes']! +
-            ((row['value_bytes'] as num?)?.toInt() ?? 0);
+        group['bytes'] =
+            group['bytes']! + ((row['value_bytes'] as num?)?.toInt() ?? 0);
         final rowId = (row['cache_rowid'] as num?)?.toInt() ?? 0;
         if (rowId > group['newest']!) group['newest'] = rowId;
       }
@@ -157,16 +156,15 @@ class MoySkladCatalogCache {
     // through SQLite substr() so old installations can migrate without
     // materializing an oversized value in Android's CursorWindow.
     final buffer = StringBuffer();
-    for (var offset = 0; offset < characterCount;
-        offset += _catalogCacheReadChunkCharacters) {
+    for (
+      var offset = 0;
+      offset < characterCount;
+      offset += _catalogCacheReadChunkCharacters
+    ) {
       final rows = await db.rawQuery(
         'SELECT substr(setting_value, ?, ?) AS part '
         'FROM app_settings WHERE setting_key = ?',
-        [
-          offset + 1,
-          _catalogCacheReadChunkCharacters,
-          key,
-        ],
+        [offset + 1, _catalogCacheReadChunkCharacters, key],
       );
       if (rows.isEmpty) return null;
       buffer.write(rows.single['part']?.toString() ?? '');
@@ -191,8 +189,7 @@ class MoySkladCatalogCache {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
 
-      if (decoded['format'] == 2 &&
-          decoded['data_type'] == 'list_chunks') {
+      if (decoded['format'] == 2 && decoded['data_type'] == 'list_chunks') {
         final chunkCount = decoded['chunk_count'];
         if (chunkCount is! int || chunkCount < 0) return null;
         final result = <dynamic>[];
