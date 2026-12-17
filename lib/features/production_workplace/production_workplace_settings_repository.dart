@@ -7,7 +7,7 @@ import '../../data/database_helper.dart';
 /// Persists workplace profile and key/value configuration in app_settings.
 class ProductionWorkplaceSettingsRepository {
   ProductionWorkplaceSettingsRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   final DatabaseHelper _databaseHelper;
 
@@ -34,14 +34,10 @@ class ProductionWorkplaceSettingsRepository {
 
   Future<void> saveProfile(Map<String, dynamic> profile) async {
     final db = await _databaseHelper.database;
-    await db.insert(
-      'app_settings',
-      {
-        'setting_key': profileSettingKey,
-        'setting_value': jsonEncode(profile),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('app_settings', {
+      'setting_key': profileSettingKey,
+      'setting_value': jsonEncode(profile),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<String?> loadSetting(String key) async {
@@ -75,11 +71,10 @@ class ProductionWorkplaceSettingsRepository {
 
   Future<void> saveSetting(String key, String value) async {
     final db = await _databaseHelper.database;
-    await db.insert(
-      'app_settings',
-      {'setting_key': key, 'setting_value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('app_settings', {
+      'setting_key': key,
+      'setting_value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Atomically persists a related set of app settings.
@@ -89,18 +84,18 @@ class ProductionWorkplaceSettingsRepository {
     await db.transaction((txn) async {
       final batch = txn.batch();
       for (final entry in settings.entries) {
-        batch.insert(
-          'app_settings',
-          {'setting_key': entry.key, 'setting_value': entry.value},
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('app_settings', {
+          'setting_key': entry.key,
+          'setting_value': entry.value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await batch.commit(noResult: true);
     });
   }
 
   String employeeProfileKey(Map<String, dynamic> profile) {
-    final firstName = profile['firstName']?.toString().trim().toLowerCase() ?? '';
+    final firstName =
+        profile['firstName']?.toString().trim().toLowerCase() ?? '';
     final lastName = profile['lastName']?.toString().trim().toLowerCase() ?? '';
     final role = profile['role']?.toString().trim().toLowerCase() ?? '';
     return [firstName, lastName, role].join('|');
@@ -109,7 +104,8 @@ class ProductionWorkplaceSettingsRepository {
   Future<Map<String, dynamic>> loadEmployeeTechCardConfigs(
     String employeeKey,
   ) async {
-    final key = 'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
+    final key =
+        'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
     final raw = await loadSetting(key);
     if (raw == null || raw.isEmpty) return <String, dynamic>{};
     try {
@@ -123,7 +119,7 @@ class ProductionWorkplaceSettingsRepository {
     String employeeKey,
     Map<String, dynamic> configs,
   ) async {
-    final key = 'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
+    final key =
+        'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
     await saveSetting(key, jsonEncode(configs));
   }
-}
