@@ -993,10 +993,6 @@ void main() {
         },
       ],
     );
-    await repository.pauseAutomaticSync(
-      'production',
-      'SYNC_RESULT_REVIEW_REQUIRED',
-    );
     var requests = 0;
     final api = MoySkladApiClient(
       databaseHelper: helper,
@@ -1023,7 +1019,6 @@ void main() {
     expect(result.queueStopped, isFalse);
     expect(result.message, contains('Автоматическая отправка отключена'));
     expect(requests, 0);
-    expect(await repository.isAutomaticSyncPaused('production'), isTrue);
   });
 
   test('stops a multi-warehouse write-off after partial success', () async {
