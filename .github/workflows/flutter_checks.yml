@@ -46,4 +46,4 @@ jobs:
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
       - name: Run unit and database tests
-        run: flutter test --reporter expanded --timeout 30s
+        run: flutter test --reporter expanded --timeout=30s
