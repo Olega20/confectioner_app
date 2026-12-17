@@ -10,6 +10,7 @@ import 'production_entry_quantity_validator.dart';
 import 'production_entry_quantity_form.dart';
 import 'production_entry_record_payload_builder.dart';
 import 'production_entry_save_coordinator.dart';
+import 'production_entry_manual_send_coordinator.dart';
 import 'production_workplace_notifications.dart';
 import '../../widgets/quantity_keyboard.dart';
 import 'production_template_editor_page.dart';
@@ -805,19 +806,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
 
       if (sendNow == true && mounted) {
-        var sentCount = 0;
-        final failures = <String>[];
-        for (final recordId in recordIds) {
-          try {
-            final result = _isWriteoff
-                ? await _syncService.syncWriteoffRecord(recordId)
-                : await _syncService.syncProductionRecord(recordId);
-            sentCount += result.sentCount;
-            if (!result.success) failures.add(result.message);
-          } catch (error) {
-            failures.add(error.toString());
-          }
-        }
+        final sendResult = await ProductionEntryManualSendCoordinator().send(
+          recordIds: recordIds,
+          sendRecord: (recordId) => _isWriteoff
+              ? _syncService.syncWriteoffRecord(recordId)
+              : _syncService.syncProductionRecord(recordId),
+        );
+        final sentCount = sendResult.sentCount;
+        final failures = sendResult.failures;
 
         if (!mounted) return;
         final summary = failures.isEmpty
