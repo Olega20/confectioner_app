@@ -197,11 +197,11 @@ class _ProductionRemoteJournalDiagnosticsPageState
                               color: _syncStopped ? Theme.of(context).colorScheme.error : null,
                             ),
                             title: Text(_syncStopped
-                                ? 'Все отправки остановлены'
-                                : 'Синхронизация разрешена'),
+                                ? 'Ручные отправки остановлены'
+                                : 'Ручная отправка разрешена'),
                             subtitle: Text(_syncStopped
-                                ? 'Ручные и фоновые отправки заблокированы'
-                                : 'Ручная и фоновая синхронизация работают по правилам очереди'),
+                                ? 'Новые ручные отправки заблокированы. Восстановление маркеров не создаёт документы.'
+                                : 'Документы отправляются только по явной команде пользователя.'),
                           ),
                           if (_syncStopped)
                             FilledButton.icon(
