@@ -129,4 +129,4 @@ Widget test `Application opens the confectioner workplace` учитывает н
 - `production_entry_manual_send_coordinator_test.dart`: последовательная отправка уникальных ID, продолжение после частичного отказа и обработка исключений транспортного уровня.
 - Проверить, что старые WorkManager send tasks отменяются при запуске, а reminder tasks продолжают показывать напоминания и открывать календарь.
 - Проверить, что после неоднозначного сетевого ответа manual retry сначала сверяет durable journal/externalCode/remote ID и не создаёт дубликат.
-- Проверить `ProductionWorkplaceSettingsRepository`, `ProductionTemplateRepository`, `ProductionSyncLockRepository`, `ProductionReportRepository`, `ProductionWorkplaceDiagnosticsRepository` и `MoySkladCatalogCache` через существующие тесты фасада и API client.
+- Проверить `ProductionWorkplaceSettingsRepository`, `ProductionTemplateRepository`, `ProductionSyncLockRepository`, `ProductionReportRepository`, `ProductionWorkplaceDiagnosticsRepository`, `MoySkladCatalogCache` и доменные mixins API-клиента через существующие тесты фасада и API client.
