@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
