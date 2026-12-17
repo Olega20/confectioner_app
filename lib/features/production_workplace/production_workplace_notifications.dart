@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -115,10 +113,6 @@ class ProductionWorkplaceNotifications {
   }
 
   void _onNotificationResponse(NotificationResponse response) {
-    if (response.actionId == 'sync_all') {
-      _openCalendarFromPayload('open_calendar');
-      return;
-    }
     if (response.actionId == 'open_calendar' ||
         response.payload?.startsWith('open_calendar') == true ||
         response.actionId == null) {
