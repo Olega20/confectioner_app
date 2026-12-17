@@ -24,9 +24,9 @@ git pull --ff-only origin ai/batch-development
 Выполнять из `confectioner_app_ai`, по одной команде и проверять полный вывод:
 
 ~~~powershell
-flutter pub get
-flutter analyze
-flutter test --reporter expanded --timeout 30s
+flutter pub get --enforce-lockfile
+flutter analyze --no-fatal-infos
+flutter test --reporter expanded --timeout=30s
 ~~~
 
 Для проверки Android-сборки:
@@ -72,9 +72,8 @@ git status --short --branch
 git pull --ff-only origin ai/batch-development
 ```
 
-GitHub Actions выполняет `flutter pub get`, `flutter analyze --no-fatal-infos`, полный `flutter test --reporter expanded --timeout 30s`, сборку debug APK и загрузку артефакта. Отдельная job собирает signed release APK, если настроены необходимые GitHub Secrets. Проверяй завершённый workflow и SHA коммита, а не только отдельный зелёный шаг.
+GitHub Actions — единственное место для обязательных анализа и тестов: `flutter pub get --enforce-lockfile`, OSV-Scanner, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout=30s`. Job ограничен 20 минутами. В CI APK не собирается. Проверяй завершённый workflow и SHA коммита, а не только отдельный зелёный шаг.
 
-- Debug artifact: `confectioner-app-debug-apk`.
-- Signed release artifact: `confectioner-app-release-signed` (только если release job реально выполнилась).
+Release APK собирается через подключённый компьютер только после успешного CI. После сборки APK загружается в GitHub и публикуется ссылка на скачивание.
 
 Перед установкой APK поверх приложения сравни applicationId и сертификат подписи. Не удаляй приложение и не очищай данные ради установки несовместимой сборки.
