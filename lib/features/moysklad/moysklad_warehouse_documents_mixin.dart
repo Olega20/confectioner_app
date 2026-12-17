@@ -1,6 +1,6 @@
 part of 'moysklad_api_client.dart';
 
-mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClient {
+mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClientAccessMixin {
   Future<Map<String, dynamic>> createDraftSlotBalanceDocument({
     required Map<String, dynamic> store,
     required List<Map<String, dynamic>> lines,
