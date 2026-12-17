@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared application calendar picker, styled like the calendar on the home screen.
 /// Monday is always the first weekday.
