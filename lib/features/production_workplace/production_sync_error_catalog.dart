@@ -120,6 +120,6 @@ class ProductionSyncError {
         'message': message,
         'kind': kind.name,
         'stage': stage,
-        if (technicalDetails != null) 'technical_details': technicalDetails,
+        ?'technical_details': technicalDetails,
       };
 }
