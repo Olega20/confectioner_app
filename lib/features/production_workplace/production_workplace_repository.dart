@@ -1679,50 +1679,12 @@ class ProductionWorkplaceRepository {
     });
   }
 
-  String _automaticSyncPauseKey(String scope) {
-    if (scope != 'production' && scope != 'writeoff') {
-      throw ArgumentError.value(scope, 'scope', 'Expected production or writeoff');
-    }
-    return 'production_auto_sync_paused_$scope';
-  }
-
-  Future<bool> isAutomaticSyncPaused(String scope) async =>
-      (await loadSetting(_automaticSyncPauseKey(scope))) == 'true';
-
-  Future<void> pauseAutomaticSync(String scope, String reason) async {
-    await saveSettings({
-      _automaticSyncPauseKey(scope): 'true',
-      'production_auto_sync_pause_reason_$scope': reason,
-      'production_auto_sync_paused_at_$scope': _now(),
-    });
-  }
-
-  Future<void> resumeAutomaticSync(String scope) async {
-    await saveSettings({
-      _automaticSyncPauseKey(scope): 'false',
-      'production_auto_sync_pause_reason_$scope': '',
-    });
-  }
-
-  Future<void> resumeAllAutomaticSync() async {
-    await saveSettings({
-      _automaticSyncPauseKey('production'): 'false',
-      _automaticSyncPauseKey('writeoff'): 'false',
-      'production_auto_sync_pause_reason_production': '',
-      'production_auto_sync_pause_reason_writeoff': '',
-    });
-  }
-
   /// Re-enables queues only after an explicit operator review.
   Future<void> resumeSyncAfterReview() async {
     await saveSettings({
       syncEmergencyStopSettingKey: 'false',
       'production_sync_emergency_stop_reason': '',
       'production_sync_resumed_at': _now(),
-      _automaticSyncPauseKey('production'): 'false',
-      _automaticSyncPauseKey('writeoff'): 'false',
-      'production_auto_sync_pause_reason_production': '',
-      'production_auto_sync_pause_reason_writeoff': '',
     });
   }
 
