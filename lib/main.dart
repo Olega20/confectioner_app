@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app_navigation.dart';
 import 'app_theme.dart';
@@ -70,11 +69,7 @@ class ConfectionerApp extends StatelessWidget {
           : ThemeMode.light,
       locale: const Locale('ru', 'RU'),
       supportedLocales: const [Locale('ru', 'RU')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: buildAppTheme(
         darkMode: themeController.darkMode ?? false,
         accentColor: themeController.accentColor,
