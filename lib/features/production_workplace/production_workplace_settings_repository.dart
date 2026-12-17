@@ -123,3 +123,4 @@ class ProductionWorkplaceSettingsRepository {
         'production_employee_techcard_configs_${base64Url.encode(utf8.encode(employeeKey))}';
     await saveSetting(key, jsonEncode(configs));
   }
+}
