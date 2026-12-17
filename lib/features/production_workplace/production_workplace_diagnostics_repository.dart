@@ -83,14 +83,19 @@ class ProductionWorkplaceDiagnosticsRepository {
     required int itemId,
     required Map<String, dynamic> operation,
   }) async {
-    await saveSetting(
-      remoteOperationJournalKey(recordId, itemId),
-      jsonEncode({
-        ...operation,
-        'record_id': recordId,
-        'item_id': itemId,
-        'updated_at': _now(),
-      }),
+    final db = await _databaseHelper.database;
+    await db.insert(
+      'app_settings',
+      {
+        'setting_key': remoteOperationJournalKey(recordId, itemId),
+        'setting_value': jsonEncode({
+          ...operation,
+          'record_id': recordId,
+          'item_id': itemId,
+          'updated_at': _now(),
+        }),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 
