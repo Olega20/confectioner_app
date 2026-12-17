@@ -135,3 +135,4 @@ class ProductionWorkplaceDiagnosticsRepository {
       whereArgs: [remoteOperationJournalKey(recordId, itemId)],
     );
   }
+}
