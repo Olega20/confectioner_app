@@ -37,7 +37,12 @@ jobs:
           channel: stable
           cache: true
       - name: Install dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
+      - name: Scan locked dependencies for known vulnerabilities
+        uses: google/osv-scanner-action/osv-scanner-action@0e457b42d0120153c352875e9b758b1e5c58c7e5
+        with:
+          scan-args: |-
+            --lockfile=./pubspec.lock
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos
       - name: Run unit and database tests
