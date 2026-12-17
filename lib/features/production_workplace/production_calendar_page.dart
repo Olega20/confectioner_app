@@ -60,8 +60,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   String? _error;
   List<Map<String, dynamic>> _records = [];
   final Set<int> _syncingRecordIds = <int>{};
-  final Set<String> _resumeAttemptedQueueKeys = <String>{};
-  final Map<String, DateTime> _resumeRetryAfter = <String, DateTime>{};
   bool _sendingDayReport = false;
   bool _initialRecordOpened = false;
   Timer? _statusRefreshTimer;
@@ -166,78 +164,12 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
       if (changed && mounted) setState(() => _records = visibleLatest);
-      _resumeInterruptedSyncs(latest);
       unawaited(_checkTrashedDocuments(visibleLatest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
     } finally {
       _statusRefreshInProgress = false;
     }
-  }
-
-  void _resumeInterruptedSyncs(
-    List<Map<String, dynamic>> records,
-  ) {
-    for (final record in records) {
-      final recordId = record['id'] as int?;
-      if (recordId == null) continue;
-      final items = (record['items'] as List? ?? const []);
-      for (final scope in const ['production', 'writeoff']) {
-        final queueItems = items.where((item) {
-          if (item is! Map) return false;
-          return scope == 'writeoff'
-              ? item['item_type']?.toString() == 'writeoff'
-              : item['item_type']?.toString() != 'writeoff';
-        });
-        // Only interrupted transport phases are eligible for silent
-        // recovery. pending_check means an operator must verify the remote
-        // result before any further action.
-        final needsResume = queueItems.any((item) {
-          if (item is! Map) return false;
-          final status =
-              ProductionItemSyncStatus.fromStorage(item['sync_status']);
-          return status == ProductionItemSyncStatus.sending ||
-              status == ProductionItemSyncStatus.checking;
-        });
-        if (!needsResume) continue;
-        final queueKey = '$recordId:$scope';
-        final retryAfter = _resumeRetryAfter[queueKey];
-        if (_resumeAttemptedQueueKeys.contains(queueKey) ||
-            (retryAfter != null && DateTime.now().isBefore(retryAfter)) ||
-            ProductionWorkplaceSyncService.isRecordSyncing(
-              recordId,
-              syncScope: scope,
-            )) {
-          continue;
-        }
-        _resumeAttemptedQueueKeys.add(queueKey);
-        unawaited(_resumeInterruptedQueue(recordId, scope));
-      }
-    }
-  }
-
-  Future<void> _resumeInterruptedQueue(int recordId, String scope) async {
-    var retryNeeded = false;
-    final queueKey = '$recordId:$scope';
-    try {
-      final result = scope == 'writeoff'
-          ? await _syncService.syncWriteoffRecord(recordId, automatic: true)
-          : await _syncService.syncProductionRecord(recordId, automatic: true);
-      retryNeeded = !result.success &&
-          !result.queueStopped &&
-          !result.emergencyStopped;
-    } catch (_) {
-      retryNeeded = true;
-    } finally {
-      _resumeAttemptedQueueKeys.remove(queueKey);
-      if (retryNeeded) {
-        _resumeRetryAfter[queueKey] =
-            DateTime.now().add(const Duration(minutes: 1));
-      } else {
-        _resumeRetryAfter.remove(queueKey);
-      }
-    }
-    await _refreshSyncStatuses();
   }
 
   Future<void> _checkTrashedDocuments(
@@ -288,7 +220,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         _historyHasMore = page.length == _historyPageSize;
       });
       if (page.isNotEmpty) {
-        _resumeInterruptedSyncs(page);
         unawaited(_checkTrashedDocuments(page));
       }
     } catch (_) {
@@ -320,7 +251,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         _historyHasMore = false;
         _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
       }
-      _resumeInterruptedSyncs(_records);
     } catch (error) {
       _error = error.toString();
     } finally {
