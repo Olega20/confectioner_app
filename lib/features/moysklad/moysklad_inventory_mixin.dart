@@ -1,6 +1,6 @@
 part of 'moysklad_api_client.dart';
 
-mixin MoySkladInventoryMixin on MoySkladApiClient {
+mixin MoySkladInventoryMixin on MoySkladApiClientAccessMixin {
   Future<Map<String, dynamic>> createInventoryForProducts({
     required String storeId,
     required String organizationId,
