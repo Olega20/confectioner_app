@@ -60,29 +60,31 @@ class ConfectionerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: themeController,
-        builder: (context, _) => MaterialApp(
-          title: 'Рабочее место кондитера',
-          navigatorKey: appNavigatorKey,
-          debugShowCheckedModeBanner: false,
-          themeMode: themeController.darkMode == true ? ThemeMode.dark : ThemeMode.light,
-          locale: const Locale('ru', 'RU'),
-          supportedLocales: const [Locale('ru', 'RU')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: buildAppTheme(
-            darkMode: themeController.darkMode ?? false,
-            accentColor: themeController.accentColor,
-          ),
-          home: ProductionWorkplacePage(themeController: themeController),
-          builder: (context, child) => ApiConnectionIndicatorOverlay(
-            child: child ?? const SizedBox.shrink(),
-          ),
-        ),
-      );
+    animation: themeController,
+    builder: (context, _) => MaterialApp(
+      title: 'Рабочее место кондитера',
+      navigatorKey: appNavigatorKey,
+      debugShowCheckedModeBanner: false,
+      themeMode: themeController.darkMode == true
+          ? ThemeMode.dark
+          : ThemeMode.light,
+      locale: const Locale('ru', 'RU'),
+      supportedLocales: const [Locale('ru', 'RU')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: buildAppTheme(
+        darkMode: themeController.darkMode ?? false,
+        accentColor: themeController.accentColor,
+      ),
+      home: ProductionWorkplacePage(themeController: themeController),
+      builder: (context, child) => ApiConnectionIndicatorOverlay(
+        child: child ?? const SizedBox.shrink(),
+      ),
+    ),
+  );
 }
 
 void _openCalendarFromNotification(String? payload) {
