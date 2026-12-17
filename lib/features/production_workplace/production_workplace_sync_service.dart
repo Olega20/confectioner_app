@@ -375,19 +375,22 @@ class ProductionWorkplaceSyncService {
     required Map<String, dynamic> payload,
     String? documentId,
   }) async {
+    final operation = <String, dynamic>{
+      'operation': 'sync_document',
+      'action': action,
+      'phase': 'request_sent',
+      'item_type': itemType,
+      'external_code': externalCode,
+      'payload_snapshot': payload,
+    };
+    if (documentId != null) {
+      operation['document_id'] = documentId;
+    }
     for (final itemId in itemIds) {
       await _repository.saveRemoteOperationJournal(
         recordId: recordId,
         itemId: itemId,
-        operation: {
-          'operation': 'sync_document',
-          'action': action,
-          'phase': 'request_sent',
-          'item_type': itemType,
-          'external_code': externalCode,
-          ?'document_id': documentId,
-          'payload_snapshot': payload,
-        },
+        operation: operation,
       );
     }
   }
