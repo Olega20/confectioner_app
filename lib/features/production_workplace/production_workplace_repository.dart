@@ -11,7 +11,8 @@ import 'production_template_repository.dart';
 import 'production_report_repository.dart';
 import 'production_workplace_diagnostics_repository.dart';
 
-export 'production_template_repository.dart' show DuplicateProductionTemplateNameException;
+export 'production_template_repository.dart'
+    show DuplicateProductionTemplateNameException;
 
 /// Local-first storage for the production workplace.
 ///
@@ -19,22 +20,22 @@ export 'production_template_repository.dart' show DuplicateProductionTemplateNam
 /// a reusable template must never rewrite historical production reports.
 class ProductionWorkplaceRepository {
   ProductionWorkplaceRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
-        _settingsRepository = ProductionWorkplaceSettingsRepository(
-          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
-        ),
-        _syncLockRepository = ProductionSyncLockRepository(
-          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
-        ),
-        _templateRepository = ProductionTemplateRepository(
-          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
-        ),
-        _reportRepository = ProductionReportRepository(
-          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
-        ),
-        _diagnosticsRepository = ProductionWorkplaceDiagnosticsRepository(
-          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
-        );
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
+      _settingsRepository = ProductionWorkplaceSettingsRepository(
+        databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+      ),
+      _syncLockRepository = ProductionSyncLockRepository(
+        databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+      ),
+      _templateRepository = ProductionTemplateRepository(
+        databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+      ),
+      _reportRepository = ProductionReportRepository(
+        databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+      ),
+      _diagnosticsRepository = ProductionWorkplaceDiagnosticsRepository(
+        databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+      );
 
   final DatabaseHelper _databaseHelper;
   final ProductionWorkplaceSettingsRepository _settingsRepository;
@@ -53,7 +54,9 @@ class ProductionWorkplaceRepository {
     final bytes = List<int>.generate(16, (_) => random.nextInt(256));
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    final hex = bytes
+        .map((value) => value.toRadixString(16).padLeft(2, '0'))
+        .join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
         '${hex.substring(20, 32)}';
@@ -65,7 +68,8 @@ class ProductionWorkplaceRepository {
   Future<void> saveProfile(Map<String, dynamic> profile) =>
       _settingsRepository.saveProfile(profile);
 
-  Future<String?> loadSetting(String key) => _settingsRepository.loadSetting(key);
+  Future<String?> loadSetting(String key) =>
+      _settingsRepository.loadSetting(key);
 
   Future<Map<String, String>> loadSettings(Iterable<String> keys) =>
       _settingsRepository.loadSettings(keys);
@@ -79,14 +83,14 @@ class ProductionWorkplaceRepository {
   String employeeProfileKey(Map<String, dynamic> profile) =>
       _settingsRepository.employeeProfileKey(profile);
 
-  Future<Map<String, dynamic>> loadEmployeeTechCardConfigs(String employeeKey) =>
-      _settingsRepository.loadEmployeeTechCardConfigs(employeeKey);
+  Future<Map<String, dynamic>> loadEmployeeTechCardConfigs(
+    String employeeKey,
+  ) => _settingsRepository.loadEmployeeTechCardConfigs(employeeKey);
 
   Future<void> saveEmployeeTechCardConfigs(
     String employeeKey,
     Map<String, dynamic> configs,
-  ) =>
-      _settingsRepository.saveEmployeeTechCardConfigs(employeeKey, configs);
+  ) => _settingsRepository.saveEmployeeTechCardConfigs(employeeKey, configs);
   Future<List<Map<String, dynamic>>> getTemplates({String? templateType}) =>
       _templateRepository.getTemplates(templateType: templateType);
 
@@ -96,14 +100,13 @@ class ProductionWorkplaceRepository {
     required String templateType,
     String description = '',
     required List<Map<String, dynamic>> items,
-  }) =>
-      _templateRepository.saveTemplate(
-        id: id,
-        name: name,
-        templateType: templateType,
-        description: description,
-        items: items,
-      );
+  }) => _templateRepository.saveTemplate(
+    id: id,
+    name: name,
+    templateType: templateType,
+    description: description,
+    items: items,
+  );
 
   Future<void> deleteTemplate(int id) => _templateRepository.deleteTemplate(id);
 
@@ -130,10 +133,12 @@ class ProductionWorkplaceRepository {
       }
     }
     return records
-        .map((record) => {
-              ...record,
-              'items': grouped[record['id'] as int] ?? <Map<String, dynamic>>[],
-            })
+        .map(
+          (record) => {
+            ...record,
+            'items': grouped[record['id'] as int] ?? <Map<String, dynamic>>[],
+          },
+        )
         .toList();
   }
 
@@ -165,13 +170,16 @@ class ProductionWorkplaceRepository {
       if (items.isEmpty) return;
       final allDefinitelyUnsent = items.every((item) {
         final status = item['sync_status']?.toString() ?? 'local';
-        final documentId = item['moysklad_document_id']?.toString().trim() ?? '';
+        final documentId =
+            item['moysklad_document_id']?.toString().trim() ?? '';
         return {'local', 'not_required'}.contains(status) && documentId.isEmpty;
       });
       if (!allDefinitelyUnsent) return;
       for (final item in items) {
-        final journalKey =
-            remoteOperationJournalKey(recordId, item['id'] as int);
+        final journalKey = remoteOperationJournalKey(
+          recordId,
+          item['id'] as int,
+        );
         final journals = await txn.query(
           'app_settings',
           columns: ['setting_key'],
@@ -448,8 +456,7 @@ class ProductionWorkplaceRepository {
             lock['acquired_at']?.toString() ?? '',
           );
           return acquiredAt == null ||
-              now.difference(acquiredAt.toUtc()) <
-                  const Duration(minutes: 2);
+              now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
         });
         if (hasActiveSync) {
           throw StateError(
@@ -509,9 +516,11 @@ class ProductionWorkplaceRepository {
         whereArgs: [recordId],
       );
       final hasRemoteLinks = linkedItems.any(
-        (item) => (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
+        (item) =>
+            (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
       );
-      if (hasRemoteLinks && recordRows.single['deletion_state'] != 'remote_deleted') {
+      if (hasRemoteLinks &&
+          recordRows.single['deletion_state'] != 'remote_deleted') {
         throw StateError(
           'Нельзя удалить локальную запись до подтверждения удаления документов МойСклад.',
         );
@@ -551,7 +560,8 @@ class ProductionWorkplaceRepository {
           final decoded = jsonDecode(
             journalRows.single['setting_value']?.toString() ?? '',
           );
-          remoteDeletionConfirmed = decoded is Map &&
+          remoteDeletionConfirmed =
+              decoded is Map &&
               decoded['operation'] == 'delete_item_document' &&
               decoded['phase'] == 'remote_complete';
         } on FormatException {
@@ -600,7 +610,9 @@ class ProductionWorkplaceRepository {
       );
       final now = DateTime.now().toUtc();
       final hasActiveSync = lockRows.any((row) {
-        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        final acquiredAt = DateTime.tryParse(
+          row['acquired_at']?.toString() ?? '',
+        );
         return acquiredAt != null &&
             now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
       });
@@ -644,13 +656,17 @@ class ProductionWorkplaceRepository {
         await txn.update(
           'production_records',
           {
-            'sync_status': remaining.every(
-              (row) => row['sync_status'] == 'synced' ||
-                  row['sync_status'] == 'not_required',
-            )
-                ? (remaining.every((row) => row['sync_status'] == 'not_required')
-                    ? 'not_required'
-                    : 'synced')
+            'sync_status':
+                remaining.every(
+                  (row) =>
+                      row['sync_status'] == 'synced' ||
+                      row['sync_status'] == 'not_required',
+                )
+                ? (remaining.every(
+                        (row) => row['sync_status'] == 'not_required',
+                      )
+                      ? 'not_required'
+                      : 'synced')
                 : 'pending',
             'report_status': 'not_sent',
             'updated_at': _now(),
@@ -702,9 +718,9 @@ class ProductionWorkplaceRepository {
     };
     final pendingCondition = syncScope == 'all'
         ? "sync_status IN ($statuses) OR EXISTS (SELECT 1 FROM production_record_items i "
-            "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses))"
+              "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses))"
         : "EXISTS (SELECT 1 FROM production_record_items i "
-            "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses) $typeClause)";
+              "WHERE i.record_id = production_records.id AND i.sync_status IN ($statuses) $typeClause)";
     final where = "deletion_state = 'active' AND ($pendingCondition)";
     final records = await db.query(
       'production_records',
@@ -726,7 +742,9 @@ class ProductionWorkplaceRepository {
     );
     final now = DateTime.now().toUtc();
     final hasActiveLease = rows.any((row) {
-      final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+      final acquiredAt = DateTime.tryParse(
+        row['acquired_at']?.toString() ?? '',
+      );
       return acquiredAt != null &&
           now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
     });
@@ -749,9 +767,12 @@ class ProductionWorkplaceRepository {
       limit: 1,
     );
     if (records.isEmpty) throw StateError('Локальная запись не найдена.');
-    final deletionState = records.single['deletion_state']?.toString() ?? 'active';
+    final deletionState =
+        records.single['deletion_state']?.toString() ?? 'active';
     if (deletionState.isNotEmpty && deletionState != 'active') {
-      throw StateError('Нельзя редактировать запись, для которой уже начато удаление.');
+      throw StateError(
+        'Нельзя редактировать запись, для которой уже начато удаление.',
+      );
     }
     await _assertRecordNotSyncing(executor, recordId);
   }
@@ -772,8 +793,9 @@ class ProductionWorkplaceRepository {
         whereArgs: [recordId],
         limit: 1,
       );
-      final oldReportStatus =
-          rows.isEmpty ? '' : rows.single['report_status']?.toString() ?? '';
+      final oldReportStatus = rows.isEmpty
+          ? ''
+          : rows.single['report_status']?.toString() ?? '';
       final reportWasShared = const {
         'prepared',
         'handoff_requested',
@@ -806,7 +828,9 @@ class ProductionWorkplaceRepository {
       limit: 1,
     );
     if (rows.isEmpty) return;
-    final current = ProductionItemSyncStatus.fromStorage(rows.single['sync_status']);
+    final current = ProductionItemSyncStatus.fromStorage(
+      rows.single['sync_status'],
+    );
     final next = ProductionItemSyncStatus.fromStorage(nextStatus);
     if (!current.canTransitionTo(next)) {
       current.transitionTo(next);
@@ -918,36 +942,33 @@ class ProductionWorkplaceRepository {
     required String recordOwnerToken,
     String syncScope = 'all',
     Duration staleAfter = const Duration(minutes: 2),
-  }) =>
-      _syncLockRepository.tryAcquireSyncOperationLocks(
-        recordId: recordId,
-        globalOwnerToken: globalOwnerToken,
-        recordOwnerToken: recordOwnerToken,
-        syncScope: syncScope,
-        staleAfter: staleAfter,
-      );
+  }) => _syncLockRepository.tryAcquireSyncOperationLocks(
+    recordId: recordId,
+    globalOwnerToken: globalOwnerToken,
+    recordOwnerToken: recordOwnerToken,
+    syncScope: syncScope,
+    staleAfter: staleAfter,
+  );
 
   Future<bool> tryAcquireGlobalSyncLock(
     String ownerToken, {
     Duration staleAfter = const Duration(minutes: 2),
-  }) =>
-      _syncLockRepository.tryAcquireGlobalSyncLock(
-        ownerToken,
-        staleAfter: staleAfter,
-      );
+  }) => _syncLockRepository.tryAcquireGlobalSyncLock(
+    ownerToken,
+    staleAfter: staleAfter,
+  );
 
   Future<bool> renewSyncOperationLocks({
     required int recordId,
     required String globalOwnerToken,
     required String recordOwnerToken,
     String syncScope = 'all',
-  }) =>
-      _syncLockRepository.renewSyncOperationLocks(
-        recordId: recordId,
-        globalOwnerToken: globalOwnerToken,
-        recordOwnerToken: recordOwnerToken,
-        syncScope: syncScope,
-      );
+  }) => _syncLockRepository.renewSyncOperationLocks(
+    recordId: recordId,
+    globalOwnerToken: globalOwnerToken,
+    recordOwnerToken: recordOwnerToken,
+    syncScope: syncScope,
+  );
 
   Future<bool> renewGlobalSyncLock(String ownerToken) =>
       _syncLockRepository.renewGlobalSyncLock(ownerToken);
@@ -960,35 +981,30 @@ class ProductionWorkplaceRepository {
     required String ownerToken,
     String syncScope = 'all',
     Duration staleAfter = const Duration(minutes: 2),
-  }) =>
-      _syncLockRepository.tryAcquireSyncLock(
-        recordId,
-        ownerToken: ownerToken,
-        syncScope: syncScope,
-        staleAfter: staleAfter,
-      );
+  }) => _syncLockRepository.tryAcquireSyncLock(
+    recordId,
+    ownerToken: ownerToken,
+    syncScope: syncScope,
+    staleAfter: staleAfter,
+  );
 
   Future<bool> renewSyncLock(
     int recordId,
     String ownerToken, {
     String syncScope = 'all',
-  }) =>
-      _syncLockRepository.renewSyncLock(
-        recordId,
-        ownerToken,
-        syncScope: syncScope,
-      );
-
-  Future<void> releaseSyncLock(
+  }) => _syncLockRepository.renewSyncLock(
+    recordId,
+    ownerToken,
+    syncScope: syncScope,
+  );  Future<void> releaseSyncLock(
     int recordId,
     String ownerToken, {
     String syncScope = 'all',
-  }) =>
-      _syncLockRepository.releaseSyncLock(
-        recordId,
-        ownerToken,
-        syncScope: syncScope,
-      );
+  }) => _syncLockRepository.releaseSyncLock(
+    recordId,
+    ownerToken,
+    syncScope: syncScope,
+  );
   Future<void> updateRecordSyncStatus({
     required int recordId,
     required String status,
@@ -1003,7 +1019,9 @@ class ProductionWorkplaceRepository {
         'sync_status': status,
         'sync_error': error,
         ...?(documentId == null ? null : {'moysklad_document_id': documentId}),
-        ...?(documentHref == null ? null : {'moysklad_document_href': documentHref}),
+        ...?(documentHref == null
+            ? null
+            : {'moysklad_document_href': documentHref}),
         'updated_at': _now(),
       },
       where: 'id = ?',
@@ -1024,7 +1042,11 @@ class ProductionWorkplaceRepository {
         whereArgs: [recordId],
       );
       final statuses = rows
-          .map((row) => ProductionItemSyncStatus.fromStorage(row['sync_status'] ?? 'local'))
+          .map(
+            (row) => ProductionItemSyncStatus.fromStorage(
+              row['sync_status'] ?? 'local',
+            ),
+          )
           .toList();
       final errors = rows
           .map((row) => row['sync_error']?.toString().trim() ?? '')
@@ -1033,19 +1055,22 @@ class ProductionWorkplaceRepository {
           .toList();
       final hasError = statuses.any((status) => status.isTerminalFailure);
       final hasPending = statuses.any((status) => status.isIncomplete);
-      final allNotRequired = statuses.isNotEmpty &&
-          statuses.every((status) => status == ProductionItemSyncStatus.notRequired);
+      final allNotRequired =
+          statuses.isNotEmpty &&
+          statuses.every(
+            (status) => status == ProductionItemSyncStatus.notRequired,
+          );
       final status = hasError
           ? ProductionItemSyncStatus.error
           : statuses.contains(ProductionItemSyncStatus.checking)
-              ? ProductionItemSyncStatus.checking
-              : statuses.contains(ProductionItemSyncStatus.sending)
-                  ? ProductionItemSyncStatus.sending
-                  : hasPending
-                      ? ProductionItemSyncStatus.pending
-                      : statuses.isEmpty || allNotRequired
-                          ? ProductionItemSyncStatus.notRequired
-                          : ProductionItemSyncStatus.synced;
+          ? ProductionItemSyncStatus.checking
+          : statuses.contains(ProductionItemSyncStatus.sending)
+          ? ProductionItemSyncStatus.sending
+          : hasPending
+          ? ProductionItemSyncStatus.pending
+          : statuses.isEmpty || allNotRequired
+          ? ProductionItemSyncStatus.notRequired
+          : ProductionItemSyncStatus.synced;
       await txn.update(
         'production_records',
         {
@@ -1075,21 +1100,22 @@ class ProductionWorkplaceRepository {
         nextStatus: status,
       );
       await txn.update(
-      'production_record_items',
-      {
-        'sync_status': status,
-        'sync_error': error,
-        ...?(clearDocumentLink
-            ? {
-                'moysklad_document_id': null,
-                'moysklad_document_href': null,
-              }
-            : null),
-        ...?(documentId == null ? null : {'moysklad_document_id': documentId}),
-        ...?(documentHref == null ? null : {'moysklad_document_href': documentHref}),
-      },
-      where: 'id = ?',
-      whereArgs: [itemId],
+        'production_record_items',
+        {
+          'sync_status': status,
+          'sync_error': error,
+          ...?(clearDocumentLink
+              ? {'moysklad_document_id': null, 'moysklad_document_href': null}
+              : null),
+          ...?(documentId == null
+              ? null
+              : {'moysklad_document_id': documentId}),
+          ...?(documentHref == null
+              ? null
+              : {'moysklad_document_href': documentHref}),
+        },
+        where: 'id = ?',
+        whereArgs: [itemId],
       );
     });
   }
@@ -1099,13 +1125,12 @@ class ProductionWorkplaceRepository {
     required String channel,
     required String recipient,
     required String messageText,
-  }) =>
-      _reportRepository.saveReport(
-        recordId: recordId,
-        channel: channel,
-        recipient: recipient,
-        messageText: messageText,
-      );
+  }) => _reportRepository.saveReport(
+    recordId: recordId,
+    channel: channel,
+    recipient: recipient,
+    messageText: messageText,
+  );
 
   Future<List<Map<String, dynamic>>> getReportsForRecord(int recordId) =>
       _reportRepository.getReportsForRecord(recordId);
@@ -1120,15 +1145,14 @@ class ProductionWorkplaceRepository {
     String? error,
     bool handedOff = false,
     bool confirmedSent = false,
-  }) =>
-      _reportRepository.updateReportStatus(
-        reportId: reportId,
-        recordId: recordId,
-        status: status,
-        error: error,
-        handedOff: handedOff,
-        confirmedSent: confirmedSent,
-      );
+  }) => _reportRepository.updateReportStatus(
+    reportId: reportId,
+    recordId: recordId,
+    status: status,
+    error: error,
+    handedOff: handedOff,
+    confirmedSent: confirmedSent,
+  );
   Future<Map<String, int>> getStatusCounts() =>
       _diagnosticsRepository.getStatusCounts();
 
@@ -1145,12 +1169,11 @@ class ProductionWorkplaceRepository {
     required int recordId,
     required int itemId,
     required Map<String, dynamic> operation,
-  }) =>
-      _diagnosticsRepository.saveRemoteOperationJournal(
-        recordId: recordId,
-        itemId: itemId,
-        operation: operation,
-      );
+  }) => _diagnosticsRepository.saveRemoteOperationJournal(
+    recordId: recordId,
+    itemId: itemId,
+    operation: operation,
+  );
 
   Future<List<Map<String, dynamic>>> getPendingRemoteOperationJournals() =>
       _diagnosticsRepository.getPendingRemoteOperationJournals();
@@ -1158,11 +1181,10 @@ class ProductionWorkplaceRepository {
   Future<void> clearRemoteOperationJournal({
     required int recordId,
     required int itemId,
-  }) =>
-      _diagnosticsRepository.clearRemoteOperationJournal(
-        recordId: recordId,
-        itemId: itemId,
-      );
+  }) => _diagnosticsRepository.clearRemoteOperationJournal(
+    recordId: recordId,
+    itemId: itemId,
+  );
   static const String syncEmergencyStopSettingKey =
       'production_sync_emergency_stopped';
 
@@ -1186,5 +1208,4 @@ class ProductionWorkplaceRepository {
       'production_sync_resumed_at': _now(),
     });
   }
-
 }
