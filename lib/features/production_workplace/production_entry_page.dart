@@ -661,8 +661,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             continue;
           }
           final techCardId = item['moysklad_plan_id']?.toString().trim() ?? '';
-          if (techCardId.isEmpty || duplicates.containsKey(techCardId))
+          if (techCardId.isEmpty || duplicates.containsKey(techCardId)) {
             continue;
+          }
           final previous = await _repository
               .getLatestProductionRecordForTechCard(
                 workDate: _dateKey(_workDate),
@@ -689,8 +690,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               final decoded = jsonDecode(
                 previousItem['config_json']?.toString() ?? '{}',
               );
-              if (decoded is Map)
+              if (decoded is Map) {
                 oldConfig.addAll(Map<String, dynamic>.from(decoded));
+              }
             } catch (_) {}
             final oldMultiplier =
                 (oldConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
