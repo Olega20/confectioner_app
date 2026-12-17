@@ -1448,8 +1448,9 @@ void main() {
               }
               final requestNumber = requests;
               if (requestNumber == 1) {
-                if (!firstRequestStarted.isCompleted)
+                if (!firstRequestStarted.isCompleted) {
                   firstRequestStarted.complete();
+                }
                 await releaseFirst.future;
               }
               activeRequests--;
@@ -2020,8 +2021,9 @@ void main() {
               if (method == 'GET' &&
                   uri.path.endsWith('/entity/loss/loss-first')) {
                 firstGetCount++;
-                if (firstGetCount == 3)
+                if (firstGetCount == 3) {
                   return jsonResponse(404, '{"message":"not found"}');
+                }
                 return jsonResponse(
                   200,
                   jsonEncode({
