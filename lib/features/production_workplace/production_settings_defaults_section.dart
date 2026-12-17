@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../moysklad/moysklad_settings_page.dart';
 import 'production_settings_entity_identity.dart';
