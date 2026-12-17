@@ -11,7 +11,6 @@ import 'production_entry_quantity_form.dart';
 import 'production_entry_record_payload_builder.dart';
 import 'production_entry_save_coordinator.dart';
 import 'production_workplace_notifications.dart';
-import 'production_entry_sync_scheduler.dart';
 import '../../widgets/quantity_keyboard.dart';
 import 'production_template_editor_page.dart';
 import 'production_workplace_repository.dart';
@@ -860,13 +859,6 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-
-  Future<void> _enqueueBackgroundSync(List<int> recordIds) async {
-    await ProductionEntrySyncScheduler(
-      repository: _repository,
-      syncService: _syncService,
-    ).enqueue(recordIds: recordIds, isWriteoff: _isWriteoff);
   }
 
   @override
