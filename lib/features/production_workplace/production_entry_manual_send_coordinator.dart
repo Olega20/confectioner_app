@@ -1,7 +1,8 @@
 import 'production_workplace_sync_service.dart';
 
-typedef ProductionEntryRecordSender =
-    Future<ProductionSyncResult> Function(int recordId);
+typedef ProductionEntryRecordSender = Future<ProductionSyncResult> Function(
+  int recordId,
+);
 
 class ProductionEntryManualSendSummary {
   const ProductionEntryManualSendSummary({
