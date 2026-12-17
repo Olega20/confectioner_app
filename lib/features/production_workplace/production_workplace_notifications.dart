@@ -63,10 +63,6 @@ class ProductionWorkplaceNotifications {
     }
   }
 
-  void startAutoSyncMonitoring() {
-    // Automatic sync monitoring is intentionally disabled.
-  }
-
   Future<void> _initializeNotifications() async {
     if (_notificationsInitialized) return;
     try {
