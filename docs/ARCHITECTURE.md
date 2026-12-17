@@ -146,5 +146,5 @@ the legacy key unchanged so recovery cannot lose an older remote document.
 - Durable remote-operation journal и ProductionRemoteRecoveryLifecycle сохраняются для безопасной сверки неоднозначных удалённых операций и незавершённых удалений. Это восстановление маркеров, а не очередь отправки документов.
 - WorkManager оставлен только для напоминаний. Старый worker отправки и календарный retry-loop удалены.
 - `file_picker` обновлён до 11.0.3 (исправление path traversal); вызовы переведены на статический API v11.
-- `flutter_secure_storage` обновлён до ветки 10.x. `migrateOnAlgorithmChange: true` и прежняя настройка encryptedSharedPreferences обеспечивают переход с v9. Не обновлять сразу до v11: сначала выпустить и запустить приложение на v10, чтобы завершилась миграция существующего токена.
+- `flutter_secure_storage` обновлён до ветки 10.x. `migrateOnAlgorithmChange: true` включает переход со старого алгоритма v9; deprecated `encryptedSharedPreferences` удалён, поскольку в v10 он игнорируется и будет удалён в v11. Не обновлять сразу до v11: сначала выпустить и запустить приложение на v10, чтобы завершилась миграция существующего токена.
 - Lockfile пересобран из актуального pubspec и проверяется в CI с `--enforce-lockfile`.
