@@ -45,7 +45,7 @@ void main() {
         sendRecord: (recordId) async {
           calls.add(recordId);
           if (recordId == 2) {
-            return _result(success: false, message: 'uncertain result');
+            return _result(success: false, message: 'uncertain result', sentCount: 0);
           }
           return _result();
         },
