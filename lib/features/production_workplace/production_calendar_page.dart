@@ -293,7 +293,8 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
     final hasLinkedDocuments = items.any(
-      (item) => (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
+      (item) =>
+          (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
     );
     final confirmed = await showDialog<bool>(
       context: context,
@@ -302,7 +303,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         content: Text(
           hasLinkedDocuments
               ? 'Запись и связанные данные будут удалены. '
-                  'Уже проведённые операции сначала будут отменены.'
+                    'Уже проведённые операции сначала будут отменены.'
               : 'Запись и её локальные отчёты будут удалены из приложения.',
         ),
         actions: [
@@ -369,25 +370,22 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         selectedDate: _selectedDate,
       );
 
-  Future<String> _dayReportText(
-    List<Map<String, dynamic>> records,
-  ) async {
+  Future<String> _dayReportText(List<Map<String, dynamic>> records) async {
     final profile = await _repository.loadProfile();
-    return ProductionCalendarReportComposer.dayText(
-      records,
-      profile: profile,
-    );
+    return ProductionCalendarReportComposer.dayText(records, profile: profile);
   }
 
   Future<void> _sendDayReport() async {
     final records = _records
         .where((record) => record['record_type'] != 'writeoff')
-        .map((record) => {
-              ...record,
-              'items': (record['items'] as List? ?? const [])
-                  .whereType<Map>()
-                  .toList(),
-            })
+        .map(
+          (record) => {
+            ...record,
+            'items': (record['items'] as List? ?? const [])
+                .whereType<Map>()
+                .toList(),
+          },
+        )
         .where((record) => (record['items'] as List).isNotEmpty)
         .toList();
     if (records.isEmpty || _sendingDayReport) return;
@@ -452,7 +450,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Не удалось подготовить отчёт за день: $error')),
+          SnackBar(
+            content: Text('Не удалось подготовить отчёт за день: $error'),
+          ),
         );
       }
     } finally {
@@ -635,7 +635,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     setState(() => _syncingRecordIds.add(recordId));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Отправка запущена в фоне. Новую можно начать после её завершения.'),
+        content: Text(
+          'Отправка запущена в фоне. Новую можно начать после её завершения.',
+        ),
       ),
     );
     // Intentionally not awaited: navigation away from this page does not cancel
@@ -645,7 +647,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _runSyncInBackground(int recordId) async {
     try {
-      final result = await ProductionWorkplaceSyncService().syncRecord(recordId);
+      final result = await ProductionWorkplaceSyncService().syncRecord(
+        recordId,
+      );
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
@@ -656,7 +660,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         SnackBar(
           content: Text(
             result.message +
-                (result.errors.isEmpty ? '' : ' ${result.errors.length} поз. требуют внимания.'),
+                (result.errors.isEmpty
+                    ? ''
+                    : ' ${result.errors.length} поз. требуют внимания.'),
           ),
           duration: const Duration(seconds: 5),
         ),
@@ -669,7 +675,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           .refreshPendingNotification(alert: true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Не удалось завершить отправку. Запись сохранена. Проверь ошибку в журнале перед повторной отправкой.')),
+        SnackBar(
+          content: Text(
+            'Не удалось завершить отправку. Запись сохранена. Проверь ошибку в журнале перед повторной отправкой.',
+          ),
+        ),
       );
     }
   }
@@ -762,8 +772,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final filteredRecords =
-        ProductionCalendarRecordFilter.apply(_records);
+    final filteredRecords = ProductionCalendarRecordFilter.apply(_records);
     final activeRecords = filteredRecords.activeRecords;
     final deletedItems = filteredRecords.deletedItems;
     return Scaffold(
@@ -780,11 +789,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           IconButton(
             tooltip: _listMode ? 'Показать календарь' : 'Показать список',
             onPressed: _toggleListMode,
-            icon: Icon(_listMode ? Icons.calendar_month_outlined : Icons.view_list_outlined),
+            icon: Icon(
+              _listMode
+                  ? Icons.calendar_month_outlined
+                  : Icons.view_list_outlined,
+            ),
           ),
         ],
       ),
-      bottomNavigationBar: !_listMode &&
+      bottomNavigationBar:
+          !_listMode &&
               !_loading &&
               _records.any((record) => record['record_type'] != 'writeoff')
           ? SafeArea(
@@ -830,9 +844,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             Align(
               alignment: Alignment.center,
               child: IconButton(
-                tooltip: _calendarExpanded ? 'Свернуть календарь' : 'Развернуть календарь',
-                onPressed: () => setState(() => _calendarExpanded = !_calendarExpanded),
-                icon: Icon(_calendarExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
+                tooltip: _calendarExpanded
+                    ? 'Свернуть календарь'
+                    : 'Развернуть календарь',
+                onPressed: () =>
+                    setState(() => _calendarExpanded = !_calendarExpanded),
+                icon: Icon(
+                  _calendarExpanded
+                      ? Icons.keyboard_arrow_up
+                      : Icons.keyboard_arrow_down,
+                ),
               ),
             ),
           ],
@@ -840,54 +861,88 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
-                    ? Center(child: Text(_error!, textAlign: TextAlign.center))
-                    : _listMode
-                        ? _buildHistoryList(activeRecords)
-                        : activeRecords.isEmpty && deletedItems.isEmpty
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(28),
+                ? Center(child: Text(_error!, textAlign: TextAlign.center))
+                : _listMode
+                ? _buildHistoryList(activeRecords)
+                : activeRecords.isEmpty && deletedItems.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(28),
+                      child: Text(
+                        'На эту дату записей пока нет.\n'
+                        'Можно добавить ручную работу или заполнить сохранённый список.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                      itemCount:
+                          activeRecords.length +
+                          (deletedItems.isEmpty ? 0 : deletedItems.length + 1),
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        if (index >= activeRecords.length) {
+                          if (index == activeRecords.length) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 18, 4, 4),
                               child: Text(
-                                'На эту дату записей пока нет.\n'
-                                'Можно добавить ручную работу или заполнить сохранённый список.',
-                                textAlign: TextAlign.center,
+                                'Удалённые операции',
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w700),
                               ),
+                            );
+                          }
+                          final entry =
+                              deletedItems[index - activeRecords.length - 1];
+                          return ProductionCalendarDeletedOperationCard(
+                            record: Map<String, dynamic>.from(
+                              entry['record'] as Map,
                             ),
-                          )
-                        : RefreshIndicator(                            onRefresh: _load,
-                            child: ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                              itemCount: activeRecords.length +                                  (deletedItems.isEmpty ? 0 : deletedItems.length + 1),
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (context, index) {
-                                if (index >= activeRecords.length) {
-                                  if (index == activeRecords.length) {
-                                    return Padding(padding: const EdgeInsets.fromLTRB(4,18,4,4),child: Text('Удалённые операции',style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)));
-                                  }
-                                  final entry=deletedItems[index-activeRecords.length-1];
-                                  return ProductionCalendarDeletedOperationCard(record:Map<String,dynamic>.from(entry['record'] as Map),item:Map<String,dynamic>.from(entry['item'] as Map));
-                                }
-                                final record=activeRecords[index];
-                                final recordId=record['id'] as int?;
-                                return ProductionCalendarDayRecordCard(
-                                  record:record,
-                                  highlighted:recordId==_highlightedRecordId,
-                                  expanded:_expandedRecordIds.contains(recordId),
-                                  syncing:_syncingRecordIds.contains(recordId),
-                                  statusText:_statusText(record),
-                                  statusColor:_statusColor(context,record),
-                                  onRecordTap:()=>_showRecord(record),
-                                  onToggleExpanded:()=>setState((){if(recordId==null)return;if(_expandedRecordIds.contains(recordId)){_expandedRecordIds.remove(recordId);}else{_expandedRecordIds.add(recordId);}}),
-                                  onSync:()=>_syncRecord(record),
-                                  onSendReport:()=>_sendReport(record),
-                                  onEdit:() async {final changed=await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(builder:(_)=>ProductionRecordEditPage(record:record)));if(changed==true&&mounted)await _load();},
-                                  onDelete:()=>_deleteRecordLocally(record),
+                            item: Map<String, dynamic>.from(
+                              entry['item'] as Map,
+                            ),
+                          );
+                        }
+                        final record = activeRecords[index];
+                        final recordId = record['id'] as int?;
+                        return ProductionCalendarDayRecordCard(
+                          record: record,
+                          highlighted: recordId == _highlightedRecordId,
+                          expanded: _expandedRecordIds.contains(recordId),
+                          syncing: _syncingRecordIds.contains(recordId),
+                          statusText: _statusText(record),
+                          statusColor: _statusColor(context, record),
+                          onRecordTap: () => _showRecord(record),
+                          onToggleExpanded: () => setState(() {
+                            if (recordId == null) return;
+                            if (_expandedRecordIds.contains(recordId)) {
+                              _expandedRecordIds.remove(recordId);
+                            } else {
+                              _expandedRecordIds.add(recordId);
+                            }
+                          }),
+                          onSync: () => _syncRecord(record),
+                          onSendReport: () => _sendReport(record),
+                          onEdit: () async {
+                            final changed = await Navigator.of(context)
+                                .push<bool>(
+                                  MaterialPageRoute<bool>(
+                                    builder: (_) => ProductionRecordEditPage(
+                                      record: record,
+                                    ),
+                                  ),
                                 );
-                              },
-                              ),
-                            ),
-                          ),
+                            if (changed == true && mounted) await _load();
+                          },
+                          onDelete: () => _deleteRecordLocally(record),
+                        );
+                      },
+                    ),
+                  ),
+          ),
         ],
       ),
     );
