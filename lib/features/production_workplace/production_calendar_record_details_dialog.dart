@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 typedef CalendarQuantityFormatter = String Function(Object?, Object?);
 typedef CalendarConfigDecoder = Map<String, dynamic> Function(Object?);
