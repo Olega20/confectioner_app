@@ -84,7 +84,6 @@ class MoySkladApiClient
            secureStorage ??
            const FlutterSecureStorage(
              aOptions: AndroidOptions(
-               encryptedSharedPreferences: true,
                migrateOnAlgorithmChange: true,
                resetOnError: true,
              ),
