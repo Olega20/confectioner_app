@@ -8,6 +8,8 @@ import 'production_item_sync_status.dart';
 import 'production_workplace_settings_repository.dart';
 import 'production_sync_lock_repository.dart';
 import 'production_template_repository.dart';
+import 'production_report_repository.dart';
+import 'production_workplace_diagnostics_repository.dart';
 
 export 'production_template_repository.dart' show DuplicateProductionTemplateNameException;
 
@@ -26,12 +28,20 @@ class ProductionWorkplaceRepository {
         ),
         _templateRepository = ProductionTemplateRepository(
           databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+        ),
+        _reportRepository = ProductionReportRepository(
+          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+        ),
+        _diagnosticsRepository = ProductionWorkplaceDiagnosticsRepository(
+          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
         );
 
   final DatabaseHelper _databaseHelper;
   final ProductionWorkplaceSettingsRepository _settingsRepository;
   final ProductionSyncLockRepository _syncLockRepository;
   final ProductionTemplateRepository _templateRepository;
+  final ProductionReportRepository _reportRepository;
+  final ProductionWorkplaceDiagnosticsRepository _diagnosticsRepository;
 
   static const profileSettingKey =
       ProductionWorkplaceSettingsRepository.profileSettingKey;
@@ -1086,70 +1096,22 @@ class ProductionWorkplaceRepository {
 
   Future<int> saveReport({
     required int recordId,
-    required String channel,
-    required String recipient,
-    required String messageText,
-  }) async {
-    final db = await _databaseHelper.database;
-    final now = _now();
-    return db.transaction((txn) async {
-      final reportId = await txn.insert('production_reports', {
-        'record_id': recordId,
-        'channel': channel,
-        'recipient': recipient,
-        'message_text': messageText,
-        'status': 'prepared',
-        'created_at': now,
-      });
-      await txn.update(
-        'production_records',
-        {'report_status': 'prepared', 'updated_at': now},
-        where: 'id = ?',
-        whereArgs: [recordId],
+    required String reportType,
+    required String content,
+    String status = 'prepared',
+  }) =>
+      _reportRepository.saveReport(
+        recordId: recordId,
+        reportType: reportType,
+        content: content,
+        status: status,
       );
-      return reportId;
-    });
-  }
 
-  Future<List<Map<String, dynamic>>> getReportsForRecord(int recordId) async {
-    final db = await _databaseHelper.database;
-    return db.query(
-      'production_reports',
-      where: 'record_id = ?',
-      whereArgs: [recordId],
-      orderBy: 'created_at DESC, id DESC',
-    );
-  }
+  Future<List<Map<String, dynamic>>> getReportsForRecord(int recordId) =>
+      _reportRepository.getReportsForRecord(recordId);
 
-  Future<void> deleteReport(int reportId, int recordId) async {
-    final db = await _databaseHelper.database;
-    await db.transaction((txn) async {
-      await txn.delete(
-        'production_reports',
-        where: 'id = ? AND record_id = ?',
-        whereArgs: [reportId, recordId],
-      );
-      final remaining = await txn.query(
-        'production_reports',
-        columns: ['status'],
-        where: 'record_id = ?',
-        whereArgs: [recordId],
-        orderBy: 'created_at DESC, id DESC',
-        limit: 1,
-      );
-      await txn.update(
-        'production_records',
-        {
-          'report_status': remaining.isEmpty
-              ? 'not_requested'
-              : remaining.first['status']?.toString() ?? 'not_sent',
-          'updated_at': _now(),
-        },
-        where: 'id = ?',
-        whereArgs: [recordId],
-      );
-    });
-  }
+  Future<void> deleteReport(int reportId, int recordId) =>
+      _reportRepository.deleteReport(reportId, recordId);
 
   Future<void> updateReportStatus({
     required int reportId,
@@ -1158,152 +1120,49 @@ class ProductionWorkplaceRepository {
     String? error,
     bool handedOff = false,
     bool confirmedSent = false,
-  }) async {
-    final now = _now();
-    final db = await _databaseHelper.database;
-    await db.transaction((txn) async {
-      await txn.update(
-        'production_reports',
-        {
-          'status': status,
-          'last_error': error,
-          if (handedOff) 'handed_off_at': now,
-          if (confirmedSent) 'confirmed_sent_at': now,
-        },
-        where: 'id = ?',
-        whereArgs: [reportId],
+  }) =>
+      _reportRepository.updateReportStatus(
+        reportId: reportId,
+        recordId: recordId,
+        status: status,
+        error: error,
+        handedOff: handedOff,
+        confirmedSent: confirmedSent,
       );
-      await txn.update(
-        'production_records',
-        {'report_status': status, 'updated_at': now},
-        where: 'id = ?',
-        whereArgs: [recordId],
-      );
-    });
-  }
+  Future<Map<String, int>> getStatusCounts() =>
+      _diagnosticsRepository.getStatusCounts();
 
-  Future<Map<String, int>> getStatusCounts() async {
-    final db = await _databaseHelper.database;
-    final pendingSync = Sqflite.firstIntValue(await db.rawQuery(
-          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted')",
-        )) ??
-        0;
-    final pendingReports = Sqflite.firstIntValue(await db.rawQuery(
-          "SELECT COUNT(*) FROM production_records WHERE report_status IN ('not_sent', 'prepared', 'handoff_requested', 'error')",
-        )) ??
-        0;
-    return {
-      'pending_sync': pendingSync,
-      'pending_reports': pendingReports,
-    };
-  }
+  Future<List<Map<String, dynamic>>> getSyncIssues({int limit = 100}) =>
+      _diagnosticsRepository.getSyncIssues(limit: limit);
 
-  /// Returns recent per-item synchronization issues for local diagnostics.
-  Future<List<Map<String, dynamic>>> getSyncIssues({int limit = 100}) async {
-    final db = await _databaseHelper.database;
-    final safeLimit = limit.clamp(1, 500).toInt();
-    return db.rawQuery(
-      '''
-      SELECT
-        r.id AS record_id,
-        r.title AS record_title,
-        r.work_date AS work_date,
-        i.id AS item_id,
-        i.item_name AS item_name,
-        i.item_type AS item_type,
-        i.config_json AS config_json,
-        i.sync_status AS sync_status,
-        i.sync_error AS sync_error,
-        r.updated_at AS updated_at
-      FROM production_record_items i
-      INNER JOIN production_records r ON r.id = i.record_id
-      WHERE (
-          i.sync_status IN ('error', 'pending_check', 'pending_update',
-                            'pending', 'sending', 'checking')
-          OR (i.sync_error IS NOT NULL AND TRIM(i.sync_error) != '')
-        )
-      ORDER BY r.updated_at DESC, i.id DESC
-      LIMIT ?
-      ''',
-      [safeLimit],
-    );
-  }
+  Future<List<int>> getPendingRecordDeletions() =>
+      _diagnosticsRepository.getPendingRecordDeletions();
 
-  /// Returns record IDs whose remote deletion was started but not completed.
-  Future<List<int>> getPendingRecordDeletions() async {
-    final db = await _databaseHelper.database;
-    final rows = await db.query(
-      'production_records',
-      columns: ['id'],
-      where: "deletion_state = 'pending'",
-      orderBy: 'updated_at, id',
-    );
-    return rows.map((row) => row['id'] as int).toList();
-  }
-
-  /// Stores a durable intent for a remote mutation before the request is sent.
-  /// Journal rows live in app_settings so this can be added without discarding
-  /// existing local databases or requiring a schema migration.
   String remoteOperationJournalKey(int recordId, int itemId) =>
-      'production_remote_operation_${recordId.toString()}_${itemId.toString()}';
+      _diagnosticsRepository.remoteOperationJournalKey(recordId, itemId);
 
   Future<void> saveRemoteOperationJournal({
     required int recordId,
     required int itemId,
     required Map<String, dynamic> operation,
-  }) async {
-    await saveSetting(
-      remoteOperationJournalKey(recordId, itemId),
-      jsonEncode({
-        ...operation,
-        'record_id': recordId,
-        'item_id': itemId,
-        'updated_at': _now(),
-      }),
-    );
-  }
+  }) =>
+      _diagnosticsRepository.saveRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+        operation: operation,
+      );
 
-  Future<List<Map<String, dynamic>>> getPendingRemoteOperationJournals() async {
-    final db = await _databaseHelper.database;
-    final rows = await db.query(
-      'app_settings',
-      columns: ['setting_key', 'setting_value'],
-      where: "setting_key GLOB 'production_remote_operation_*'",
-      orderBy: 'setting_key',
-    );
-    final operations = <Map<String, dynamic>>[];
-    for (final row in rows) {
-      try {
-        final decoded = jsonDecode(row['setting_value']?.toString() ?? '');
-        if (decoded is Map) {
-          operations.add({
-            ...Map<String, dynamic>.from(decoded),
-            'journal_key': row['setting_key'],
-          });
-        }
-      } on FormatException {
-        // Keep malformed journal rows visible for manual diagnosis.
-        operations.add({
-          'journal_key': row['setting_key'],
-          'invalid': true,
-        });
-      }
-    }
-    return operations;
-  }
+  Future<List<Map<String, dynamic>>> getPendingRemoteOperationJournals() =>
+      _diagnosticsRepository.getPendingRemoteOperationJournals();
 
   Future<void> clearRemoteOperationJournal({
     required int recordId,
     required int itemId,
-  }) async {
-    final db = await _databaseHelper.database;
-    await db.delete(
-      'app_settings',
-      where: 'setting_key = ?',
-      whereArgs: [remoteOperationJournalKey(recordId, itemId)],
-    );
-  }
-
+  }) =>
+      _diagnosticsRepository.clearRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+      );
   static const String syncEmergencyStopSettingKey =
       'production_sync_emergency_stopped';
 
