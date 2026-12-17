@@ -997,4 +997,574 @@ void main() {
         syncScope: 'writeoff',
       ),
       isTrue,
+    );    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'second-production-worker',
+        syncScope: 'production',
+      ),
+      isFalse,
     );
+    expect(
+      await repository.tryAcquireSyncLock(recordId, ownerToken: 'all-worker'),
+      isFalse,
+    );
+
+    await repository.releaseSyncLock(
+      recordId,
+      'production-worker',
+      syncScope: 'production',
+    );
+    await repository.releaseSyncLock(
+      recordId,
+      'writeoff-worker',
+      syncScope: 'writeoff',
+    );
+    expect(
+      await repository.tryAcquireSyncLock(recordId, ownerToken: 'legacy-all'),
+      isTrue,
+    );
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'production-worker',
+        syncScope: 'production',
+      ),
+      isFalse,
+    );
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'writeoff-worker',
+        syncScope: 'writeoff',
+      ),
+      isFalse,
+    );
+  });
+
+  test('aggregate record status retains errors from either independent queue', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: 'Сводный статус',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+        {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    final productionId =
+        items.firstWhere((item) => item['item_type'] == 'production')['id']
+            as int;
+    final writeoffId =
+        items.firstWhere((item) => item['item_type'] == 'writeoff')['id']
+            as int;
+
+    await repository.updateRecordItemSyncStatus(
+      itemId: productionId,
+      status: 'error',
+      error: 'Ошибка production API',
+    );
+    await repository.updateRecordItemSyncStatus(
+      itemId: writeoffId,
+      status: 'sending',
+    );
+    await repository.refreshRecordSyncStatus(recordId);
+    expect((await repository.getRecordById(recordId))?['sync_status'], 'error');
+
+    // Completing or starting the other queue must not hide the existing error.
+    await repository.updateRecordItemSyncStatus(
+      itemId: writeoffId,
+      status: 'synced',
+    );
+    await repository.refreshRecordSyncStatus(recordId);
+    expect((await repository.getRecordById(recordId))?['sync_status'], 'error');
+
+    await repository.updateRecordItemSyncStatus(
+      itemId: productionId,
+      status: 'synced',
+    );
+    await repository.refreshRecordSyncStatus(recordId);
+    expect(
+      (await repository.getRecordById(recordId))?['sync_status'],
+      'synced',
+    );
+  });
+
+  test(
+    'pending queues exclude records whose remote deletion is pending',
+    () async {
+      final recordId = await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Запись ожидает удаления',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [
+          {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+          {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+        ],
+      );
+
+      expect(await repository.getPendingItemCount(), 2);
+      expect(await repository.getPendingRecords(), hasLength(1));
+
+      await repository.beginRecordDeletion(recordId);
+
+      expect(await repository.getPendingItemCount(), 0);
+      expect(await repository.getPendingItemCount(syncScope: 'production'), 0);
+      expect(await repository.getPendingItemCount(syncScope: 'writeoff'), 0);
+      expect(await repository.getPendingRecords(), isEmpty);
+      expect(
+        await repository.getPendingRecords(syncScope: 'production'),
+        isEmpty,
+      );
+      expect(
+        await repository.getPendingRecords(syncScope: 'writeoff'),
+        isEmpty,
+      );
+      expect(await repository.getRecordById(recordId), isNotNull);
+    },
+  );
+
+  test(
+    'pending record queries isolate production and write-off item types',
+    () async {
+      final recordId = await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Смешанная запись',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [
+          {'item_type': 'production', 'item_name': 'Работа', 'quantity': 1},
+          {'item_type': 'writeoff', 'item_name': 'Списание', 'quantity': 1},
+        ],
+      );
+
+      var record = (await repository.getRecordById(recordId))!;
+      var items = (record['items'] as List).cast<Map>();
+      expect(await repository.getPendingItemCount(), 2);
+      expect(await repository.getPendingItemCount(syncScope: 'production'), 1);
+      expect(await repository.getPendingItemCount(syncScope: 'writeoff'), 1);
+      await repository.updateRecordItemSyncStatus(
+        itemId:
+            items.firstWhere((item) => item['item_type'] == 'production')['id']
+                as int,
+        status: 'synced',
+      );
+
+      expect(await repository.getPendingItemCount(syncScope: 'production'), 0);
+      expect(await repository.getPendingItemCount(syncScope: 'writeoff'), 1);
+      var production = await repository.getPendingRecords(
+        syncScope: 'production',
+      );
+      var writeoff = await repository.getPendingRecords(syncScope: 'writeoff');
+      expect(production.map((row) => row['id']), isNot(contains(recordId)));
+      expect(writeoff.map((row) => row['id']), contains(recordId));
+
+      record = (await repository.getRecordById(recordId))!;
+      items = (record['items'] as List).cast<Map>();
+      await repository.updateRecordItemSyncStatus(
+        itemId:
+            items.firstWhere((item) => item['item_type'] == 'writeoff')['id']
+                as int,
+        status: 'synced',
+      );
+      production = await repository.getPendingRecords(syncScope: 'production');
+      writeoff = await repository.getPendingRecords(syncScope: 'writeoff');
+      expect(production.map((row) => row['id']), isNot(contains(recordId)));
+      expect(writeoff.map((row) => row['id']), isNot(contains(recordId)));
+      expect(await repository.getPendingItemCount(), 0);
+      expect(await repository.getPendingItemCount(syncScope: 'unknown'), 0);
+      expect(await repository.getPendingRecords(syncScope: 'unknown'), isEmpty);
+    },
+  );
+
+  test('cursor pagination uses id as a stable tie-breaker for identical timestamps', () async {
+    final ids = <int>[];
+    for (var index = 0; index < 4; index++) {
+      ids.add(
+        await repository.createRecord(
+          workDate: '2026-11-10',
+          recordType: 'production',
+          title: 'Одинаковое время $index',
+          employeeName: 'Тест',
+          employeeRole: 'Кондитер',
+          items: const [
+            {'item_name': 'Позиция', 'quantity': 1, 'quantity_unit': 'шт'},
+          ],
+        ),
+      );
+    }
+
+    final db = await helper.database;
+    await db.update('production_records', {
+      'created_at': '2026-11-10T12:00:00.000000Z',
+    });
+
+    final first = await repository.getRecordsPage(limit: 2);
+    expect(first.map((row) => row['id']).toList(), [ids[3], ids[2]]);
+    final cursor = first.last;
+    final second = await repository.getRecordsPageAfter(
+      workDate: cursor['work_date'].toString(),
+      createdAt: cursor['created_at'].toString(),
+      id: cursor['id'] as int,
+      limit: 2,
+    );
+    expect(second.map((row) => row['id']).toList(), [ids[1], ids[0]]);
+    expect(
+      first
+          .map((row) => row['id'])
+          .toSet()
+          .intersection(second.map((row) => row['id']).toSet()),
+      isEmpty,
+    );
+  });
+
+  test('cursor page limits are clamped to a safe non-empty range', () async {
+    for (var index = 0; index < 3; index++) {
+      await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Запись $index',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [],
+      );
+    }
+
+    expect(await repository.getRecordsPage(limit: 0), hasLength(1));
+    expect(await repository.getRecordsPage(limit: 999), hasLength(3));
+  });
+
+  test(
+    'remote operation journal survives closing and reopening SQLite',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'confectioner-operation-journal-',
+      );
+      final path = '${directory.path}/confectioner.db';
+      final firstHelper = DatabaseHelper.forTesting(databasePath: path);
+      final firstRepository = ProductionWorkplaceRepository(
+        databaseHelper: firstHelper,
+      );
+
+      await firstRepository.saveRemoteOperationJournal(
+        recordId: 41,
+        itemId: 7,
+        operation: {
+          'operation': 'delete_item_document',
+          'document_id': 'loss-41',
+          'item_type': 'writeoff',
+          'phase': 'unposted',
+        },
+      );
+      await firstHelper.close();
+
+      final reopenedHelper = DatabaseHelper.forTesting(databasePath: path);
+      final reopenedRepository = ProductionWorkplaceRepository(
+        databaseHelper: reopenedHelper,
+      );
+      final pending = await reopenedRepository
+          .getPendingRemoteOperationJournals();
+
+      expect(pending, hasLength(1));
+      expect(pending.single['record_id'], 41);
+      expect(pending.single['item_id'], 7);
+      expect(pending.single['document_id'], 'loss-41');
+      expect(pending.single['phase'], 'unposted');
+
+      await reopenedRepository.clearRemoteOperationJournal(
+        recordId: 41,
+        itemId: 7,
+      );
+      expect(
+        await reopenedRepository.getPendingRemoteOperationJournals(),
+        isEmpty,
+      );
+
+      await reopenedHelper.close();
+      await directory.delete(recursive: true);
+    },
+  );
+
+  test('saves related workplace settings as one atomic batch', () async {
+    await repository.saveSettings({
+      'production_workplace_default_organization_id': 'org-1',
+      'production_workplace_default_counterparty_id': 'counterparty-1',
+      'production_workplace_default_products_store_id': 'store-1',
+    });
+
+    expect(
+      await repository.loadSettings(const [
+        'production_workplace_default_organization_id',
+        'production_workplace_default_counterparty_id',
+        'production_workplace_default_products_store_id',
+      ]),
+      {
+        'production_workplace_default_organization_id': 'org-1',
+        'production_workplace_default_counterparty_id': 'counterparty-1',
+        'production_workplace_default_products_store_id': 'store-1',
+      },
+    );
+  });
+
+  test(
+    'record edits are blocked while its manual sync lease is active',
+    () async {
+      final recordId = await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Неопределённое создание',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: [
+          {
+            'item_type': 'production',
+            'item_name': 'Наполеон',
+            'quantity': 8,
+            'quantity_unit': 'шт',
+            'sync_status': 'local',
+          },
+        ],
+      );
+      final before = (await repository.getRecordById(recordId))!;
+      final item = ((before['items'] as List).single as Map);
+      expect(
+        await repository.tryAcquireSyncLock(
+          recordId,
+          ownerToken: 'edit-unlinked-create',
+          syncScope: 'production',
+        ),
+        isTrue,
+      );
+      await expectLater(
+        repository.updateRecord(
+          recordId: recordId,
+          workDate: '2026-11-14',
+          title: 'Изменённая дата',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.updateRecordItem(
+          itemId: item['id'] as int,
+          quantity: 9,
+          quantityUnit: 'шт',
+          config: const {},
+          syncStatus: 'local',
+        ),
+        throwsStateError,
+      );
+      final after = (await repository.getRecordById(recordId))!;
+      expect(after['work_date'], '2026-11-10');
+      expect(((after['items'] as List).single as Map)['quantity'], 8);
+      expect(((after['items'] as List).single as Map)['sync_status'], 'local');
+    },
+  );
+
+  test(
+    'legacy transient status labels do not replace an active sync lease',
+    () async {
+      final recordId = await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Старая метка отправки',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: const [
+          {
+            'item_type': 'production',
+            'item_name': 'Наполеон',
+            'quantity': 8,
+            'quantity_unit': 'шт',
+            'sync_status': 'pending_check',
+          },
+        ],
+      );
+      final before = (await repository.getRecordById(recordId))!;
+      final item = ((before['items'] as List).single as Map);
+
+      await repository.updateRecord(
+        recordId: recordId,
+        workDate: '2026-11-14',
+        title: 'Изменённая дата',
+      );
+      await repository.updateRecordItem(
+        itemId: item['id'] as int,
+        quantity: 9,
+        quantityUnit: 'шт',
+        config: const {},
+        syncStatus: 'local',
+      );
+
+      final after = (await repository.getRecordById(recordId))!;
+      expect(after['work_date'], '2026-11-14');
+      expect(((after['items'] as List).single as Map)['quantity'], 9);
+    },
+  );
+
+  test(
+    'linked record edits are blocked while its manual sync lease is active',
+    () async {
+      final recordId = await repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Незавершённое обновление',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: [
+          {
+            'item_type': 'production',
+            'item_name': 'Наполеон',
+            'quantity': 8,
+            'quantity_unit': 'шт',
+            'moysklad_document_id': 'processing-linked',
+            'sync_status': 'pending_check',
+          },
+        ],
+      );
+      final before = (await repository.getRecordById(recordId))!;
+      final item = ((before['items'] as List).single as Map);
+      expect(
+        await repository.tryAcquireSyncLock(
+          recordId,
+          ownerToken: 'edit-linked-update',
+          syncScope: 'production',
+        ),
+        isTrue,
+      );
+
+      await expectLater(
+        repository.updateRecord(
+          recordId: recordId,
+          workDate: '2026-11-14',
+          title: 'Новая дата',
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        repository.updateRecordItem(
+          itemId: item['id'] as int,
+          quantity: 9,
+          quantityUnit: 'шт',
+          config: const {},
+          syncStatus: 'pending_update',
+        ),
+        throwsStateError,
+      );
+
+      final after = (await repository.getRecordById(recordId))!;
+      expect(after['work_date'], '2026-11-10');
+      expect(((after['items'] as List).single as Map)['quantity'], 8);
+      expect(
+        ((after['items'] as List).single as Map)['moysklad_document_id'],
+        'processing-linked',
+      );
+    },
+  );
+
+  test(
+    'creates globally unique sync UUIDs for records and their items',
+    () async {
+      Future<int> create() => repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'UUID test',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: [
+          {'item_type': 'production', 'item_name': 'Одинаковая позиция'},
+          {'item_type': 'production', 'item_name': 'Одинаковая позиция'},
+        ],
+      );
+
+      final firstId = await create();
+      final secondId = await create();
+      final first = (await repository.getRecordById(firstId))!;
+      final second = (await repository.getRecordById(secondId))!;
+      final firstItems = (first['items'] as List).cast<Map>();
+      final secondItems = (second['items'] as List).cast<Map>();
+      final uuids = [
+        first['sync_uuid'],
+        second['sync_uuid'],
+        firstItems[0]['sync_uuid'],
+        firstItems[1]['sync_uuid'],
+        secondItems[0]['sync_uuid'],
+        secondItems[1]['sync_uuid'],
+      ].map((value) => value?.toString() ?? '').toList();
+
+      expect(
+        uuids.every(
+          (value) => RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ).hasMatch(value),
+        ),
+        isTrue,
+      );
+      expect(uuids.toSet(), hasLength(uuids.length));
+    },
+  );
+
+  test(
+    'upgrades only definitely unsent legacy records to UUID correlation',
+    () async {
+      final db = await helper.database;
+      Future<int> create() => repository.createRecord(
+        workDate: '2026-11-10',
+        recordType: 'production',
+        title: 'Legacy record',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: [
+          {'item_type': 'production', 'item_name': 'Позиция A'},
+          {'item_type': 'production', 'item_name': 'Позиция B'},
+        ],
+      );
+      final safeId = await create();
+      await db.update(
+        'production_records',
+        {'sync_uuid': ''},
+        where: 'id = ?',
+        whereArgs: [safeId],
+      );
+      await db.update(
+        'production_record_items',
+        {'sync_uuid': ''},
+        where: 'record_id = ?',
+        whereArgs: [safeId],
+      );
+      await repository.ensureSyncUuidsForUnsentRecord(safeId);
+      final upgraded = (await repository.getRecordById(safeId))!;
+      expect(upgraded['sync_uuid'], isNotEmpty);
+      final upgradedItems = (upgraded['items'] as List).cast<Map>();
+      expect(
+        upgradedItems.every((item) => (item['sync_uuid'] as String).isNotEmpty),
+        isTrue,
+      );
+
+      final uncertainId = await create();
+      await db.update(
+        'production_records',
+        {'sync_uuid': ''},
+        where: 'id = ?',
+        whereArgs: [uncertainId],
+      );
+      await db.update(
+        'production_record_items',
+        {'sync_uuid': '', 'sync_status': 'pending_check'},
+        where: 'record_id = ?',
+        whereArgs: [uncertainId],
+      );
+      await repository.ensureSyncUuidsForUnsentRecord(uncertainId);
+      final uncertain = (await repository.getRecordById(uncertainId))!;
+      expect(uncertain['sync_uuid'], '');
+      final uncertainItems = (uncertain['items'] as List).cast<Map>();
+      expect(uncertainItems.every((item) => item['sync_uuid'] == ''), isTrue);
+    },
+  );
+}
