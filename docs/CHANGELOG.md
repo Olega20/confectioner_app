@@ -1,5 +1,18 @@
 # CHANGELOG.md — журнал изменений Confectioner
 
+## 2026-12-17 — исправление отправки, безопасность зависимостей и декомпозиция
+
+- Кнопка «Отправить» после создания записи теперь действительно выполняет ручную отправку. «Позже» оставляет запись локально и не создаёт фоновую задачу отправки.
+- Редактирование существующей записи больше не ставит её в автоматическую очередь; напоминания обновляются независимо от отправки.
+- Выделен `ProductionEntryManualSendCoordinator`: дедупликация ID, последовательная отправка и сбор частичных ошибок покрыты unit-тестами.
+- Удалены старый WorkManager worker отправки документов, no-op scheduler, no-op monitor и автоматический календарный retry-loop. WorkManager оставлен для напоминаний и безопасного восстановления remote-operation markers.
+- Удалены настройки и UI-контролы несуществующих автоматических очередей; аварийная остановка ручной отправки и durable remote journal сохранены.
+- `file_picker` обновлён до 11.0.3; все вызовы переведены на API v11. `flutter_secure_storage` переведён на 10.x с миграцией старых Android-записей.
+- Пересоздан `pubspec.lock`, включён `flutter pub get --enforce-lockfile`, добавлен OSV-Scanner для lockfile.
+- Выделены `MoySkladCatalogCache`, `ProductionWorkplaceSettingsRepository`, `ProductionTemplateRepository`, `ProductionSyncLockRepository`, `ProductionReportRepository` и `ProductionWorkplaceDiagnosticsRepository`; старые вызовы сохранены через фасады.
+- Обновлены имя приложения, Android label, User-Agent МойСклад и документация.
+- GitHub Actions на commit `6c0cedd4d95e3c87d80340e19849aad61310bba8` завершился успешно: dependency scan, analyze и 190 тестов прошли. Следующие изменения должны иметь отдельный подтверждённый CI run.
+
 ## 2026-11-04 — первый этап выделения самостоятельного приложения
 
 - Создана рабочая ветка workplace/standalone-app от перенесённой истории.
