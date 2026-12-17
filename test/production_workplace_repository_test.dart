@@ -265,7 +265,7 @@ void main() {
     );
   });
 
-  test('automatic queues exclude errors and result-review states', () async {
+  test('pending record selection excludes errors and result-review states', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-12',
       recordType: 'production',
