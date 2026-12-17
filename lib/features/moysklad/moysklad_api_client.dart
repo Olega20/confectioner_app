@@ -997,9 +997,7 @@ class MoySkladApiClient {
     if (rawRows is! List) {
       throw MoySkladApiException(
         'МойСклад вернул неожиданный формат списка продукции документа '
-        '$normalizedId: поле rows отсутствует или не является списком. '
-
-[executed on device: DESKTOP-V5ECLT9 (06249b20-f1a4-4cc7-a2be-410d394ff816)]        'Получены поля: ${response.keys.join(', ')}.',
+        '$normalizedId: поле rows отсутствует или не является списком. '        'Получены поля: ${response.keys.join(', ')}.',
       );
     }
     final rows = <Map<String, dynamic>>[];
