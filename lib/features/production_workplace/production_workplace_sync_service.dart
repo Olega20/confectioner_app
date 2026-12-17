@@ -40,9 +40,9 @@ class ProductionWorkplaceSyncService {
     MoySkladApiClient? api,
     this._creationVisibilityDelay = defaultCreationVisibilityDelay,
     Future<void> Function(Duration delay)? wait,
-  })  : _repository = repository ?? ProductionWorkplaceRepository(),
-        _api = api ?? MoySkladApiClient(),
-        _wait = wait ?? Future<void>.delayed;
+  }) : _repository = repository ?? ProductionWorkplaceRepository(),
+       _api = api ?? MoySkladApiClient(),
+       _wait = wait ?? Future<void>.delayed;
 
   final ProductionWorkplaceRepository _repository;
   final MoySkladApiClient _api;
@@ -112,11 +112,11 @@ class ProductionWorkplaceSyncService {
     final remaining = List<Map<String, dynamic>>.from(actual);
     for (final expectedPosition in expected) {
       final expectedHref = _positionAssortmentHref(expectedPosition);
-      final expectedQuantity = (expectedPosition['quantity'] as num?)?.toDouble();
+      final expectedQuantity = (expectedPosition['quantity'] as num?)
+          ?.toDouble();
       if (expectedHref.isEmpty || expectedQuantity == null) return false;
       final matchIndex = remaining.indexWhere((actualPosition) {
-        final actualQuantity =
-            (actualPosition['quantity'] as num?)?.toDouble();
+        final actualQuantity = (actualPosition['quantity'] as num?)?.toDouble();
         return _positionAssortmentHref(actualPosition) == expectedHref &&
             actualQuantity != null &&
             (actualQuantity - expectedQuantity).abs() < 0.000001;
@@ -181,8 +181,9 @@ class ProductionWorkplaceSyncService {
                 .split('/')
                 .where((part) => part.isNotEmpty)
                 .toList();
-            final organizationId =
-                organizationParts.isEmpty ? '' : organizationParts.last;
+            final organizationId = organizationParts.isEmpty
+                ? ''
+                : organizationParts.last;
             expectedCodes.add(
               'lzakup-workplace-$recordCorrelationKey-writeoff-store-$storeId-org-$organizationId',
             );
@@ -194,9 +195,13 @@ class ProductionWorkplaceSyncService {
             final rows = itemType == 'writeoff'
                 ? await _api.findTrashedLossByExternalCode(code)
                 : await _api.findTrashedProcessingByExternalCode(code);
-            matches.addAll(rows.where((row) =>
-                _text(row['id']) == documentId &&
-                _text(row['externalCode']) == code));
+            matches.addAll(
+              rows.where(
+                (row) =>
+                    _text(row['id']) == documentId &&
+                    _text(row['externalCode']) == code,
+              ),
+            );
           }
           _lastTrashCheckAt[itemId] = DateTime.now();
         } catch (_) {
@@ -230,7 +235,9 @@ class ProductionWorkplaceSyncService {
     required Map<String, dynamic> item,
   }) async {
     if (await _repository.isSyncEmergencyStopped()) {
-      throw StateError('Все отправки остановлены. Возобнови синхронизацию после проверки.');
+      throw StateError(
+        'Все отправки остановлены. Возобнови синхронизацию после проверки.',
+      );
     }
     await _remoteOperationService.deleteRecordItemDocument(
       recordId: recordId,
@@ -245,7 +252,9 @@ class ProductionWorkplaceSyncService {
 
   Future<void> deleteRecordDocuments(int recordId) async {
     if (await _repository.isSyncEmergencyStopped()) {
-      throw StateError('Все отправки остановлены. Возобнови синхронизацию после проверки.');
+      throw StateError(
+        'Все отправки остановлены. Возобнови синхронизацию после проверки.',
+      );
     }
     await _remoteOperationService.deleteRecordDocuments(recordId);
   }
@@ -281,15 +290,17 @@ class ProductionWorkplaceSyncService {
     final ids = itemIds.toSet();
     if (ids.isEmpty) return false;
     final journals = await _repository.getPendingRemoteOperationJournals();
-    return journals.any((operation) =>
-        operation['invalid'] != true &&
-        operation['record_id'] == recordId &&
-        ids.contains(operation['item_id']) &&
-        operation['operation'] == 'sync_document' &&
-        operation['action'] == 'create' &&
-        operation['phase'] == 'request_sent' &&
-        operation['item_type'] == itemType &&
-        operation['external_code'] == externalCode);
+    return journals.any(
+      (operation) =>
+          operation['invalid'] != true &&
+          operation['record_id'] == recordId &&
+          ids.contains(operation['item_id']) &&
+          operation['operation'] == 'sync_document' &&
+          operation['action'] == 'create' &&
+          operation['phase'] == 'request_sent' &&
+          operation['item_type'] == itemType &&
+          operation['external_code'] == externalCode,
+    );
   }
 
   bool _mayHaveInterruptedCreate(ProductionItemSyncStatus status) =>
@@ -425,14 +436,16 @@ class ProductionWorkplaceSyncService {
   Future<ProductionSyncResult> syncRecord(
     int recordId, {
     bool automatic = false,
-  }) =>
-      _syncRecord(recordId, ProductionSyncScope.all, automatic: automatic);
+  }) => _syncRecord(recordId, ProductionSyncScope.all, automatic: automatic);
 
   Future<ProductionSyncResult> syncProductionRecord(
     int recordId, {
     bool automatic = false,
-  }) =>
-      _syncRecord(recordId, ProductionSyncScope.production, automatic: automatic);
+  }) => _syncRecord(
+    recordId,
+    ProductionSyncScope.production,
+    automatic: automatic,
+  );
 
   Future<ProductionSyncResult> syncWriteoffRecord(
     int recordId, {
@@ -446,37 +459,44 @@ class ProductionWorkplaceSyncService {
     required bool automatic,
   }) {
     if (automatic) {
-      return Future<ProductionSyncResult>.value(const ProductionSyncResult(
-        success: false,
-        message: 'Автоматическая отправка отключена. Отправь работу вручную.',
-        sentCount: 0,
-        skippedCount: 1,
-        failedCount: 0,
-        retryable: false,
-      ));
+      return Future<ProductionSyncResult>.value(
+        const ProductionSyncResult(
+          success: false,
+          message: 'Автоматическая отправка отключена. Отправь работу вручную.',
+          sentCount: 0,
+          skippedCount: 1,
+          failedCount: 0,
+          retryable: false,
+        ),
+      );
     }
 
     // Manual sends are never queued. Reject a second tap immediately instead
     // of silently scheduling it behind the currently running document.
     if (_globalSyncInProgress) {
-      return Future<ProductionSyncResult>.value(const ProductionSyncResult(
-        success: false,
-        message: 'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
-        sentCount: 0,
-        skippedCount: 1,
-        failedCount: 0,
-        retryable: false,
-      ));
+      return Future<ProductionSyncResult>.value(
+        const ProductionSyncResult(
+          success: false,
+          message: 'Предыдущий документ ещё не отправлен. Дождитесь завершения отправки.',
+          sentCount: 0,
+          skippedCount: 1,
+          failedCount: 0,
+          retryable: false,
+        ),
+      );
     }
 
     final queueKey = '$recordId:${syncScope.storageKey}';
     _globalSyncInProgress = true;
     _activeQueueKeys.add(queueKey);
-    return _syncRecordNow(recordId, syncScope, automatic: false).whenComplete(() {
-      _activeQueueKeys.remove(queueKey);
-      _globalSyncInProgress = false;
-    });
+    return _syncRecordNow(recordId, syncScope, automatic: false).whenComplete(
+      () {
+        _activeQueueKeys.remove(queueKey);
+        _globalSyncInProgress = false;
+      },
+    );
   }
+
   Future<ProductionSyncResult> _syncRecordNow(
     int recordId,
     ProductionSyncScope syncScope, {
@@ -495,7 +515,8 @@ class ProductionWorkplaceSyncService {
     if (await _repository.isSyncEmergencyStopped()) {
       return const ProductionSyncResult(
         success: false,
-        message: 'Все отправки остановлены. Возобнови синхронизацию после проверки.',
+        message:
+            'Все отправки остановлены. Возобнови синхронизацию после проверки.',
         sentCount: 0,
         skippedCount: 1,
         failedCount: 0,
@@ -534,30 +555,27 @@ class ProductionWorkplaceSyncService {
       }
       // A failed renewal means ownership is no longer proven. Never swallow
       // it: the operation checks this flag before each remote mutation.
-      lockHeartbeat = Timer.periodic(
-        const Duration(seconds: 30),
-        (_) {
-          if (heartbeatRunning) return;
-          heartbeatRunning = true;
-          unawaited(() async {
-            try {
-              final renewed = await _repository.renewSyncOperationLocks(
-                recordId: recordId,
-                globalOwnerToken: globalLockOwner,
-                recordOwnerToken: lockOwner,
-                syncScope: syncScope.storageKey,
-              );
-              if (!renewed) lockLeaseLost = true;
-            } catch (error, stackTrace) {
-              lockLeaseLost = true;
-              debugPrint('Sync lease heartbeat failed: $error');
-              debugPrintStack(stackTrace: stackTrace);
-            } finally {
-              heartbeatRunning = false;
-            }
-          }());
-        },
-      );
+      lockHeartbeat = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (heartbeatRunning) return;
+        heartbeatRunning = true;
+        unawaited(() async {
+          try {
+            final renewed = await _repository.renewSyncOperationLocks(
+              recordId: recordId,
+              globalOwnerToken: globalLockOwner,
+              recordOwnerToken: lockOwner,
+              syncScope: syncScope.storageKey,
+            );
+            if (!renewed) lockLeaseLost = true;
+          } catch (error, stackTrace) {
+            lockLeaseLost = true;
+            debugPrint('Sync lease heartbeat failed: $error');
+            debugPrintStack(stackTrace: stackTrace);
+          } finally {
+            heartbeatRunning = false;
+          }
+        }());
+      });
       try {
         return await _syncRecordInternal(
           recordId,
@@ -608,12 +626,14 @@ class ProductionWorkplaceSyncService {
     required void Function() ensureLease,
   }) async {
     ensureLease();
-    final pendingOperations =
-        await _repository.getPendingRemoteOperationJournals();
-    final hasPendingDeletion = pendingOperations.any((operation) =>
-        operation['invalid'] != true &&
-        operation['record_id'] == recordId &&
-        operation['operation'] == 'delete_item_document');
+    final pendingOperations = await _repository
+        .getPendingRemoteOperationJournals();
+    final hasPendingDeletion = pendingOperations.any(
+      (operation) =>
+          operation['invalid'] != true &&
+          operation['record_id'] == recordId &&
+          operation['operation'] == 'delete_item_document',
+    );
     if (hasPendingDeletion) {
       return const ProductionSyncResult(
         success: false,
@@ -676,7 +696,9 @@ class ProductionWorkplaceSyncService {
     // parallel. Item statuses are updated by the scoped handlers below.
     await _repository.refreshRecordSyncStatus(recordId);
     final defaultOrganizationId = _text(
-      await _repository.loadSetting('production_workplace_default_organization_id'),
+      await _repository.loadSetting(
+        'production_workplace_default_organization_id',
+      ),
     );
 
     var sentCount = 0;
@@ -703,50 +725,59 @@ class ProductionWorkplaceSyncService {
     // Upgrade legacy, not-yet-sent mixed-warehouse rows before their first
     // split POST. Single-warehouse legacy rows and linked/in-flight documents
     // retain their existing correlation key and recovery path.
-    final legacyUnlinkedGroupKeys = writeoffItems.where((item) {
-      final config = _decodeMap(item['config_json']);
-      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      return config['_writeoffSnapshot'] is! Map &&
-          _text(item['moysklad_document_id']).isEmpty &&
-          !status.isInFlight &&
-          status != ProductionItemSyncStatus.deleted;
-    }).map((item) {
-      final config = _decodeMap(item['config_json']);
-      return jsonEncode([
-        _text(config['productsStoreId']),
-        _writeoffOrganizationId(config, defaultOrganizationId),
-      ]);
-    }).toSet();
+    final legacyUnlinkedGroupKeys = writeoffItems
+        .where((item) {
+          final config = _decodeMap(item['config_json']);
+          final status = ProductionItemSyncStatus.fromStorage(
+            item['sync_status'],
+          );
+          return config['_writeoffSnapshot'] is! Map &&
+              _text(item['moysklad_document_id']).isEmpty &&
+              !status.isInFlight &&
+              status != ProductionItemSyncStatus.deleted;
+        })
+        .map((item) {
+          final config = _decodeMap(item['config_json']);
+          return jsonEncode([
+            _text(config['productsStoreId']),
+            _writeoffOrganizationId(config, defaultOrganizationId),
+          ]);
+        })
+        .toSet();
     if (legacyUnlinkedGroupKeys.length > 1) {
-    for (final item in writeoffItems) {
-      final config = _decodeMap(item['config_json']);
-      final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
-      if (config['_writeoffSnapshot'] is Map ||
-          _text(item['moysklad_document_id']).isNotEmpty ||
-          status.isInFlight ||
-          status == ProductionItemSyncStatus.deleted) {
-        continue;
+      for (final item in writeoffItems) {
+        final config = _decodeMap(item['config_json']);
+        final status = ProductionItemSyncStatus.fromStorage(
+          item['sync_status'],
+        );
+        if (config['_writeoffSnapshot'] is Map ||
+            _text(item['moysklad_document_id']).isNotEmpty ||
+            status.isInFlight ||
+            status == ProductionItemSyncStatus.deleted) {
+          continue;
+        }
+        config['_writeoffSnapshot'] =
+            ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
+              item: item,
+              config: config,
+              defaultOrganizationId: defaultOrganizationId,
+            );
+        await _repository.updateRecordItemConfig(
+          itemId: item['id'] as int,
+          config: config,
+        );
+        item['config_json'] = jsonEncode(config);
       }
-      config['_writeoffSnapshot'] =
-          ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
-        item: item,
-        config: config,
-        defaultOrganizationId: defaultOrganizationId,
-      );
-      await _repository.updateRecordItemConfig(
-        itemId: item['id'] as int,
-        config: config,
-      );
-      item['config_json'] = jsonEncode(config);
-    }
     }
 
     final writeoffGroups = <String, List<Map<String, dynamic>>>{};
     for (final item in writeoffItems) {
       final config = _decodeMap(item['config_json']);
       final storeId = _text(config['productsStoreId']);
-      final organizationId =
-          _writeoffOrganizationId(config, defaultOrganizationId);
+      final organizationId = _writeoffOrganizationId(
+        config,
+        defaultOrganizationId,
+      );
       final key = jsonEncode([storeId, organizationId]);
       (writeoffGroups[key] ??= <Map<String, dynamic>>[]).add(item);
     }
@@ -808,7 +839,9 @@ class ProductionWorkplaceSyncService {
     }
 
     if (productionBatchEntries.isNotEmpty && !queueStopped) {
-      for (final entry in List<Map<String, dynamic>>.from(productionBatchEntries)) {
+      for (final entry in List<Map<String, dynamic>>.from(
+        productionBatchEntries,
+      )) {
         final item = entry['item'] as Map<String, dynamic>;
         final itemId = entry['itemId'] as int;
         try {
@@ -865,14 +898,17 @@ class ProductionWorkplaceSyncService {
           ensureLease();
           batchRows = await _api.createProcessingsBatch(
             productionBatchEntries
-              .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
-              .toList(),
+                .map(
+                  (entry) => Map<String, dynamic>.from(entry['payload'] as Map),
+                )
+                .toList(),
           );
         }
       } catch (error) {
         failedCount += productionBatchEntries.length;
         queueStopped = true;
-        final definitiveRejection = error is MoySkladApiException &&
+        final definitiveRejection =
+            error is MoySkladApiException &&
             error.statusCode != null &&
             error.statusCode! >= 400 &&
             error.statusCode! < 500 &&
@@ -897,12 +933,15 @@ class ProductionWorkplaceSyncService {
         final createdEntries = <Map<String, dynamic>>[
           ...recoveredProductionEntries,
         ];
-        var batchHadCreateFailure = batchRows.length != productionBatchEntries.length;
+        var batchHadCreateFailure =
+            batchRows.length != productionBatchEntries.length;
         for (var index = 0; index < productionBatchEntries.length; index++) {
           final entry = productionBatchEntries[index];
           final item = entry['item'] as Map<String, dynamic>;
           final itemId = entry['itemId'] as int;
-          final row = index < batchRows.length ? batchRows[index] : <String, dynamic>{};
+          final row = index < batchRows.length
+              ? batchRows[index]
+              : <String, dynamic>{};
           final rowErrors = row['errors'];
           if (rowErrors is List && rowErrors.isNotEmpty) {
             batchHadCreateFailure = true;
@@ -958,8 +997,7 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'error',
-              error: errorText,
-              clearDocumentLink: true,
+              error: errorText,              clearDocumentLink: true,
             );
           }
         }
@@ -993,7 +1031,9 @@ class ProductionWorkplaceSyncService {
               status: 'error',
               error: message,
               documentId: documentId,
-              documentHref: _documentHref(entry['document'] as Map<String, dynamic>),
+              documentHref: _documentHref(
+                entry['document'] as Map<String, dynamic>,
+              ),
             );
             for (final remaining in createdEntries.skip(index + 1)) {
               final remainingItem = remaining['item'] as Map<String, dynamic>;
@@ -1001,13 +1041,17 @@ class ProductionWorkplaceSyncService {
               const remainingError =
                   'Документ создан, но очередь остановлена после ошибки предыдущего документа. Нажми «Отправить» ещё раз.';
               failedCount++;
-              errors.add('${_text(remainingItem['item_name'])}: $remainingError');
+              errors.add(
+                '${_text(remainingItem['item_name'])}: $remainingError',
+              );
               await _repository.updateRecordItemSyncStatus(
                 itemId: remainingId,
                 status: 'error',
                 error: remainingError,
                 documentId: remaining['documentId'] as String,
-                documentHref: _documentHref(remaining['document'] as Map<String, dynamic>),
+                documentHref: _documentHref(
+                  remaining['document'] as Map<String, dynamic>,
+                ),
               );
             }
             break;
@@ -1028,19 +1072,26 @@ class ProductionWorkplaceSyncService {
             .map((item) => _text(item['moysklad_document_id']))
             .where((id) => id.isNotEmpty)
             .toSet();
-        final allNeedSync = groupItems.every((item) =>
-            ProductionItemSyncStatus.fromStorage(item['sync_status']).needsSync);
-        final anyDeleted = groupItems.any((item) =>
-            ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
-            ProductionItemSyncStatus.deleted);
+        final allNeedSync = groupItems.every(
+          (item) =>
+              ProductionItemSyncStatus.fromStorage(item['sync_status'])
+                  .needsSync,
+        );
+        final anyDeleted = groupItems.any(
+          (item) =>
+              ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
+              ProductionItemSyncStatus.deleted,
+        );
         if (linkedIds.isNotEmpty || !allNeedSync || anyDeleted) continue;
 
         final groupIds = groupItems.map((item) => item['id'] as int).toSet();
         groupedWriteoffItemIds.addAll(groupIds);
         final firstConfig = _decodeMap(groupItems.first['config_json']);
         final groupStoreId = _text(firstConfig['productsStoreId']);
-        final groupOrganizationId =
-            _writeoffOrganizationId(firstConfig, defaultOrganizationId);
+        final groupOrganizationId = _writeoffOrganizationId(
+          firstConfig,
+          defaultOrganizationId,
+        );
         final recordSyncUuid = _text(record['sync_uuid']);
         final recordCorrelationKey = recordSyncUuid.isNotEmpty
             ? 'record-$recordSyncUuid'
@@ -1055,8 +1106,10 @@ class ProductionWorkplaceSyncService {
             final itemPayload = ProductionWorkplaceSyncPayloadBuilder.build(
               item: item,
               config: config,
-              defaultOrganizationId:
-                  _writeoffOrganizationId(config, defaultOrganizationId),
+              defaultOrganizationId: _writeoffOrganizationId(
+                config,
+                defaultOrganizationId,
+              ),
               itemType: 'writeoff',
               externalCode: externalCode,
               employeeName: employeeName,
@@ -1067,16 +1120,21 @@ class ProductionWorkplaceSyncService {
             if (snapshot is Map) {
               final position = (itemPayload['positions'] as List).single as Map;
               final storeHref =
-                  (((itemPayload['store'] as Map)['meta']) as Map)['href']?.toString() ?? '';
+                  (((itemPayload['store'] as Map)['meta']) as Map)['href']
+                      ?.toString() ??
+                  '';
               final organizationHref =
-                  ((((itemPayload['organization'] as Map?)?['meta']) as Map?)?['href'])
-                      ?.toString() ?? '';
+                  ((((itemPayload['organization'] as Map?)?['meta'])
+                          as Map?)?['href'])
+                      ?.toString() ??
+                  '';
               final assortmentHref =
                   ((((position['assortment'] as Map)['meta']) as Map)['href'])
-                      ?.toString() ?? '';
+                      ?.toString() ??
+                  '';
               final quantity = (position['quantity'] as num?)?.toDouble();
-              final snapshotQuantity =
-                  (snapshot['quantity'] as num?)?.toDouble();
+              final snapshotQuantity = (snapshot['quantity'] as num?)
+                  ?.toDouble();
               if (snapshot['storeHref'] != storeHref ||
                   snapshot['organizationHref'] != organizationHref ||
                   snapshot['assortmentHref'] != assortmentHref ||
@@ -1090,13 +1148,15 @@ class ProductionWorkplaceSyncService {
             }
             groupedPayload ??= itemPayload;
             positionPayloads.addAll(
-              (itemPayload['positions'] as List)
-                  .whereType<Map>()
-                  .map((position) => Map<String, dynamic>.from(position)),
+              (itemPayload['positions'] as List).whereType<Map>().map(
+                (position) => Map<String, dynamic>.from(position),
+              ),
             );
           }
           if (groupedPayload == null) {
-            throw const FormatException('Не удалось сформировать пакет списания.');
+            throw const FormatException(
+              'Не удалось сформировать пакет списания.',
+            );
           }
           groupedPayload
             ..['externalCode'] = externalCode
@@ -1124,9 +1184,12 @@ class ProductionWorkplaceSyncService {
       }
 
       if (writeoffBatchEntries.isNotEmpty && !queueStopped) {
-        for (final entry in List<Map<String, dynamic>>.from(writeoffBatchEntries)) {
+        for (final entry in List<Map<String, dynamic>>.from(
+          writeoffBatchEntries,
+        )) {
           final itemIds = entry['itemIds'] as Set<int>;
-          final entryItems = (entry['items'] as List).cast<Map<String, dynamic>>();
+          final entryItems = (entry['items'] as List)
+              .cast<Map<String, dynamic>>();
           try {
             final recovered = await _recoverPendingCreateIfNeeded(
               recordId: recordId,
@@ -1135,7 +1198,8 @@ class ProductionWorkplaceSyncService {
               externalCode: entry['externalCode'] as String,
               payload: Map<String, dynamic>.from(entry['payload'] as Map),
               previousStatuses: entryItems.map(
-                (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']),
+                (item) =>
+                    ProductionItemSyncStatus.fromStorage(item['sync_status']),
               ),
             );
             if (recovered != null) {
@@ -1185,8 +1249,11 @@ class ProductionWorkplaceSyncService {
             ensureLease();
             batchRows = await _api.createLossesBatch(
               writeoffBatchEntries
-                .map((entry) => Map<String, dynamic>.from(entry['payload'] as Map))
-                .toList(),
+                  .map(
+                    (entry) =>
+                        Map<String, dynamic>.from(entry['payload'] as Map),
+                  )
+                  .toList(),
             );
           }
         } catch (error) {
@@ -1195,7 +1262,8 @@ class ProductionWorkplaceSyncService {
             0,
             (total, entry) => total + (entry['itemIds'] as Set<int>).length,
           );
-          final definitiveRejection = error is MoySkladApiException &&
+          final definitiveRejection =
+              error is MoySkladApiException &&
               error.statusCode != null &&
               error.statusCode! >= 400 &&
               error.statusCode! < 500 &&
@@ -1314,7 +1382,9 @@ class ProductionWorkplaceSyncService {
                   status: 'error',
                   error: message,
                   documentId: documentId,
-                  documentHref: _documentHref(entry['document'] as Map<String, dynamic>),
+                  documentHref: _documentHref(
+                    entry['document'] as Map<String, dynamic>,
+                  ),
                 );
               }
               for (final remaining in createdEntries.skip(index + 1)) {
@@ -1328,7 +1398,9 @@ class ProductionWorkplaceSyncService {
                     status: 'error',
                     error: remainingError,
                     documentId: remaining['documentId'] as String,
-                    documentHref: _documentHref(remaining['document'] as Map<String, dynamic>),
+                    documentHref: _documentHref(
+                      remaining['document'] as Map<String, dynamic>,
+                    ),
                   );
                 }
               }
@@ -1363,12 +1435,16 @@ class ProductionWorkplaceSyncService {
           .where((id) => id.isNotEmpty)
           .toSet();
       final hasWriteoffChanges = allWriteoffItems.any((item) {
-        final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+        final status = ProductionItemSyncStatus.fromStorage(
+          item['sync_status'],
+        );
         return _text(item['moysklad_document_id']).isEmpty || status.needsSync;
       });
       if (linkedWriteoffIds.isEmpty &&
           allWriteoffItems.every((item) {
-            final status = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+            final status = ProductionItemSyncStatus.fromStorage(
+              item['sync_status'],
+            );
             return status == ProductionItemSyncStatus.synced ||
                 status == ProductionItemSyncStatus.notRequired;
           })) {
@@ -1390,364 +1466,405 @@ class ProductionWorkplaceSyncService {
         queueStopped = true;
         break;
       }
-      final canGroupWriteoffs = allWriteoffItems.isNotEmpty &&
+      final canGroupWriteoffs =
+          allWriteoffItems.isNotEmpty &&
           linkedWriteoffIds.length <= 1 &&
           hasWriteoffChanges;
 
       if (canGroupWriteoffs) {
-      groupedWriteoffItemIds.addAll(writeoffIds);
-      var groupedCreateAttempted = false;
-      var groupedDocumentMutationAttempted = false;
-      String? groupedResolvedDocumentId;
-      try {
-        final allItemsHaveSnapshots = isSnapshotGroup;
-        final firstConfig = _decodeMap(allWriteoffItems.first['config_json']);
-        final groupStoreId = _text(firstConfig['productsStoreId']);
-        final groupOrganizationId =
-            _writeoffOrganizationId(firstConfig, defaultOrganizationId);
-        final recordSyncUuid = _text(record['sync_uuid']);
-        final recordCorrelationKey = recordSyncUuid.isNotEmpty
-            ? 'record-$recordSyncUuid'
-            : recordId.toString();
-        final groupedExternalCode = allItemsHaveSnapshots
-            ? 'lzakup-workplace-$recordCorrelationKey-writeoff-store-$groupStoreId-org-$groupOrganizationId'
-            : 'lzakup-workplace-$recordCorrelationKey-writeoff';
-        final positionPayloads = <Map<String, dynamic>>[];
-        Map<String, dynamic>? payload;
-        String? storeKey;
-        String? organizationKey;
-        for (final item in allWriteoffItems) {
-          final config = _decodeMap(item['config_json']);
-          final itemPayload = ProductionWorkplaceSyncPayloadBuilder.build(
-            item: item,
-            config: config,
-            defaultOrganizationId:
-                _writeoffOrganizationId(config, defaultOrganizationId),
-            itemType: 'writeoff',
-            externalCode: groupedExternalCode,
-            employeeName: employeeName,
-            employeeRole: employeeRole,
-            workDate: workDate,
+        groupedWriteoffItemIds.addAll(writeoffIds);
+        var groupedCreateAttempted = false;
+        var groupedDocumentMutationAttempted = false;
+        String? groupedResolvedDocumentId;
+        try {
+          final allItemsHaveSnapshots = isSnapshotGroup;
+          final firstConfig = _decodeMap(allWriteoffItems.first['config_json']);
+          final groupStoreId = _text(firstConfig['productsStoreId']);
+          final groupOrganizationId = _writeoffOrganizationId(
+            firstConfig,
+            defaultOrganizationId,
           );
-          final snapshot = config['_writeoffSnapshot'];
-          if (snapshot is Map) {
-            final position = (itemPayload['positions'] as List).single as Map;
-            final currentStoreHref =
-                (((itemPayload['store'] as Map)['meta']) as Map)['href']?.toString() ?? '';
-            final currentOrganizationHref =
-                ((((itemPayload['organization'] as Map?)?['meta']) as Map?)?['href'])
-                    ?.toString() ?? '';
-            final currentAssortmentHref =
-                ((((position['assortment'] as Map)['meta']) as Map)['href'])
-                    ?.toString() ?? '';
-            final currentQuantity = (position['quantity'] as num?)?.toDouble();
-            final snapshotQuantity = (snapshot['quantity'] as num?)?.toDouble();
-            if (snapshot['storeHref'] != currentStoreHref ||
-                snapshot['organizationHref'] != currentOrganizationHref ||
-                snapshot['assortmentHref'] != currentAssortmentHref ||
-                currentQuantity == null ||
-                snapshotQuantity == null ||
-                (currentQuantity - snapshotQuantity).abs() >= 0.000001) {
-              throw const FormatException(
-                'Состав списания изменился после подтверждения. Отправка заблокирована; проверь сохранённые позиции.',
-              );
-            }
-          } else if (allItemsHaveSnapshots) {
-            throw const FormatException(
-              'Не найден исходный снимок позиции списания. Отправка заблокирована.',
-            );
-          }
-          final currentStoreKey = jsonEncode(itemPayload['store']);
-          final currentOrganizationKey = jsonEncode(itemPayload['organization']);
-          if (storeKey != null && storeKey != currentStoreKey) {
-            throw const FormatException(
-              'Чтобы отправить списание одним документом, все позиции должны быть настроены на один склад.',
-            );
-          }
-          if (organizationKey != null && organizationKey != currentOrganizationKey) {
-            throw const FormatException(
-              'Чтобы отправить списание одним документом, у всех позиций должна быть одна организация.',
-            );
-          }
-          storeKey = currentStoreKey;
-          organizationKey = currentOrganizationKey;
-          payload ??= itemPayload;
-          positionPayloads.addAll(
-            (itemPayload['positions'] as List? ?? const [])
-                .whereType<Map>()
-                .map((position) => Map<String, dynamic>.from(position)),
-          );
-        }
-        final groupedPayload = payload;
-        if (groupedPayload == null) {
-          throw const FormatException('Не удалось сформировать позиции списания.');
-        }
-        groupedPayload
-          ..['externalCode'] = groupedExternalCode
-          ..['positions'] = positionPayloads;
-        Map<String, dynamic>? document;
-        final previousStatuses = allWriteoffItems
-            .map((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']))
-            .toList();
-        final linkedId = linkedWriteoffIds.isEmpty
-            ? ''
-            : linkedWriteoffIds.single;
-        if (linkedId.isNotEmpty) {
-          final pendingOperationJournals =
-              await _repository.getPendingRemoteOperationJournals();
-          final hasUnresolvedUpdate = pendingOperationJournals.any((operation) =>
-              operation['invalid'] != true &&
-              operation['record_id'] == recordId &&
-              writeoffIds.contains(operation['item_id']) &&
-              operation['operation'] == 'sync_document' &&
-              operation['action'] == 'update' &&
-              operation['phase'] == 'request_sent');
-          final recoveringUncertainOperation =
-              hasUnresolvedUpdate ||
-              previousStatuses.any((status) => status.isInFlight);
-          for (final itemId in writeoffIds) {
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'sending',
-            );
-          }
-          if (recoveringUncertainOperation) {
-            // The previous POST/PUT may already have succeeded. Never repeat
-            // a mutation until the exact linked document and its positions
-            // have been verified.
-            await _wait(_creationVisibilityDelay);
-          }
-          final existing = await _api.getLoss(linkedId);
-          if (_isDeletedDocument(existing)) {
-            throw const MoySkladApiException(
-              'Документ находится в корзине МойСклад.',
-              statusCode: 404,
-            );
-          }
-          if (_text(existing['externalCode']) != groupedExternalCode) {
-            throw const FormatException(
-              'Связанный документ списания не подтверждает принадлежность этой работе. '
-              'Изменение и проведение заблокированы.',
-            );
-          }
-          final existingPositions = await _api.getLossPositions(linkedId);
-          final positionsMatch = _lossPositionsMatch(
-            existingPositions,
-            positionPayloads,
-          );
-          if (recoveringUncertainOperation && !positionsMatch) {
-            throw const FormatException(
-              'Результат предыдущей отправки/изменения не подтверждён: позиции документа не совпадают. '
-              'Повторное изменение заблокировано во избежание дублирования.',
-            );
-          }
-          if (positionsMatch) {
-            document = existing;
-          } else {
-            await _saveSyncOperationJournal(
-              recordId: recordId,
-              itemIds: writeoffIds,
-              itemType: 'writeoff',
-              action: 'update',
-              externalCode: groupedExternalCode,
-              documentId: linkedId,
-              payload: groupedPayload,
-            );
-            if (existing['applicable'] == true) {
-              groupedDocumentMutationAttempted = true;
-              ensureLease();
-              await _api.unpostLoss(linkedId);
-            }
-            final existingName = _text(existing['name']);
-            if (existingName.isNotEmpty) groupedPayload['name'] = existingName;
-            groupedDocumentMutationAttempted = true;
-            ensureLease();
-            document = await _api.updateLoss(
-              documentId: linkedId,
-              payload: groupedPayload,
-            );
-            if (_documentId(document).isEmpty) {
-              document = await _api.getLoss(linkedId);
-            }
-            await _wait(_creationVisibilityDelay);
-            document = await _api.getLoss(linkedId);
-            if (_text(document['externalCode']) != groupedExternalCode ||
-                !_lossPositionsMatch(
-                  await _api.getLossPositions(linkedId),
-                  positionPayloads,
-                )) {
-              throw const FormatException(
-                'МойСклад не подтвердил точный состав обновлённого списания. '
-                'Повторное изменение заблокировано.',
-              );
-            }
-          }
-        } else {
-          if (previousStatuses.any((status) => status == ProductionItemSyncStatus.deleted)) {
-            throw const FormatException(
-              'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
-            );
-          }
-          final pendingCreateJournal = await _hasPendingCreateJournal(
-            recordId: recordId,
-            itemIds: writeoffIds,
-            itemType: 'writeoff',
-            externalCode: groupedExternalCode,
-          );
-          final interruptedCreate = pendingCreateJournal ||
-              previousStatuses.any(_mayHaveInterruptedCreate);
-          if (interruptedCreate) {
-            document = await _recoverAmbiguousDocument(
+          final recordSyncUuid = _text(record['sync_uuid']);
+          final recordCorrelationKey = recordSyncUuid.isNotEmpty
+              ? 'record-$recordSyncUuid'
+              : recordId.toString();
+          final groupedExternalCode = allItemsHaveSnapshots
+              ? 'lzakup-workplace-$recordCorrelationKey-writeoff-store-$groupStoreId-org-$groupOrganizationId'
+              : 'lzakup-workplace-$recordCorrelationKey-writeoff';
+          final positionPayloads = <Map<String, dynamic>>[];
+          Map<String, dynamic>? payload;
+          String? storeKey;
+          String? organizationKey;
+          for (final item in allWriteoffItems) {
+            final config = _decodeMap(item['config_json']);
+            final itemPayload = ProductionWorkplaceSyncPayloadBuilder.build(
+              item: item,
+              config: config,
+              defaultOrganizationId: _writeoffOrganizationId(
+                config,
+                defaultOrganizationId,
+              ),
               itemType: 'writeoff',
               externalCode: groupedExternalCode,
+              employeeName: employeeName,
+              employeeRole: employeeRole,
+              workDate: workDate,
             );
-            if (document == null) {
+            final snapshot = config['_writeoffSnapshot'];
+            if (snapshot is Map) {
+              final position = (itemPayload['positions'] as List).single as Map;
+              final currentStoreHref =
+                  (((itemPayload['store'] as Map)['meta']) as Map)['href']
+                      ?.toString() ??
+                  '';
+              final currentOrganizationHref =
+                  ((((itemPayload['organization'] as Map?)?['meta'])
+                          as Map?)?['href'])
+                      ?.toString() ??
+                  '';
+              final currentAssortmentHref =
+                  ((((position['assortment'] as Map)['meta']) as Map)['href'])
+                      ?.toString() ??
+                  '';
+              final currentQuantity = (position['quantity'] as num?)
+                  ?.toDouble();
+              final snapshotQuantity = (snapshot['quantity'] as num?)
+                  ?.toDouble();
+              if (snapshot['storeHref'] != currentStoreHref ||
+                  snapshot['organizationHref'] != currentOrganizationHref ||
+                  snapshot['assortmentHref'] != currentAssortmentHref ||
+                  currentQuantity == null ||
+                  snapshotQuantity == null ||
+                  (currentQuantity - snapshotQuantity).abs() >= 0.000001) {
+                throw const FormatException(
+                  'Состав списания изменился после подтверждения. Отправка заблокирована; проверь сохранённые позиции.',
+                );
+              }
+            } else if (allItemsHaveSnapshots) {
               throw const FormatException(
-                'Результат предыдущего запроса ещё не подтверждён. Повторное создание заблокировано.',
+                'Не найден исходный снимок позиции списания. Отправка заблокирована.',
               );
             }
-            final recoveredId = _documentId(document);
-            if (recoveredId.isEmpty) {
-              throw const FormatException(
-                'Найденное списание не содержит ID. Повторное создание заблокировано.',
-              );
-            }
-            groupedResolvedDocumentId = recoveredId;
-            for (final itemId in writeoffIds) {
-              await _repository.updateRecordItemSyncStatus(
-                itemId: itemId,
-                status: 'pending_check',
-                documentId: recoveredId,
-                documentHref: _documentHref(document),
-              );
-            }
-            if (!_lossPositionsMatch(
-              await _api.getLossPositions(recoveredId),
-              positionPayloads,
-            )) {
-              throw const FormatException(
-                'Найденный документ не совпадает с отправленным списком позиций. '
-                'Повторное создание заблокировано.',
-              );
-            }
-          } else {
-            // POST first. Do not run broad/list searches before creating a new document.
-            for (final itemId in writeoffIds) {
-              await _repository.updateRecordItemSyncStatus(itemId: itemId, status: 'sending');
-            }
-            await _saveSyncOperationJournal(
-              recordId: recordId,
-              itemIds: writeoffIds,
-              itemType: 'writeoff',
-              action: 'create',
-              externalCode: groupedExternalCode,
-              payload: groupedPayload,
+            final currentStoreKey = jsonEncode(itemPayload['store']);
+            final currentOrganizationKey = jsonEncode(
+              itemPayload['organization'],
             );
-            groupedCreateAttempted = true;
-            ensureLease();
-            final created = await _api.createLoss(groupedPayload);
-            final createdId = _documentId(created);
-            if (createdId.isEmpty) {
+            if (storeKey != null && storeKey != currentStoreKey) {
               throw const FormatException(
-                'МойСклад принял запрос без ID документа. Результат будет восстановлен отдельно.',
+                'Чтобы отправить списание одним документом, все позиции должны быть настроены на один склад.',
               );
             }
-            groupedResolvedDocumentId = createdId;
-            // Persist the ID from the successful create response before
-            // the separate posting action. A manual retry will reuse this ID.
+            if (organizationKey != null &&
+                organizationKey != currentOrganizationKey) {
+              throw const FormatException(
+                'Чтобы отправить списание одним документом, у всех позиций должна быть одна организация.',
+              );
+            }
+            storeKey = currentStoreKey;
+            organizationKey = currentOrganizationKey;
+            payload ??= itemPayload;
+            positionPayloads.addAll(
+              (itemPayload['positions'] as List? ?? const [])
+                  .whereType<Map>()
+                  .map((position) => Map<String, dynamic>.from(position)),
+            );
+          }
+          final groupedPayload = payload;
+          if (groupedPayload == null) {
+            throw const FormatException(
+              'Не удалось сформировать позиции списания.',
+            );
+          }
+          groupedPayload
+            ..['externalCode'] = groupedExternalCode
+            ..['positions'] = positionPayloads;
+          Map<String, dynamic>? document;
+          final previousStatuses = allWriteoffItems
+              .map(
+                (item) =>
+                    ProductionItemSyncStatus.fromStorage(item['sync_status']),
+              )
+              .toList();
+          final linkedId = linkedWriteoffIds.isEmpty
+              ? ''
+              : linkedWriteoffIds.single;
+          if (linkedId.isNotEmpty) {
+            final pendingOperationJournals = await _repository
+                .getPendingRemoteOperationJournals();
+            final hasUnresolvedUpdate = pendingOperationJournals.any(
+              (operation) =>
+                  operation['invalid'] != true &&
+                  operation['record_id'] == recordId &&
+                  writeoffIds.contains(operation['item_id']) &&
+                  operation['operation'] == 'sync_document' &&
+                  operation['action'] == 'update' &&
+                  operation['phase'] == 'request_sent',
+            );
+            final recoveringUncertainOperation =
+                hasUnresolvedUpdate ||
+                previousStatuses.any((status) => status.isInFlight);
             for (final itemId in writeoffIds) {
               await _repository.updateRecordItemSyncStatus(
                 itemId: itemId,
                 status: 'sending',
-                documentId: createdId,
-                documentHref: _documentHref(created),
               );
             }
-            document = created;
+            if (recoveringUncertainOperation) {
+              // The previous POST/PUT may already have succeeded. Never repeat
+              // a mutation until the exact linked document and its positions
+              // have been verified.
+              await _wait(_creationVisibilityDelay);
+            }
+            final existing = await _api.getLoss(linkedId);
+            if (_isDeletedDocument(existing)) {
+              throw const MoySkladApiException(
+                'Документ находится в корзине МойСклад.',
+                statusCode: 404,
+              );
+            }
+            if (_text(existing['externalCode']) != groupedExternalCode) {
+              throw const FormatException(
+                'Связанный документ списания не подтверждает принадлежность этой работе. '
+                'Изменение и проведение заблокированы.',
+              );
+            }
+            final existingPositions = await _api.getLossPositions(linkedId);
+            final positionsMatch = _lossPositionsMatch(
+              existingPositions,
+              positionPayloads,
+            );
+            if (recoveringUncertainOperation && !positionsMatch) {
+              throw const FormatException(
+                'Результат предыдущей отправки/изменения не подтверждён: позиции документа не совпадают. '
+                'Повторное изменение заблокировано во избежание дублирования.',
+              );
+            }
+            if (positionsMatch) {
+              document = existing;
+            } else {
+              await _saveSyncOperationJournal(
+                recordId: recordId,
+                itemIds: writeoffIds,
+                itemType: 'writeoff',
+                action: 'update',
+                externalCode: groupedExternalCode,
+                documentId: linkedId,
+                payload: groupedPayload,
+              );
+              if (existing['applicable'] == true) {
+                groupedDocumentMutationAttempted = true;
+                ensureLease();
+                await _api.unpostLoss(linkedId);
+              }
+              final existingName = _text(existing['name']);
+              if (existingName.isNotEmpty)
+                groupedPayload['name'] = existingName;
+              groupedDocumentMutationAttempted = true;
+              ensureLease();
+              document = await _api.updateLoss(
+                documentId: linkedId,
+                payload: groupedPayload,
+              );
+              if (_documentId(document).isEmpty) {
+                document = await _api.getLoss(linkedId);
+              }
+              await _wait(_creationVisibilityDelay);
+              document = await _api.getLoss(linkedId);
+              if (_text(document['externalCode']) != groupedExternalCode ||
+                  !_lossPositionsMatch(
+                    await _api.getLossPositions(linkedId),
+                    positionPayloads,
+                  )) {
+                throw const FormatException(
+                  'МойСклад не подтвердил точный состав обновлённого списания. '
+                  'Повторное изменение заблокировано.',
+                );
+              }
+            }
+          } else {
+            if (previousStatuses.any(
+              (status) => status == ProductionItemSyncStatus.deleted,
+            )) {
+              throw const FormatException(
+                'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
+              );
+            }
+            final pendingCreateJournal = await _hasPendingCreateJournal(
+              recordId: recordId,
+              itemIds: writeoffIds,
+              itemType: 'writeoff',
+              externalCode: groupedExternalCode,
+            );
+            final interruptedCreate =
+                pendingCreateJournal ||
+                previousStatuses.any(_mayHaveInterruptedCreate);
+            if (interruptedCreate) {
+              document = await _recoverAmbiguousDocument(
+                itemType: 'writeoff',
+                externalCode: groupedExternalCode,
+              );
+              if (document == null) {
+                throw const FormatException(
+                  'Результат предыдущего запроса ещё не подтверждён. Повторное создание заблокировано.',
+                );
+              }
+              final recoveredId = _documentId(document);
+              if (recoveredId.isEmpty) {
+                throw const FormatException(
+                  'Найденное списание не содержит ID. Повторное создание заблокировано.',
+                );
+              }
+              groupedResolvedDocumentId = recoveredId;
+              for (final itemId in writeoffIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'pending_check',
+                  documentId: recoveredId,
+                  documentHref: _documentHref(document),
+                );
+              }
+              if (!_lossPositionsMatch(
+                await _api.getLossPositions(recoveredId),
+                positionPayloads,
+              )) {
+                throw const FormatException(
+                  'Найденный документ не совпадает с отправленным списком позиций. '
+                  'Повторное создание заблокировано.',
+                );
+              }
+            } else {
+              // POST first. Do not run broad/list searches before creating a new document.
+              for (final itemId in writeoffIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'sending',
+                );
+              }
+              await _saveSyncOperationJournal(
+                recordId: recordId,
+                itemIds: writeoffIds,
+                itemType: 'writeoff',
+                action: 'create',
+                externalCode: groupedExternalCode,
+                payload: groupedPayload,
+              );
+              groupedCreateAttempted = true;
+              ensureLease();
+              final created = await _api.createLoss(groupedPayload);
+              final createdId = _documentId(created);
+              if (createdId.isEmpty) {
+                throw const FormatException(
+                  'МойСклад принял запрос без ID документа. Результат будет восстановлен отдельно.',
+                );
+              }
+              groupedResolvedDocumentId = createdId;
+              // Persist the ID from the successful create response before
+              // the separate posting action. A manual retry will reuse this ID.
+              for (final itemId in writeoffIds) {
+                await _repository.updateRecordItemSyncStatus(
+                  itemId: itemId,
+                  status: 'sending',
+                  documentId: createdId,
+                  documentHref: _documentHref(created),
+                );
+              }
+              document = created;
+            }
           }
-        }
-        var documentId = _documentId(document);
-        if (documentId.isEmpty) {
-          throw const FormatException(
-            'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
-          );
-        }
-        groupedResolvedDocumentId = documentId;
-        for (final itemId in writeoffIds) {
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'sending',
+          var documentId = _documentId(document);
+          if (documentId.isEmpty) {
+            throw const FormatException(
+              'МойСклад ответил без ID документа. Проверь документ перед повторной отправкой.',
+            );
+          }
+          groupedResolvedDocumentId = documentId;
+          for (final itemId in writeoffIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'sending',
+              documentId: documentId,
+              documentHref: _documentHref(document),
+            );
+          }
+          document = await _ensureDocumentPosted(
+            itemType: 'writeoff',
             documentId: documentId,
-            documentHref: _documentHref(document),
+            document: document,
           );
-        }
-        document = await _ensureDocumentPosted(
-          itemType: 'writeoff',
-          documentId: documentId,
-          document: document,
-        );
-        for (final itemId in writeoffIds) {
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            status: 'synced',
-            documentId: documentId,
-            documentHref: _documentHref(document),
-          );
-        }
-        await _clearSyncOperationJournal(recordId, writeoffIds);
-        sentCount++;
-        verifiedWriteoffPositionCount += allWriteoffItems.length;
-      } catch (error) {
-        failedCount++;
-        final message = error.toString();
-        final diagnostic = ProductionSyncError.classify(error, stage: 'writeoff');
-        final definitiveCreateRejection = groupedCreateAttempted &&
-            groupedResolvedDocumentId == null &&
-            error is MoySkladApiException &&
-            error.statusCode != null &&
-            error.statusCode! >= 400 &&
-            error.statusCode! < 500 &&
-            error.statusCode != 429;
-        final needsResultCheck = !definitiveCreateRejection &&
-            (groupedCreateAttempted ||
-                groupedDocumentMutationAttempted ||
-                allWriteoffItems.any(
-                  (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']).isInFlight,
-                ) ||
-                ((groupedResolvedDocumentId != null || linkedWriteoffIds.isNotEmpty) &&
-                    error is MoySkladApiException &&
-                    (error.statusCode == null ||
-                        error.statusCode == 404 ||
-                        error.statusCode == 429 ||
-                        error.statusCode! >= 500)));
-        retryableFailure = retryableFailure ||
-            (diagnostic.canRetryAutomatically && !needsResultCheck);
-        final storedErrorCode = needsResultCheck
-            ? 'SYNC_RESULT_REVIEW_REQUIRED'
-            : diagnostic.code;
-        final storedError = '[$storedErrorCode] $message';
-        if (definitiveCreateRejection) {
+          for (final itemId in writeoffIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'synced',
+              documentId: documentId,
+              documentHref: _documentHref(document),
+            );
+          }
           await _clearSyncOperationJournal(recordId, writeoffIds);
-        }
-        errors.add('Списание: $message');
-        for (final itemId in writeoffIds) {
-          await _repository.updateRecordItemSyncStatus(
-            itemId: itemId,
-            // Every rejected or unanswered manual send is shown as
-            // not sent. We no longer persist an ambiguous "check later" state.
-            status: 'error',
-            error: storedError,
+          sentCount++;
+          verifiedWriteoffPositionCount += allWriteoffItems.length;
+        } catch (error) {
+          failedCount++;
+          final message = error.toString();
+          final diagnostic = ProductionSyncError.classify(
+            error,
+            stage: 'writeoff',
           );
+          final definitiveCreateRejection =
+              groupedCreateAttempted &&
+              groupedResolvedDocumentId == null &&
+              error is MoySkladApiException &&
+              error.statusCode != null &&
+              error.statusCode! >= 400 &&
+              error.statusCode! < 500 &&
+              error.statusCode != 429;
+          final needsResultCheck =
+              !definitiveCreateRejection &&
+              (groupedCreateAttempted ||
+                  groupedDocumentMutationAttempted ||
+                  allWriteoffItems.any(
+                    (item) => ProductionItemSyncStatus.fromStorage(
+                      item['sync_status'],
+                    ).isInFlight,
+                  ) ||
+                  ((groupedResolvedDocumentId != null ||
+                          linkedWriteoffIds.isNotEmpty) &&
+                      error is MoySkladApiException &&
+                      (error.statusCode == null ||
+                          error.statusCode == 404 ||
+                          error.statusCode == 429 ||
+                          error.statusCode! >= 500)));
+          retryableFailure =
+              retryableFailure ||
+              (diagnostic.canRetryAutomatically && !needsResultCheck);
+          final storedErrorCode = needsResultCheck
+              ? 'SYNC_RESULT_REVIEW_REQUIRED'
+              : diagnostic.code;
+          final storedError = '[$storedErrorCode] $message';
+          if (definitiveCreateRejection) {
+            await _clearSyncOperationJournal(recordId, writeoffIds);
+          }
+          errors.add('Списание: $message');
+          for (final itemId in writeoffIds) {
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              // Every rejected or unanswered manual send is shown as
+              // not sent. We no longer persist an ambiguous "check later" state.
+              status: 'error',
+              error: storedError,
+            );
+          }
+          queueStopped = true;
+          break;
         }
-        queueStopped = true;
-        break;
       }
-    }
     }
 
     for (final item in items) {
-      if (queueStopped || emergencyStopped || await _repository.isSyncEmergencyStopped()) {
-        emergencyStopped = emergencyStopped || await _repository.isSyncEmergencyStopped();
+      if (queueStopped ||
+          emergencyStopped ||
+          await _repository.isSyncEmergencyStopped()) {
+        emergencyStopped =
+            emergencyStopped || await _repository.isSyncEmergencyStopped();
         queueStopped = queueStopped || !emergencyStopped;
         break;
       }
@@ -1771,7 +1888,9 @@ class ProductionWorkplaceSyncService {
       }
 
       var linkedDocumentId = _text(item['moysklad_document_id']);
-      var itemStatus = ProductionItemSyncStatus.fromStorage(item['sync_status']);
+      var itemStatus = ProductionItemSyncStatus.fromStorage(
+        item['sync_status'],
+      );
       if (linkedDocumentId.isEmpty &&
           (itemStatus == ProductionItemSyncStatus.synced ||
               itemStatus == ProductionItemSyncStatus.notRequired)) {
@@ -1820,7 +1939,8 @@ class ProductionWorkplaceSyncService {
             );
           }
         }
-        final shouldUpdate = linkedDocumentId.isNotEmpty && itemStatus.needsSync;
+        final shouldUpdate =
+            linkedDocumentId.isNotEmpty && itemStatus.needsSync;
         if (linkedDocumentId.isNotEmpty && !shouldUpdate) {
           skippedCount++;
           continue;
@@ -1852,7 +1972,8 @@ class ProductionWorkplaceSyncService {
               statusCode: 404,
             );
           }
-          if (itemStatus == ProductionItemSyncStatus.pending && existing['applicable'] == true) {
+          if (itemStatus == ProductionItemSyncStatus.pending &&
+              existing['applicable'] == true) {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
@@ -1875,8 +1996,7 @@ class ProductionWorkplaceSyncService {
           if (existing['applicable'] == true) {
             documentMutationAttempted = true;
             if (itemType == 'writeoff') {
-              ensureLease();
-              await _api.unpostLoss(linkedDocumentId);
+              ensureLease();              await _api.unpostLoss(linkedDocumentId);
             } else {
               ensureLease();
               await _api.unpostProcessing(linkedDocumentId);
@@ -1926,7 +2046,10 @@ class ProductionWorkplaceSyncService {
             }
           } else {
             // New operation: send POST immediately; no preliminary list/search request.
-            await _repository.updateRecordItemSyncStatus(itemId: itemId, status: 'sending');
+            await _repository.updateRecordItemSyncStatus(
+              itemId: itemId,
+              status: 'sending',
+            );
             await _saveSyncOperationJournal(
               recordId: recordId,
               itemIds: [itemId],
@@ -1987,7 +2110,8 @@ class ProductionWorkplaceSyncService {
         failedCount++;
         final message = error.toString();
         final diagnostic = ProductionSyncError.classify(error, stage: itemType);
-        final isAmbiguousCreate = createAttempted &&
+        final isAmbiguousCreate =
+            createAttempted &&
             resolvedDocumentId == null &&
             _isAmbiguousCreateFailure(error);
         final needsResultCheck =
@@ -2001,13 +2125,16 @@ class ProductionWorkplaceSyncService {
                     error.statusCode == 404 ||
                     error.statusCode == 429 ||
                     error.statusCode! >= 500));
-        retryableFailure = retryableFailure ||
+        retryableFailure =
+            retryableFailure ||
             (diagnostic.canRetryAutomatically && !needsResultCheck);
         final storedErrorCode = needsResultCheck
             ? 'SYNC_RESULT_REVIEW_REQUIRED'
             : diagnostic.code;
         final storedError = '[$storedErrorCode] $message';
-        if (createAttempted && !needsResultCheck && resolvedDocumentId == null) {
+        if (createAttempted &&
+            !needsResultCheck &&
+            resolvedDocumentId == null) {
           await _clearSyncOperationJournal(recordId, [itemId]);
         }
         // A 404 can be a temporary visibility delay
@@ -2034,24 +2161,33 @@ class ProductionWorkplaceSyncService {
         .where((item) => syncScope.includesItemType(item['item_type']))
         .toList();
     final statuses = scopedItems
-        .map((item) => ProductionItemSyncStatus.fromStorage(item['sync_status']))
+        .map(
+          (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']),
+        )
         .toList();
     final hasErrors = statuses.contains(ProductionItemSyncStatus.error);
     final hasDeleted = statuses.contains(ProductionItemSyncStatus.deleted);
     final hasPending = statuses.any((status) => status.isIncomplete);
-    final incompleteCount = statuses.where((status) => status.isIncomplete).length;
+    final incompleteCount = statuses
+        .where((status) => status.isIncomplete)
+        .length;
     await _repository.refreshRecordSyncStatus(recordId);
 
     return ProductionSyncResult(
-      success: !emergencyStopped && failedCount == 0 && !hasErrors && !hasDeleted && !hasPending,
+      success:
+          !emergencyStopped &&
+          failedCount == 0 &&
+          !hasErrors &&
+          !hasDeleted &&
+          !hasPending,
       message: emergencyStopped || queueStopped
           ? 'Очередь остановлена после ошибки или аварийной команды. Успешно отправленные документы сохранены; оставшиеся не отправлялись.'
           : failedCount == 0 && !hasErrors && !hasDeleted && !hasPending
           ? (sentCount == 0
-              ? 'Нет новых документов для отправки.'
-              : verifiedWriteoffPositionCount > 0
-                  ? 'Отправка подтверждена ответом МойСклад: позиций — $verifiedWriteoffPositionCount. Документов создано или обновлено: $sentCount.'
-                  : 'Создано или обновлено документов: $sentCount.')
+                ? 'Нет новых документов для отправки.'
+                : verifiedWriteoffPositionCount > 0
+                ? 'Отправка подтверждена ответом МойСклад: позиций — $verifiedWriteoffPositionCount. Документов создано или обновлено: $sentCount.'
+                : 'Создано или обновлено документов: $sentCount.')
           : 'Обработано: $sentCount. Пропущено: $skippedCount. Ошибок этой попытки: $failedCount. Незавершённых позиций: $incompleteCount.',
       sentCount: sentCount,
       verifiedWriteoffPositionCount: verifiedWriteoffPositionCount,
@@ -2063,8 +2199,6 @@ class ProductionWorkplaceSyncService {
       queueStopped: queueStopped,
     );
   }
-
-
 }
 
 class ProductionSyncResult {
