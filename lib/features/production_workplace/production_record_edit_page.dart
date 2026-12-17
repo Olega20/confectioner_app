@@ -247,7 +247,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     setState(() => _saving = true);
     final recordId = widget.record['id'] as int;
     final editLockOwner =
-        'record-edit-${recordId}-${DateTime.now().microsecondsSinceEpoch}';
+        'record-edit-$recordId-${DateTime.now().microsecondsSinceEpoch}';
     var editLockAcquired = false;
     try {
       editLockAcquired = await _repository.tryAcquireSyncLock(
