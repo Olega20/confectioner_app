@@ -83,7 +83,7 @@ ProductionWorkplaceSyncService сохраняет совместимый фас�
 - Дополнительная кнопка отправки дневного отчёта под календарём переиспользует существующий обработчик календаря.
 - Локальный журнал операций предоставляет диагностику durable markers и ручной запуск recovery; он не является отдельным хранилищем и не удаляет исходные маркеры при просмотре.
 - `ApiConnectionIndicatorOverlay` — визуальный монитор: проверяет доступность интернета и MoySklad API при запуске и периодически. Это не общий менеджер/очередь API-вызовов. Проверка связи может устареть до следующего запроса, поэтому фактический API transport продолжает обрабатывать timeout, сетевые ошибки и неоднозначные ответы независимо.
-- GitHub Actions для `ai/batch-development` выполняет `flutter pub get --enforce-lockfile`, OSV-Scanner по `pubspec.lock`, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout 30s`. Job ограничен 20 минутами. Сборка APK в этом workflow не выполняется.
+- GitHub Actions для `ai/batch-development` выполняет `flutter pub get --enforce-lockfile`, OSV-Scanner по `pubspec.lock`, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout=30s`. Job ограничен 20 минутами. Сборка APK в этом workflow не выполняется.
 
 
 ## Durable reconciliation of production document mutations
