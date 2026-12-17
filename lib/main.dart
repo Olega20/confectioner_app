@@ -65,7 +65,7 @@ class ConfectionerApp extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: themeController,
         builder: (context, _) => MaterialApp(
-          title: 'Отчёты Леруа',
+          title: 'Рабочее место кондитера',
           navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
           themeMode: themeController.darkMode == true ? ThemeMode.dark : ThemeMode.light,
