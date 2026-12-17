@@ -11,7 +11,8 @@ import 'production_workplace_repository.dart';
 
 const String _reminderTaskName = 'production_reminder';
 const String _periodicSyncTaskUniqueName = 'production-auto-sync-periodic';
-const String _productionPeriodicTaskUniqueName = 'production-auto-sync-production';
+const String _productionPeriodicTaskUniqueName =
+    'production-auto-sync-production';
 const String _writeoffPeriodicTaskUniqueName = 'production-auto-sync-writeoff';
 const int _pendingNotificationId = 7101;
 const int _mismatchNotificationId = 7102;
@@ -79,13 +80,16 @@ class ProductionWorkplaceNotifications {
       // Android did not package the dedicated status-bar drawable.
       await _notifications.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('ic_stat_notification_fallback'),
+          android: AndroidInitializationSettings(
+            'ic_stat_notification_fallback',
+          ),
         ),
         onDidReceiveNotificationResponse: _onNotificationResponse,
       );
     }
     _notificationsInitialized = true;
-    final launchDetails = await _notifications.getNotificationAppLaunchDetails();
+    final launchDetails = await _notifications
+        .getNotificationAppLaunchDetails();
     if (launchDetails?.didNotificationLaunchApp == true) {
       final payload = launchDetails?.notificationResponse?.payload;
       if (payload?.startsWith('open_calendar') == true) {
@@ -108,8 +112,10 @@ class ProductionWorkplaceNotifications {
     // Android can show the runtime permission prompt without initializing
     // notification channels or resolving the small-icon resource first.
     // Requesting permission here must not be blocked by an icon/init failure.
-    final android = _notifications.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
+    final android = _notifications
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     await android?.requestNotificationsPermission();
     await _initializeNotifications();
   }
@@ -129,8 +135,8 @@ class ProductionWorkplaceNotifications {
     final repository = ProductionWorkplaceRepository();
     final enabled =
         (await repository.loadSetting('production_notifications_enabled') ??
-                'true') !=
-            'false';
+            'true') !=
+        'false';
     if (!enabled) {
       await _cancelReminders();
       if (_notificationsInitialized) {
@@ -152,14 +158,16 @@ class ProductionWorkplaceNotifications {
     }
     await showPendingNotification(pendingCount);
 
-    final firstMinutes = int.tryParse(
+    final firstMinutes =
+        int.tryParse(
           await repository.loadSetting(
                 'production_notification_first_delay_minutes',
               ) ??
               '15',
         ) ??
         15;
-    final repeatMinutes = int.tryParse(
+    final repeatMinutes =
+        int.tryParse(
           await repository.loadSetting(
                 'production_notification_repeat_delay_minutes',
               ) ??
@@ -243,9 +251,11 @@ class ProductionWorkplaceNotifications {
     Map<String, dynamic>? firstPendingRecord;
     for (final record in records) {
       final items = (record['items'] as List? ?? const []);
-      if (items.any((item) =>
-          item is Map &&
-          pendingStatuses.contains(item['sync_status']?.toString()))) {
+      if (items.any(
+        (item) =>
+            item is Map &&
+            pendingStatuses.contains(item['sync_status']?.toString()),
+      )) {
         firstPendingRecord = record;
         break;
       }
@@ -294,10 +304,12 @@ class ProductionWorkplaceNotifications {
     int notificationId = _mismatchNotificationId,
   }) async {
     final repository = ProductionWorkplaceRepository();
-    final notificationsEnabled =
-        await repository.loadSetting('production_notifications_enabled');
-    final mismatchEnabled =
-        await repository.loadSetting('production_notification_mismatch_enabled');
+    final notificationsEnabled = await repository.loadSetting(
+      'production_notifications_enabled',
+    );
+    final mismatchEnabled = await repository.loadSetting(
+      'production_notification_mismatch_enabled',
+    );
     if (notificationsEnabled == 'false' || mismatchEnabled == 'false') return;
     await _initializeNotifications();
     await _notifications.show(
@@ -328,8 +340,6 @@ class ProductionWorkplaceNotifications {
     await _initializeNotifications();
     await _notifications.cancel(id: _mismatchNotificationId + itemId);
   }
-
-
 }
 
 @pragma('vm:entry-point')
