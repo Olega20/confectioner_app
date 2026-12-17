@@ -53,36 +53,6 @@ class ProductionTemplateRepository {
         .toList();
   }
 
-  Future<List<Map<String, dynamic>>> _attachItems(
-    List<Map<String, dynamic>> records,
-  ) async {
-    if (records.isEmpty) return records;
-    final db = await _databaseHelper.database;
-    final grouped = <int, List<Map<String, dynamic>>>{};
-    final ids = records.map((record) => record['id'] as int).toList();
-    // Stay below SQLite's bind-parameter limit even for long calendar history.
-    for (var offset = 0; offset < ids.length; offset += 400) {
-      final chunk = ids.skip(offset).take(400).toList();
-      final placeholders = List.filled(chunk.length, '?').join(', ');
-      final rows = await db.query(
-        'production_record_items',
-        where: 'record_id IN ($placeholders)',
-        whereArgs: chunk,
-        orderBy: 'record_id, sort_order, id',
-      );
-      for (final row in rows) {
-        final recordId = row['record_id'] as int;
-        (grouped[recordId] ??= <Map<String, dynamic>>[]).add(row);
-      }
-    }
-    return records
-        .map((record) => {
-              ...record,
-              'items': grouped[record['id'] as int] ?? <Map<String, dynamic>>[],
-            })
-        .toList();
-  }
-
   Future<List<Map<String, dynamic>>> getTemplates({
     String? templateType,
   }) async {
