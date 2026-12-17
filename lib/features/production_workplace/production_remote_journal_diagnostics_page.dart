@@ -81,7 +81,9 @@ class _ProductionRemoteJournalDiagnosticsPageState
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Все новые отправки остановлены. Текущему запросу может потребоваться завершиться или перейти в проверку.'),
+        content: Text(
+          'Все новые отправки остановлены. Текущему запросу может потребоваться завершиться или перейти в проверку.',
+        ),
       ),
     );
   }
@@ -124,18 +126,13 @@ class _ProductionRemoteJournalDiagnosticsPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            recovered > 0
-                ? 'Восстановлено операций: $recovered.'
-                : 'Завершённых операций не найдено. Незавершённые маркеры сохранены.',
+            recovered > 0 ? 'Восстановлено операций: $recovered.' : 'Завершённых операций не найдено. Незавершённые маркеры сохранены.',
           ),
         ),
       );
     } catch (error) {
       if (!mounted) return;
-      final diagnostic = ProductionSyncError.classify(
-        error,
-        stage: 'recovery',
-      );
+      final diagnostic = ProductionSyncError.classify(error, stage: 'recovery');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -150,7 +147,8 @@ class _ProductionRemoteJournalDiagnosticsPageState
 
   String _journalTitle(Map<String, dynamic> journal) {
     if (journal['invalid'] == true) return 'Повреждённая запись журнала';
-    final action = journal['action']?.toString() ??
+    final action =
+        journal['action']?.toString() ??
         journal['operation']?.toString() ??
         'Удалённая операция';
     return action.replaceAll('_', ' ');
@@ -193,25 +191,37 @@ class _ProductionRemoteJournalDiagnosticsPageState
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: Icon(
-                              _syncStopped ? Icons.pause_circle_filled : Icons.sync,
-                              color: _syncStopped ? Theme.of(context).colorScheme.error : null,
+                              _syncStopped
+                                  ? Icons.pause_circle_filled
+                                  : Icons.sync,
+                              color: _syncStopped
+                                  ? Theme.of(context).colorScheme.error
+                                  : null,
                             ),
-                            title: Text(_syncStopped
-                                ? 'Ручные отправки остановлены'
-                                : 'Ручная отправка разрешена'),
-                            subtitle: Text(_syncStopped
-                                ? 'Новые ручные отправки заблокированы. Восстановление маркеров не создаёт документы.'
-                                : 'Документы отправляются только по явной команде пользователя.'),
+                            title: Text(
+                              _syncStopped
+                                  ? 'Ручные отправки остановлены'
+                                  : 'Ручная отправка разрешена',
+                            ),
+                            subtitle: Text(
+                              _syncStopped
+                                  ? 'Новые ручные отправки заблокированы. Восстановление маркеров не создаёт документы.'
+                                  : 'Документы отправляются только по явной команде пользователя.',
+                            ),
                           ),
                           if (_syncStopped)
                             FilledButton.icon(
-                              onPressed: _loading || _retrying ? null : _resumeAfterReview,
+                              onPressed: _loading || _retrying
+                                  ? null
+                                  : _resumeAfterReview,
                               icon: const Icon(Icons.play_arrow),
                               label: const Text('Возобновить после проверки'),
                             )
                           else
                             OutlinedButton.icon(
-                              onPressed: _loading || _retrying ? null : _stopAllSync,
+                              onPressed: _loading || _retrying
+                                  ? null
+                                  : _stopAllSync,
                               icon: const Icon(Icons.stop_circle_outlined),
                               label: const Text('Остановить все отправки'),
                             ),
@@ -222,7 +232,9 @@ class _ProductionRemoteJournalDiagnosticsPageState
                           ),
                           ListTile(
                             title: const Text('Отчёты требуют внимания'),
-                            trailing: Text('${_counts['pending_reports'] ?? 0}'),
+                            trailing: Text(
+                              '${_counts['pending_reports'] ?? 0}',
+                            ),
                           ),
                           ListTile(
                             title: const Text('Удаления записей не завершены'),
@@ -242,7 +254,9 @@ class _ProductionRemoteJournalDiagnosticsPageState
                   ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _retrying || _loading || _syncStopped ? null : _retryRecovery,
+                    onPressed: _retrying || _loading || _syncStopped
+                        ? null
+                        : _retryRecovery,
                     icon: _retrying
                         ? const SizedBox(
                             width: 18,
@@ -250,11 +264,17 @@ class _ProductionRemoteJournalDiagnosticsPageState
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.restart_alt),
-                    label: Text(_retrying ? 'Восстановление…' : 'Повторить восстановление'),
+                    label: Text(
+                      _retrying
+                          ? 'Восстановление…'
+                          : 'Повторить восстановление',
+                    ),
                   ),
                   const SizedBox(height: 20),
-                  Text('Ошибки синхронизации',
-                      style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Ошибки синхронизации',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   if (_syncIssues.isEmpty)
                     const ListTile(
                       leading: Icon(Icons.check_circle_outline),
@@ -286,30 +306,37 @@ class _ProductionRemoteJournalDiagnosticsPageState
                                   config = Map<String, dynamic>.from(decoded);
                                 }
                               } catch (_) {}
-                              final warehouse = (config['productsStoreName'] ??
-                                      config['productsStoreId'] ??
-                                      'не указан')
-                                  .toString();
+                              final warehouse =
+                                  (config['productsStoreName'] ??
+                                          config['productsStoreId'] ??
+                                          'не указан')
+                                      .toString();
                               final stage = issue['item_type'] == 'writeoff'
                                   ? 'Списание'
                                   : 'Производство';
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Запись #${issue['record_id']}: ${issue['record_title'] ?? ''}'),
+                                  Text(
+                                    'Запись #${issue['record_id']}: ${issue['record_title'] ?? ''}',
+                                  ),
                                   Text('Операция: $stage · склад: $warehouse'),
-                                  Text('Статус: ${issue['sync_status'] ?? 'unknown'}'),
-                                  Text('${diagnostic.title}: ${diagnostic.message}'),
+                                  Text(
+                                    'Статус: ${issue['sync_status'] ?? 'unknown'}',
+                                  ),
+                                  Text(
+                                    '${diagnostic.title}: ${diagnostic.message}',
+                                  ),
                                   Text('Код: ${diagnostic.code}'),
                                   if (issue['work_date'] != null)
                                     Text('Дата: ${issue['work_date']}'),
                                   if (raw.isNotEmpty)
                                     ExpansionTile(
                                       tilePadding: EdgeInsets.zero,
-                                      title: const Text('Технические подробности'),
-                                      children: [
-                                        SelectableText(raw),
-                                      ],
+                                      title: const Text(
+                                        'Технические подробности',
+                                      ),
+                                      children: [SelectableText(raw)],
                                     ),
                                 ],
                               );
@@ -318,8 +345,10 @@ class _ProductionRemoteJournalDiagnosticsPageState
                         ),
                       ),
                   const SizedBox(height: 20),
-                  Text('Незавершённые удаления',
-                      style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Незавершённые удаления',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   if (_pendingDeletions.isEmpty)
                     const ListTile(
                       leading: Icon(Icons.check_circle_outline),
@@ -335,8 +364,10 @@ class _ProductionRemoteJournalDiagnosticsPageState
                         ),
                       ),
                   const SizedBox(height: 20),
-                  Text('Журнал удалённых операций',
-                      style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Журнал удалённых операций',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   if (_journals.isEmpty)
                     const ListTile(
                       leading: Icon(Icons.check_circle_outline),
@@ -352,18 +383,20 @@ class _ProductionRemoteJournalDiagnosticsPageState
                                 : Icons.pending_actions,
                           ),
                           title: Text(_journalTitle(journal)),
-                          subtitle: Text([
-                            if (journal['record_id'] != null)
-                              'Запись #${journal['record_id']}',
-                            if (journal['item_id'] != null)
-                              'Позиция #${journal['item_id']}',
-                            if (journal['phase'] != null)
-                              'Этап: ${journal['phase']}',
-                            if (journal['updated_at'] != null)
-                              'Обновлено: ${journal['updated_at']}',
-                            if (journal['journal_key'] != null)
-                              'Ключ: ${journal['journal_key']}',
-                          ].join(' · ')),
+                          subtitle: Text(
+                            [
+                              if (journal['record_id'] != null)
+                                'Запись #${journal['record_id']}',
+                              if (journal['item_id'] != null)
+                                'Позиция #${journal['item_id']}',
+                              if (journal['phase'] != null)
+                                'Этап: ${journal['phase']}',
+                              if (journal['updated_at'] != null)
+                                'Обновлено: ${journal['updated_at']}',
+                              if (journal['journal_key'] != null)
+                                'Ключ: ${journal['journal_key']}',
+                            ].join(' · '),
+                          ),
                         ),
                       ),
                   const SizedBox(height: 12),
