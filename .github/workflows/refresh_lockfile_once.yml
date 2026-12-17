@@ -1,0 +1,39 @@
+name: Refresh lockfile once
+
+on:
+  push:
+    branches:
+      - ai/batch-development
+    paths:
+      - .github/workflows/refresh_lockfile_once.yml
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: ai/batch-development
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve dependencies and refresh lockfile
+        run: flutter pub get
+      - name: Commit lockfile if changed
+        run: |
+          if git diff --quiet -- pubspec.lock; then
+            echo "Lockfile is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pubspec.lock
+          git commit -m "chore(deps): refresh lockfile for material_ui"
+          git push origin HEAD:ai/batch-development
