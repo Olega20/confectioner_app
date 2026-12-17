@@ -10,7 +10,7 @@
 - Ветки workplace/standalone-app и main не изменялись.
 - Android applicationId и namespace: com.olega20.confectioner_app.
 - Версия приложения в pubspec.yaml: 1.1.2+5 (versionCode 5). Перед установкой поверх старого APK нужно отдельно проверить versionCode и совпадение ключа подписи.
-- Workflow для ai/batch-development выполняет flutter pub get --enforce-lockfile, OSV-Scanner по pubspec.lock, flutter analyze --no-fatal-infos и flutter test --reporter expanded --timeout 30s. Для job установлен timeout-minutes: 20. Сборка APK в workflow не выполняется; актуальный результат проверять по последнему run для HEAD.
+- Workflow для ai/batch-development выполняет flutter pub get --enforce-lockfile, OSV-Scanner по pubspec.lock, flutter analyze --no-fatal-infos и flutter test --reporter expanded --timeout=30s. Для job установлен timeout-minutes: 20. Сборка APK в workflow не выполняется; актуальный результат проверять по последнему run для HEAD.
 
 ## Архитектура и реализованные изменения
 
@@ -51,7 +51,7 @@ GitHub Actions workflow выполняет:
 1. flutter pub get --enforce-lockfile;
 2. OSV-Scanner по pubspec.lock;
 3. flutter analyze --no-fatal-infos;
-4. flutter test --reporter expanded --timeout 30s.
+4. flutter test --reporter expanded --timeout=30s.
 
 Job имеет timeout-minutes: 20. APK не собирается в CI.
 
@@ -115,7 +115,7 @@ Job имеет timeout-minutes: 20. APK не собирается в CI.
 ### Рабочий процесс и CI
 
 - Единственная ветка для текущей пакетной разработки — `ai/batch-development`; `main`, `workplace/standalone-app` и `workplace/clean-rebuild` в рамках этой работы не изменять.
-- Актуальный workflow `.github/workflows/flutter_checks.yml` выполняет `flutter pub get --enforce-lockfile`, OSV-Scanner по `pubspec.lock`, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout 30s`. Job ограничен 20 минутами; APK не собирается.
+- Актуальный workflow `.github/workflows/flutter_checks.yml` выполняет `flutter pub get --enforce-lockfile`, OSV-Scanner по `pubspec.lock`, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout=30s`. Job ограничен 20 минутами; APK не собирается.
 - Release APK собирается отдельно через подключённый компьютер только по запросу после успешного CI.
 - Debug и signed release APK — разные артефакты. Для обновления установленного приложения требуется совпадение applicationId и сертификата подписи; не предлагать установку несовместимого APK поверх существующего.
 - На момент обновления документации workflow run `43316084206` для SHA `a851d9529b37ee70eb00577af9f3e1ac3c387874` ещё выполнялся. Его нельзя записывать как успешно завершённый; итог следует проверять по самому run и его jobs.
@@ -182,7 +182,7 @@ Job имеет timeout-minutes: 20. APK не собирается в CI.
 - Момент документа формируется в формате JSON API МойСклад; поле `moment` сохраняется API с точностью до минут в MSK.
 - Если ответ POST не подтверждает проведение, приложение вызывает `POST /entity/demand/{id}/applicable`, затем читает документ и проверяет `applicable`. Неоднозначный результат не следует трактовать как повод слепо повторять создание: сообщение просит проверить историю/документ.
 - История раздела читает `/entity/demand` по контрагенту и позиции из `/entity/demand/{id}/positions`; статус карточки — «Документ создан». Старые customerorder документы не удаляются, но больше не создаются и не показываются в этой истории.
-- Workflow `.github/workflows/flutter_checks.yml` ограничен `flutter pub get`, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout 30s`. Сборка и загрузка APK, включая Release job, удалены из автоматического workflow. APK собирать только по отдельному запросу пользователя.
+- Workflow `.github/workflows/flutter_checks.yml` ограничен `flutter pub get`, `flutter analyze --no-fatal-infos` и `flutter test --reporter expanded --timeout=30s`. Сборка и загрузка APK, включая Release job, удалены из автоматического workflow. APK собирать только по отдельному запросу пользователя.
 - Автоматический тест проверяет payload создания отгрузки и момент документа. Проверки на реальном тестовом аккаунте МойСклад и устройстве не выполнялись; перед производственным использованием требуется пройти соответствующий раздел `docs/ANDROID_ACCEPTANCE_AND_MOYSKLAD_INTEGRATION.md`.
 
 
