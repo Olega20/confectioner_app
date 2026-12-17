@@ -17,14 +17,14 @@ mixin MoySkladInventoryMixin on MoySkladApiClientAccessMixin {
     }
     final organization = <String, dynamic>{
       'meta': {
-        'href': '$_baseUrl/entity/organization/$organizationId',
+        'href': '$MoySkladApiClient._baseUrl/entity/organization/$organizationId',
         'type': 'organization',
         'mediaType': 'application/json',
       },
     };
     final store = <String, dynamic>{
       'meta': {
-        'href': '$_baseUrl/entity/store/$storeId',
+        'href': '$MoySkladApiClient._baseUrl/entity/store/$storeId',
         'type': 'store',
         'mediaType': 'application/json',
       },
@@ -69,7 +69,7 @@ mixin MoySkladInventoryMixin on MoySkladApiClientAccessMixin {
           'meta': {
             'href': href.isNotEmpty
                 ? href
-                : '$_baseUrl/entity/product/$productId',
+                : '$MoySkladApiClient._baseUrl/entity/product/$productId',
             'type': 'product',
             'mediaType': 'application/json',
           },
