@@ -13,4 +13,7 @@ mixin MoySkladApiClientAccessMixin {
     String path, {
     int pageSize = 100,
   }) => _apiClient._getRows(path, pageSize: pageSize);
+
+  Future<Map<String, dynamic>> _requireDefaultOrganizationMeta() =>
+      _apiClient._requireDefaultOrganizationMeta();
 }
