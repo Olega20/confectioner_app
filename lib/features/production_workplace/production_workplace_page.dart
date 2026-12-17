@@ -29,7 +29,7 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   String _firstName = '';
   String _lastName = '';
   String _role = _roles.first;
-  bool _developerMode = true;
+  final bool _developerMode = true;
   bool _showProductionLists = true;
   bool _showProcessing = true;
   bool _showTakeProduct = true;
