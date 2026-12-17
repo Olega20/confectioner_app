@@ -9,7 +9,7 @@
 - lib/main.dart — запуск приложения и инициализация фоновых сервисов.
 - lib/app_theme.dart — Material 3, светлая/тёмная тема и акцентный цвет.
 - lib/features/production_workplace/ — рабочие экраны, локальный репозиторий и синхронизация. Настройки, шаблоны, SQLite lease-блокировки, отчёты и диагностика вынесены в `ProductionWorkplaceSettingsRepository`, `ProductionTemplateRepository`, `ProductionSyncLockRepository`, `ProductionReportRepository` и `ProductionWorkplaceDiagnosticsRepository`; `ProductionWorkplaceRepository` сохраняет совместимый фасад.
-- lib/features/moysklad/moysklad_api_client.dart — HTTP-транспорт и доменные методы API МойСклад. Ограниченное SQLite-кэширование справочников вынесено в `MoySkladCatalogCache`.
+- lib/features/moysklad/moysklad_api_client.dart — HTTP-транспорт и доменные методы API МойСклад. Ограниченное SQLite-кэширование справочников вынесено в `MoySkladCatalogCache`; доменные методы API разнесены по `MoySkladProductionDocumentsMixin`, `MoySkladWarehouseDocumentsMixin` и `MoySkladInventoryMixin`.
 - lib/data/database_helper.dart — SQLite и миграции.
 - lib/widgets/ — общие UI-компоненты.
 
