@@ -820,6 +820,28 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         }
 
         if (!mounted) return;
+        final summary = failures.isEmpty
+            ? 'Отправлено позиций: $sentCount.'
+            : 'Отправлено позиций: $sentCount. Проблем: ${failures.join('; ')}';
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              failures.isEmpty
+                  ? 'Отправка завершена'
+                  : 'Отправка завершена не полностью',
+            ),
+            content: Text(summary),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Открыть календарь'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
         final navigator = Navigator.of(context, rootNavigator: true);
         navigator.popUntil((route) => route.isFirst);
         await navigator.push<void>(
@@ -827,19 +849,6 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             builder: (_) => ProductionCalendarPage(initialDate: _workDate),
           ),
         );
-        final messenger = ScaffoldMessenger.maybeOf(navigator.context);
-        if (messenger != null && navigator.mounted) {
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                failures.isEmpty
-                    ? 'Отправка завершена. Отправлено позиций: $sentCount.'
-                    : 'Отправка завершена не полностью. Отправлено: $sentCount. '
-                        'Проблем: ${failures.join('; ')}',
-              ),
-            ),
-          );
-        }
         return;
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
