@@ -385,7 +385,7 @@ class ProductionWorkplaceSyncService {
           'phase': 'request_sent',
           'item_type': itemType,
           'external_code': externalCode,
-          if (documentId != null) 'document_id': documentId,
+          ?'document_id': documentId,
           'payload_snapshot': payload,
         },
       );
@@ -1657,8 +1657,9 @@ class ProductionWorkplaceSyncService {
                 await _api.unpostLoss(linkedId);
               }
               final existingName = _text(existing['name']);
-              if (existingName.isNotEmpty)
+              if (existingName.isNotEmpty) {
                 groupedPayload['name'] = existingName;
+              }
               groupedDocumentMutationAttempted = true;
               ensureLease();
               document = await _api.updateLoss(
