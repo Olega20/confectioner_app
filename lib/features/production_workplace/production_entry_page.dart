@@ -55,10 +55,13 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   bool get _isWriteoff => _activeTemplate['template_type'] == 'writeoff';
   bool get _isProcessing => _activeTemplate['template_type'] == 'processing';
   List<ProductionEntryDraft> get _activeEntries => _entries.where((entry) {
-        final raw = entry.quantityController.text.trim().replaceAll(',', '.');
-        final quantity = double.tryParse(raw);
-        return raw.isNotEmpty && quantity != null && quantity.isFinite && quantity > 0;
-      }).toList();
+    final raw = entry.quantityController.text.trim().replaceAll(',', '.');
+    final quantity = double.tryParse(raw);
+    return raw.isNotEmpty &&
+        quantity != null &&
+        quantity.isFinite &&
+        quantity > 0;
+  }).toList();
   bool get _hasConversion => _activeEntries.any((entry) => entry.hasConversion);
   ProductionEntryDraft get _current => _entries[_currentIndex];
 
@@ -87,21 +90,25 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         'production_workplace_default_materials_store_name',
       ]),
     ]);
-    final employeeConfigs =
-        loadedSettings[0] as Map<String, dynamic>;
+    final employeeConfigs = loadedSettings[0] as Map<String, dynamic>;
     final settings = loadedSettings[1] as Map<String, String>;
     final defaultOrganizationId =
         (settings['production_workplace_default_organization_id'] ?? '').trim();
     final defaultOrganizationName =
-        (settings['production_workplace_default_organization_name'] ?? '').trim();
+        (settings['production_workplace_default_organization_name'] ?? '')
+            .trim();
     final defaultProductsStoreId =
-        (settings['production_workplace_default_products_store_id'] ?? '').trim();
+        (settings['production_workplace_default_products_store_id'] ?? '')
+            .trim();
     final defaultProductsStoreName =
-        (settings['production_workplace_default_products_store_name'] ?? '').trim();
+        (settings['production_workplace_default_products_store_name'] ?? '')
+            .trim();
     final defaultMaterialsStoreId =
-        (settings['production_workplace_default_materials_store_id'] ?? '').trim();
+        (settings['production_workplace_default_materials_store_id'] ?? '')
+            .trim();
     final defaultMaterialsStoreName =
-        (settings['production_workplace_default_materials_store_name'] ?? '').trim();
+        (settings['production_workplace_default_materials_store_name'] ?? '')
+            .trim();
     for (final entry in _entries) {
       final saved = employeeConfigs[entry.remoteId];
       final savedConfig = saved is Map
@@ -126,7 +133,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             : defaultProductsStoreId;
         if (fallbackStoreId.isNotEmpty) {
           entry.config['materialsStoreId'] = fallbackStoreId;
-          entry.config['materialsStoreName'] = defaultMaterialsStoreId.isNotEmpty
+          entry.config['materialsStoreName'] =
+              defaultMaterialsStoreId.isNotEmpty
               ? defaultMaterialsStoreName
               : defaultProductsStoreName;
         }
@@ -152,8 +160,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       entry.config.putIfAbsent('needsMoySklad', () => true);
       entry.quantityController.text =
           ((entry.config['defaultQuantity'] as num?)?.toDouble() ?? 0) > 0
-              ? (entry.config['defaultQuantity'] as num).toString()
-              : '';
+          ? (entry.config['defaultQuantity'] as num).toString()
+          : '';
     }
     if (!mounted) return;
     setState(() {
@@ -255,7 +263,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     final invalidIndex = result.invalidEntryIndex;
     if (invalidIndex != null) _setCurrentIndex(invalidIndex);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.message ?? 'Проверь введённые количества.')),
+      SnackBar(
+        content: Text(result.message ?? 'Проверь введённые количества.'),
+      ),
     );
     return false;
   }
@@ -277,13 +287,21 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${_isWriteoff ? 'Списание' : _isProcessing ? 'Переработка' : 'Производство'} • ${_activeTemplate['name']}',
+                    '${_isWriteoff
+                        ? 'Списание'
+                        : _isProcessing
+                        ? 'Переработка'
+                        : 'Производство'} • ${_activeTemplate['name']}',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: 12),
                   if (_isProcessing) ...[
-                    Text('Исходный продукт: ${_activeEntries.first.config['sourceProductName'] ?? 'не выбран'}'),
-                    Text('Вход: ${_formatNumber(double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)} ${_activeEntries.first.config['sourceUnit'] ?? 'кг'}'),
+                    Text(
+                      'Исходный продукт: ${_activeEntries.first.config['sourceProductName'] ?? 'не выбран'}',
+                    ),
+                    Text(
+                      'Вход: ${_formatNumber(double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)} ${_activeEntries.first.config['sourceUnit'] ?? 'кг'}',
+                    ),
                     const SizedBox(height: 8),
                   ],
                   for (final entry in _activeEntries) ...[
@@ -323,7 +341,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                           if (entry.needsMoySklad &&
-                              (entry.config['productsStoreId']?.toString().isEmpty ??
+                              (entry.config['productsStoreId']
+                                      ?.toString()
+                                      .isEmpty ??
                                   true))
                             Text(
                               'Не выбран склад готовой продукции',
@@ -333,7 +353,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                             ),
                           if (!_isWriteoff &&
                               entry.needsMoySklad &&
-                              (entry.config['materialsStoreId']?.toString().isEmpty ??
+                              (entry.config['materialsStoreId']
+                                      ?.toString()
+                                      .isEmpty ??
                                   true))
                             Text(
                               'Не выбран склад материалов',
@@ -431,7 +453,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => ProductionTemplateEditorPage(
-          templateType: _activeTemplate['template_type']?.toString() ?? 'production',
+          templateType:
+              _activeTemplate['template_type']?.toString() ?? 'production',
           template: _activeTemplate,
         ),
       ),
@@ -472,7 +495,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           ? _entries.first.config['sourceUnit']?.toString()
           : null;
       if (_isProcessing &&
-          (oldSourceProductId != newSourceProductId || oldSourceUnit != newSourceUnit)) {
+          (oldSourceProductId != newSourceProductId ||
+              oldSourceUnit != newSourceUnit)) {
         _sourceQuantityController.clear();
       }
       for (final entry in _entries) {
@@ -487,11 +511,12 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Список обновлён. Введённые количества сохранены для совпадающих позиций.'),
+        content: Text(
+          'Список обновлён. Введённые количества сохранены для совпадающих позиций.',
+        ),
       ),
     );
   }
-
 
   Future<void> _saveRecord() async {
     if (_saving) return;
@@ -576,11 +601,11 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
           final latestDuplicate = duplicates.values.toList()
             ..sort((a, b) {
-              final byCreatedAt = (b['created_at']?.toString() ?? '')
-                  .compareTo(a['created_at']?.toString() ?? '');
+              final byCreatedAt = (b['created_at']?.toString() ?? '').compareTo(
+                a['created_at']?.toString() ?? '',
+              );
               if (byCreatedAt != 0) return byCreatedAt;
-              return ((b['id'] as num?) ?? 0)
-                  .compareTo((a['id'] as num?) ?? 0);
+              return ((b['id'] as num?) ?? 0).compareTo((a['id'] as num?) ?? 0);
             });
           final previousRecord = latestDuplicate.first;
           final dateLabel = _dateKey(_workDate) == _dateKey(DateTime.now())
@@ -618,7 +643,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             await navigator.push<void>(
               MaterialPageRoute<void>(
                 builder: (_) => ProductionCalendarPage(
-                  initialDate: DateTime.tryParse(_dateKey(_workDate)) ?? _workDate,
+                  initialDate:
+                      DateTime.tryParse(_dateKey(_workDate)) ?? _workDate,
                   initialRecordId: previousRecord['id'] as int?,
                 ),
               ),
@@ -635,18 +661,21 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             continue;
           }
           final techCardId = item['moysklad_plan_id']?.toString().trim() ?? '';
-          if (techCardId.isEmpty || duplicates.containsKey(techCardId)) continue;
-          final previous = await _repository.getLatestProductionRecordForTechCard(
-            workDate: _dateKey(_workDate),
-            techCardId: techCardId,
-          );
+          if (techCardId.isEmpty || duplicates.containsKey(techCardId))
+            continue;
+          final previous = await _repository
+              .getLatestProductionRecordForTechCard(
+                workDate: _dateKey(_workDate),
+                techCardId: techCardId,
+              );
           if (previous != null) duplicates[techCardId] = previous;
         }
 
         if (duplicates.isNotEmpty && mounted) {
           final duplicateLines = <String>[];
           for (final item in items) {
-            final techCardId = item['moysklad_plan_id']?.toString().trim() ?? '';
+            final techCardId =
+                item['moysklad_plan_id']?.toString().trim() ?? '';
             final previous = duplicates[techCardId];
             if (previous == null) continue;
             final previousItems = (previous['items'] as List? ?? const [])
@@ -657,11 +686,16 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             );
             final oldConfig = <String, dynamic>{};
             try {
-              final decoded = jsonDecode(previousItem['config_json']?.toString() ?? '{}');
-              if (decoded is Map) oldConfig.addAll(Map<String, dynamic>.from(decoded));
+              final decoded = jsonDecode(
+                previousItem['config_json']?.toString() ?? '{}',
+              );
+              if (decoded is Map)
+                oldConfig.addAll(Map<String, dynamic>.from(decoded));
             } catch (_) {}
-            final oldMultiplier = (oldConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-            final oldQuantity = (previousItem['quantity'] as num?)?.toDouble() ?? 0;
+            final oldMultiplier =
+                (oldConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final oldQuantity =
+                (previousItem['quantity'] as num?)?.toDouble() ?? 0;
             final oldUnit = oldMultiplier == 1
                 ? previousItem['quantity_unit']?.toString() ?? 'шт'
                 : oldConfig['outputUnit']?.toString() ?? 'шт';
@@ -669,7 +703,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             final newConfig = item['config'] is Map
                 ? Map<String, dynamic>.from(item['config'] as Map)
                 : <String, dynamic>{};
-            final newMultiplier = (newConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
+            final newMultiplier =
+                (newConfig['piecesPerWhole'] as num?)?.toDouble() ?? 1;
             final newUnit = newMultiplier == 1
                 ? item['quantity_unit']?.toString() ?? 'шт'
                 : newConfig['outputUnit']?.toString() ?? 'шт';
@@ -681,14 +716,15 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
           final latestDuplicate = duplicates.values.toList()
             ..sort((a, b) {
-              final byCreatedAt = (b['created_at']?.toString() ?? '')
-                  .compareTo(a['created_at']?.toString() ?? '');
+              final byCreatedAt = (b['created_at']?.toString() ?? '').compareTo(
+                a['created_at']?.toString() ?? '',
+              );
               if (byCreatedAt != 0) return byCreatedAt;
-              return ((b['id'] as num?) ?? 0)
-                  .compareTo((a['id'] as num?) ?? 0);
+              return ((b['id'] as num?) ?? 0).compareTo((a['id'] as num?) ?? 0);
             });
           final previousRecord = latestDuplicate.first;
-          final duplicateDateLabel = _dateKey(_workDate) == _dateKey(DateTime.now())
+          final duplicateDateLabel =
+              _dateKey(_workDate) == _dateKey(DateTime.now())
               ? 'Сегодня'
               : 'За ${_dateKey(_workDate)}';
           final isAdditionalWork = await showDialog<bool>(
@@ -723,7 +759,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             await navigator.push<void>(
               MaterialPageRoute<void>(
                 builder: (_) => ProductionCalendarPage(
-                  initialDate: DateTime.tryParse(_dateKey(_workDate)) ?? _workDate,
+                  initialDate:
+                      DateTime.tryParse(_dateKey(_workDate)) ?? _workDate,
                   initialRecordId: previousRecord['id'] as int?,
                 ),
               ),
@@ -734,20 +771,21 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       }
       // Production list items are separate calendar operations. A write-off
       // list is saved as one operation; sync creates one document per warehouse.
-      final recordIds = await ProductionEntrySaveCoordinator(
-        repository: _repository,
-      ).save(
-        workDate: _dateKey(_workDate),
-        recordType: recordType,
-        templateTitle: _activeTemplate['name']?.toString() ?? 'Работа',
-        employeeName: _employeeName,
-        employeeRole: _employeeRole,
-        items: items,
-        hasMoySkladItems: hasMoySkladItems,
-        defaultOrganizationId: (await _repository.loadSetting(
-          'production_workplace_default_organization_id',
-        ))?.toString() ?? '',
-      );
+      final recordIds =
+          await ProductionEntrySaveCoordinator(repository: _repository).save(
+            workDate: _dateKey(_workDate),
+            recordType: recordType,
+            templateTitle: _activeTemplate['name']?.toString() ?? 'Работа',
+            employeeName: _employeeName,
+            employeeRole: _employeeRole,
+            items: items,
+            hasMoySkladItems: hasMoySkladItems,
+            defaultOrganizationId:
+                (await _repository.loadSetting(
+                  'production_workplace_default_organization_id',
+                ))?.toString() ??
+                '',
+          );
 
       if (hasMoySkladItems) {
         // Reminder scheduling is best-effort. It must never interrupt a
@@ -869,9 +907,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (_entries.isEmpty) {
       return Scaffold(
@@ -886,8 +922,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
           _isWriteoff
               ? 'Ввод списания'
               : _isProcessing
-                  ? 'Ввод переработки'
-                  : 'Ввод производства',
+              ? 'Ввод переработки'
+              : 'Ввод производства',
         ),
         actions: [
           IconButton(
@@ -914,22 +950,23 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
               children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _activeTemplate['name']?.toString() ?? 'Работы',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _activeTemplate['name']?.toString() ?? 'Работы',
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
+                    ),
+                    Text('${_currentIndex + 1}/${_entries.length}'),
+                  ],
                 ),
-              ),
-              Text('${_currentIndex + 1}/${_entries.length}'),
-            ],
-          ),
-          const SizedBox(height: 10),
-          LinearProgressIndicator(value: (_currentIndex + 1) / _entries.length),
-          const SizedBox(height: 20),
+                const SizedBox(height: 10),
+                LinearProgressIndicator(
+                  value: (_currentIndex + 1) / _entries.length,
+                ),
+                const SizedBox(height: 20),
                 ProductionEntryQuantityForm(
                   entry: entry,
                   currentIndex: _currentIndex,
@@ -960,8 +997,7 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
               child: Row(
                 children: [
                   if (_currentIndex > 0)
-                    Expanded(
-                      child: OutlinedButton.icon(
+                    Expanded(                      child: OutlinedButton.icon(
                         onPressed: _saving
                             ? null
                             : () => _setCurrentIndex(_currentIndex - 1),
@@ -976,10 +1012,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                       onPressed: _saving
                           ? null
                           : (_isProcessing && _sourceQuantityActive)
-                              ? _focusQuantityField
-                              : _currentIndex < _entries.length - 1
-                                  ? () => _setCurrentIndex(_currentIndex + 1)
-                                  : _saveRecord,
+                          ? _focusQuantityField
+                          : _currentIndex < _entries.length - 1
+                          ? () => _setCurrentIndex(_currentIndex + 1)
+                          : _saveRecord,
                       icon: _saving
                           ? const SizedBox(
                               width: 18,
@@ -990,17 +1026,17 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                               _currentIndex < _entries.length - 1
                                   ? Icons.arrow_forward
                                   : (_isProcessing && _sourceQuantityActive)
-                                      ? Icons.arrow_forward
-                                      : Icons.fact_check_outlined,
+                                  ? Icons.arrow_forward
+                                  : Icons.fact_check_outlined,
                             ),
                       label: Text(
                         _saving
                             ? 'Сохранение…'
                             : (_isProcessing && _sourceQuantityActive)
-                                ? 'Далее'
-                                : _currentIndex < _entries.length - 1
-                                    ? 'Следующая техкарта'
-                                    : 'Проверить список',
+                            ? 'Далее'
+                            : _currentIndex < _entries.length - 1
+                            ? 'Следующая техкарта'
+                            : 'Проверить список',
                       ),
                     ),
                   ),
