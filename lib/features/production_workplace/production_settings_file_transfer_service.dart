@@ -39,7 +39,7 @@ class ProductionSettingsFileTransferService {
   }
 
   Future<File?> pickDatabaseBackup() async {
-    final picked = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['db'],
       withData: false,
@@ -67,7 +67,7 @@ class ProductionSettingsFileTransferService {
     final now = DateTime.now();
     final stamp =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
-    final savedPath = await FilePicker.platform.saveFile(
+    final savedPath = await FilePicker.saveFile(
       dialogTitle: 'Сохранить конфигурацию рабочего места',
       fileName: 'confectioner_config_$stamp.json',
       type: FileType.custom,
