@@ -126,6 +126,7 @@ Widget test `Application opens the confectioner workplace` учитывает н
 - Обновление с `flutter_secure_storage` 9.x на 10.x: на физическом Android-устройстве установить сборку v10 поверх предыдущей, убедиться, что сохранённый токен МойСклад читается и не требует повторного ввода. Не переходить на v11 до завершения этой миграции.
 - FilePicker 11.0.3: проверить выбор и сохранение файлов через Android SAF, импорт/экспорт конфигурации и большие резервные копии.
 - Проверить, что новая запись и редактирование записи отправляются только после явного подтверждения. «Позже» не создаёт WorkManager send task.
+- `production_entry_manual_send_coordinator_test.dart`: последовательная отправка уникальных ID, продолжение после частичного отказа и обработка исключений транспортного уровня.
 - Проверить, что старые WorkManager send tasks отменяются при запуске, а reminder tasks продолжают показывать напоминания и открывать календарь.
 - Проверить, что после неоднозначного сетевого ответа manual retry сначала сверяет durable journal/externalCode/remote ID и не создаёт дубликат.
 - Проверить `ProductionWorkplaceSettingsRepository`, `ProductionTemplateRepository`, `ProductionSyncLockRepository` и `MoySkladCatalogCache` через существующие тесты фасада и API client.
