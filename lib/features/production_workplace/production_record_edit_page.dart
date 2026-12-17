@@ -25,17 +25,19 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
   final ProductionWorkplaceSyncService _syncService =
       ProductionWorkplaceSyncService();
   final TextEditingController _titleController = TextEditingController();
-  final TextEditingController _sourceQuantityController = TextEditingController();  final List<TextEditingController> _quantityControllers = [];
+  final TextEditingController _sourceQuantityController =
+      TextEditingController();
+  final List<TextEditingController> _quantityControllers = [];
   final List<Map<String, dynamic>> _items = [];
   DateTime _workDate = DateTime.now();
   bool _saving = false;
 
   @override
-  void initState() {    super.initState();
+  void initState() {
+    super.initState();
     _titleController.text = widget.record['title']?.toString() ?? '';
-    _workDate = DateTime.tryParse(
-          widget.record['work_date']?.toString() ?? '',
-        ) ??
+    _workDate =
+        DateTime.tryParse(widget.record['work_date']?.toString() ?? '') ??
         DateTime.now();
     for (final raw in (widget.record['items'] as List? ?? const [])) {
       if (raw is! Map) continue;
@@ -48,7 +50,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     }
     if (widget.record['record_type'] == 'processing' && _items.isNotEmpty) {
       final config = _decodeConfig(_items.first['config_json']);
-      _sourceQuantityController.text = config['sourceQuantity']?.toString() ?? '';
+      _sourceQuantityController.text =
+          config['sourceQuantity']?.toString() ?? '';
     }
   }
 
@@ -92,8 +95,10 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
   Future<void> _deleteItem(int index) async {
     if (_saving || index < 0 || index >= _items.length) return;
     final item = _items[index];
-    final name = item['item_name']?.toString() ??
-        item['moysklad_plan_name']?.toString() ?? 'позицию';
+    final name =
+        item['item_name']?.toString() ??
+        item['moysklad_plan_name']?.toString() ??
+        'позицию';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -118,11 +123,11 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     setState(() => _saving = true);
     try {
       final recordId = widget.record['id'] as int;
-      await _syncService.deleteRecordItemDocument(recordId: recordId, item: item);
-      await _repository.deleteRecordItemLocally(
-        item['id'] as int,
-        recordId,
+      await _syncService.deleteRecordItemDocument(
+        recordId: recordId,
+        item: item,
       );
+      await _repository.deleteRecordItemLocally(item['id'] as int, recordId);
       _quantityControllers[index].dispose();
       if (!mounted) return;
       setState(() {
@@ -133,9 +138,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         Navigator.pop(context, true);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Позиция удалена.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Позиция удалена.')));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -154,7 +158,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
       // The local record remains pending and can be sent manually from the calendar.
     }
     try {
-      await ProductionWorkplaceNotifications.instance.refreshPendingNotification();
+      await ProductionWorkplaceNotifications.instance
+          .refreshPendingNotification();
     } catch (_) {}
   }
 
@@ -162,20 +167,23 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     if (_saving) return;
     if (_items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('В записи должна остаться хотя бы одна позиция.')),
+        const SnackBar(
+          content: Text('В записи должна остаться хотя бы одна позиция.'),
+        ),
       );
       return;
     }
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Укажи название записи.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Укажи название записи.')));
       return;
     }
     final quantities = <double>[];
     for (var index = 0; index < _items.length; index++) {
-      final quantity = double.tryParse(
+      final quantity =
+          double.tryParse(
             _quantityControllers[index].text.trim().replaceAll(',', '.'),
           ) ??
           0;
@@ -194,7 +202,10 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
 
     final isProcessing = widget.record['record_type'] == 'processing';
     final sourceQuantity = isProcessing
-        ? (double.tryParse(_sourceQuantityController.text.trim().replaceAll(',', '.')) ?? 0)
+        ? (double.tryParse(
+                _sourceQuantityController.text.trim().replaceAll(',', '.'),
+              ) ??
+              0)
         : 0.0;
     final firstConfig = _items.isEmpty
         ? <String, dynamic>{}
@@ -203,24 +214,32 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
       final validation = ProductionQuantityRules.validateProcessingOutputs(
         inputQuantity: sourceQuantity,
         inputUnit: firstConfig['sourceUnit']?.toString() ?? 'кг',
-        maxTotalOutputPerInput:
-            (firstConfig['maxTotalOutputPerInput'] as num?)?.toDouble(),
+        maxTotalOutputPerInput: (firstConfig['maxTotalOutputPerInput'] as num?)
+            ?.toDouble(),
         outputs: [
           for (var index = 0; index < _items.length; index++)
             ProcessingOutputQuantity(
               name: _items[index]['item_name']?.toString() ?? 'Выход',
-              quantity: quantities[index] *
-                  (((_decodeConfig(_items[index]['config_json'])['piecesPerWhole']) as num?)?.toDouble() ?? 1),
-              unit: _decodeConfig(_items[index]['config_json'])['outputUnit']?.toString() ??
+              quantity:
+                  quantities[index] *
+                  (((_decodeConfig(
+                                _items[index]['config_json'],
+                              )['piecesPerWhole'])
+                              as num?)
+                          ?.toDouble() ??
+                      1),
+              unit:
+                  _decodeConfig(
+                    _items[index]['config_json'],
+                  )['outputUnit']?.toString() ??
                   _items[index]['quantity_unit']?.toString() ??
                   '',
             ),
         ],
       );
       if (!validation.isValid) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(validation.message)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(validation.message)));
         return;
       }
     }
@@ -228,7 +247,9 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     setState(() => _saving = true);
     final recordId = widget.record['id'] as int;
     final editLockOwner =
-        'record-edit-' + recordId.toString() + '-' +
+        'record-edit-' +
+        recordId.toString() +
+        '-' +
         DateTime.now().microsecondsSinceEpoch.toString();
     var editLockAcquired = false;
     try {
@@ -248,9 +269,11 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         title: title,
       );
       var hasMoySkladItems = false;
-      final defaultOrganizationId = (await _repository.loadSetting(
-        'production_workplace_default_organization_id',
-      ))?.toString() ?? '';
+      final defaultOrganizationId =
+          (await _repository.loadSetting(
+            'production_workplace_default_organization_id',
+          ))?.toString() ??
+          '';
       for (var index = 0; index < _items.length; index++) {
         final item = _items[index];
         final config = _decodeConfig(item['config_json']);
@@ -272,20 +295,20 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
           }
           config['_writeoffSnapshot'] =
               ProductionWorkplaceSyncPayloadBuilder.buildWriteoffSnapshot(
-            item: {...item, 'quantity': quantities[index]},
-            config: config,
-            defaultOrganizationId: snapshotOrganizationId,
-          );
+                item: {...item, 'quantity': quantities[index]},
+                config: config,
+                defaultOrganizationId: snapshotOrganizationId,
+              );
         }
-        final needsMoySklad = config['needsMoySklad'] != false &&
-            item['item_type'] != 'manual';
+        final needsMoySklad =
+            config['needsMoySklad'] != false && item['item_type'] != 'manual';
         final hasLinkedDocument =
             (item['moysklad_document_id']?.toString() ?? '').isNotEmpty;
         final status = !needsMoySklad
             ? 'not_required'
             : hasLinkedDocument
-                ? 'pending_update'
-                : 'local';
+            ? 'pending_update'
+            : 'local';
         if (needsMoySklad) hasMoySkladItems = true;
         await _repository.updateRecordItem(
           itemId: item['id'] as int,
@@ -390,23 +413,25 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
             const SizedBox(height: 12),
             TextField(
               controller: _sourceQuantityController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               textInputAction: TextInputAction.next,
               onSubmitted: (_) => FocusScope.of(context).nextFocus(),
               decoration: InputDecoration(
                 labelText: 'Количество исходного продукта',
                 suffixText: _items.isEmpty
                     ? ''
-                    : _decodeConfig(_items.first['config_json'])['sourceUnit']?.toString() ?? 'кг',
+                    : _decodeConfig(
+                            _items.first['config_json'],
+                          )['sourceUnit']?.toString() ??
+                          'кг',
                 border: const OutlineInputBorder(),
               ),
             ),
           ],
           const SizedBox(height: 12),
-          Text(
-            'Позиции',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('Позиции', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           for (var index = 0; index < _items.length; index++)
             Padding(
@@ -416,53 +441,61 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _items[index]['item_name']?.toString() ??
+                                  _items[index]['moysklad_plan_name']
+                                      ?.toString() ??
+                                  'Работа',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Удалить эту позицию',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _saving
+                                ? null
+                                : () => _deleteItem(index),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _quantityControllers[index],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        textInputAction: TextInputAction.next,
+                        onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                        decoration: InputDecoration(
+                          labelText: 'Количество',
+                          suffixText:
+                              _items[index]['quantity_unit']?.toString() ?? '',
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                      if ((_items[index]['moysklad_document_id']?.toString() ??
+                              '')
+                          .isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
                           child: Text(
-                            _items[index]['item_name']?.toString() ??
-                                _items[index]['moysklad_plan_name']?.toString() ??
-                                'Работа',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            'Связанные данные будут обновлены после отправки.',
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'Удалить эту позицию',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _saving ? null : () => _deleteItem(index),
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _quantityControllers[index],
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      textInputAction: TextInputAction.next,
-                      onSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                      decoration: InputDecoration(
-                        labelText: 'Количество',
-                        suffixText:
-                            _items[index]['quantity_unit']?.toString() ?? '',
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    if ((_items[index]['moysklad_document_id']?.toString() ?? '')
-                        .isNotEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Связанные данные будут обновлены после отправки.',
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
