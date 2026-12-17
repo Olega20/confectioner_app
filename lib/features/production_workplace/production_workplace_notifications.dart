@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,20 +8,13 @@ import 'package:workmanager/workmanager.dart';
 import '../../app_navigation.dart';
 import '../../data/database_helper.dart';
 import 'production_workplace_repository.dart';
-import 'production_workplace_sync_service.dart';
-import '../moysklad/moysklad_api_client.dart';
 
-const String _syncTaskName = 'production_sync'; // Legacy combined task.
-const String _productionSyncTaskName = 'production_sync_production';
-const String _writeoffSyncTaskName = 'production_sync_writeoff';
 const String _reminderTaskName = 'production_reminder';
 const String _periodicSyncTaskUniqueName = 'production-auto-sync-periodic';
 const String _productionPeriodicTaskUniqueName = 'production-auto-sync-production';
 const String _writeoffPeriodicTaskUniqueName = 'production-auto-sync-writeoff';
 const int _pendingNotificationId = 7101;
 const int _mismatchNotificationId = 7102;
-const int _productionSyncNotificationId = 7103;
-const int _writeoffSyncNotificationId = 7104;
 
 class ProductionWorkplaceNotifications {
   ProductionWorkplaceNotifications._();
@@ -34,24 +26,6 @@ class ProductionWorkplaceNotifications {
       FlutterLocalNotificationsPlugin();
   bool _notificationsInitialized = false;
   bool _workmanagerInitialized = false;
-
-  Future<bool> _shouldShowFailureNotification(
-    ProductionWorkplaceRepository repository,
-  ) async {
-    final raw = await repository.loadSetting(
-      'production_sync_last_failure_notification_at',
-    );
-    final previous = DateTime.tryParse(raw ?? '');
-    if (previous != null &&
-        DateTime.now().difference(previous) < const Duration(minutes: 60)) {
-      return false;
-    }
-    await repository.saveSetting(
-      'production_sync_last_failure_notification_at',
-      DateTime.now().toUtc().toIso8601String(),
-    );
-    return true;
-  }
 
   Future<bool> _notificationsEnabled() async =>
       (await ProductionWorkplaceRepository().loadSetting(
@@ -101,8 +75,6 @@ class ProductionWorkplaceNotifications {
           android: AndroidInitializationSettings('ic_stat_notification'),
         ),
         onDidReceiveNotificationResponse: _onNotificationResponse,
-        onDidReceiveBackgroundNotificationResponse:
-            productionNotificationTapBackground,
       );
     } on PlatformException catch (error) {
       if (error.code != 'invalid_icon') rethrow;
@@ -323,59 +295,6 @@ class ProductionWorkplaceNotifications {
     );
   }
 
-  Future<void> showSyncFinished({
-    required int sent,
-    required int pending,
-    int? totalPending,
-    String? scope,
-  }) async {
-    if (!await _notificationsEnabled()) return;
-    await _initializeNotifications();
-    if (pending > 0) {
-      await showPendingNotification(totalPending ?? pending, alert: true);
-      return;
-    }
-    if ((totalPending ?? pending) <= 0) {
-      await _cancelReminders();
-      if (sent <= 0) return;
-    }
-    final notificationId = switch (scope) {
-      'production' => _productionSyncNotificationId,
-      'writeoff' => _writeoffSyncNotificationId,
-      _ => _pendingNotificationId,
-    };
-    final title = switch (scope) {
-      'production' => 'Производство отправлено',
-      'writeoff' => 'Списания отправлены',
-      _ => 'Синхронизация завершена',
-    };
-    final subject = switch (scope) {
-      'production' => 'операций производства',
-      'writeoff' => 'списаний',
-      _ => 'операций',
-    };
-    await _notifications.show(
-      id: notificationId,
-      title: title,
-      body: sent > 0
-          ? 'Передано: $sent $subject.'
-          : 'Новых операций для отправки нет.',
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'production_workplace_sync',
-          'Синхронизация производства',
-          channelDescription: 'Состояние передачи техопераций и списаний в МойСклад',
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-          autoCancel: true,
-        ),
-      ),
-    );
-    if (totalPending != null && totalPending > 0) {
-      await showPendingNotification(totalPending, alert: true);
-    }
-  }
-
   Future<void> showMismatchNotification({
     required String itemName,
     required String expected,
@@ -420,193 +339,23 @@ class ProductionWorkplaceNotifications {
     await _notifications.cancel(id: _mismatchNotificationId + itemId);
   }
 
-  Future<void> enqueueSyncScope(String scope) async {
-    if (scope != 'production' && scope != 'writeoff') {
-      throw ArgumentError.value(scope, 'scope', 'Expected production or writeoff');
-    }
-    // Background sends are disabled by design.
-  }
 
-  Future<void> enqueueSyncAll() async {
-    // The notification action now opens the calendar; it never sends.
-  }
-}
-
-@pragma('vm:entry-point')
-void productionNotificationTapBackground(NotificationResponse response) {
-  WidgetsFlutterBinding.ensureInitialized();
-  ui.DartPluginRegistrant.ensureInitialized();
-  if (response.actionId == 'sync_all') {
-    unawaited(ProductionWorkplaceNotifications.instance.enqueueSyncAll());
-  }
 }
 
 @pragma('vm:entry-point')
 void productionWorkmanagerDispatcher() {
   Workmanager().executeTask((taskName, inputData) async {
     WidgetsFlutterBinding.ensureInitialized();
-    ui.DartPluginRegistrant.ensureInitialized();
-    await DatabaseHelper.instance.database;
+    if (taskName != _reminderTaskName) return true;
 
-    final notifications = ProductionWorkplaceNotifications.instance;
-
-    if (taskName == _reminderTaskName) {
-      try {
-        await notifications._initializeNotifications();
-        await notifications.refreshPendingNotification(alert: true);
-      } catch (_) {
-        // A reminder rendering problem must not crash unrelated work.
-      }
-      return true;
-    }
-
-    if (taskName != _syncTaskName &&
-        taskName != _productionSyncTaskName &&
-        taskName != _writeoffSyncTaskName) {
-      return true;
-    }
-    final syncScopes = taskName == _productionSyncTaskName
-        ? const ['production']
-        : taskName == _writeoffSyncTaskName
-            ? const ['writeoff']
-            : const ['production', 'writeoff'];
-
-    final repository = ProductionWorkplaceRepository();
     try {
-      // A durable emergency stop gates every worker, including jobs already
-      // queued by WorkManager before the stop was activated.
-      if (await repository.isSyncEmergencyStopped()) return true;
-      // A Wi-Fi/mobile connection is not enough: only the MoySklad API
-      // health check decides whether this app is online.
-      try {
-        final api = MoySkladApiClient();
-        if (!await api.isConfigured) {
-          await repository.saveSetting(
-            'production_moysklad_api_status',
-            'not_configured',
-          );
-          await repository.saveSetting('production_moysklad_api_last_error', '');
-          await repository.saveSetting(
-            'production_moysklad_api_checked_at',
-            DateTime.now().toUtc().toIso8601String(),
-          );
-          await notifications.refreshPendingNotification();
-          // No token is a configuration state, not a transient network
-          // failure. The periodic task will check again after configuration.
-          return true;
-        }
-        await api.checkConnection();
-        await repository.saveSetting(
-          'production_moysklad_api_status',
-          'online',
-        );
-        await repository.saveSetting('production_moysklad_api_last_error', '');
-        await repository.saveSetting(
-          'production_moysklad_api_checked_at',
-          DateTime.now().toUtc().toIso8601String(),
-        );
-      } on MoySkladApiException catch (error) {
-        final status = error.statusCode == 401 || error.statusCode == 403
-            ? 'auth_error'
-            : error.statusCode != null && error.statusCode! >= 500
-                ? 'service_unavailable'
-                : 'unavailable';
-        await repository.saveSetting('production_moysklad_api_status', status);
-        await repository.saveSetting(
-          'production_moysklad_api_last_error',
-          error.message,
-        );
-        await repository.saveSetting(
-          'production_moysklad_api_checked_at',
-          DateTime.now().toUtc().toIso8601String(),
-        );
-        await notifications.refreshPendingNotification();
-        return false;
-      }
-      var sent = 0;
-      var retryNeeded = false;
-      var queueStopped = false;
-      final syncService = ProductionWorkplaceSyncService();
-      for (final scope in syncScopes) {
-        if (await repository.isAutomaticSyncPaused(scope)) {
-          queueStopped = true;
-          break;
-        }
-        try {
-          final pendingRecords =
-              await repository.getPendingRecords(syncScope: scope);
-          for (final record in pendingRecords) {
-            if (await repository.isSyncEmergencyStopped()) break;
-            final recordId = record['id'] as int?;
-            if (recordId == null) continue;
-            try {
-              final result = scope == 'writeoff'
-                  ? await syncService.syncWriteoffRecord(recordId, automatic: true)
-                  : await syncService.syncProductionRecord(recordId, automatic: true);
-              sent += result.sentCount;
-              if (result.retryable ||
-                  (result.skippedCount > 0 && result.sentCount == 0)) {
-                retryNeeded = true;
-              }
-              if (!result.success || result.emergencyStopped) {
-                retryNeeded = result.retryable && !result.emergencyStopped;
-                queueStopped = true;
-                break;
-              }
-            } catch (_) {
-              retryNeeded = true;
-              queueStopped = true;
-              break;
-            }
-          }
-        } catch (_) {
-          retryNeeded = true;
-          queueStopped = true;
-        }
-        if (queueStopped) break;
-      }
-
-      final notificationScope =
-          syncScopes.length == 1 ? syncScopes.single : null;
-      final remaining = await notifications._pendingItemCount(
-        syncScope: notificationScope ?? 'all',
-      );
-      final totalPending = notificationScope == null
-          ? remaining
-          : await notifications._pendingItemCount();
-      try {
-        await notifications._initializeNotifications();
-        if (sent > 0) {
-          await notifications.showSyncFinished(
-            sent: sent,
-            pending: remaining,
-            totalPending: totalPending,
-            scope: notificationScope,
-          );
-        } else if (retryNeeded &&
-            remaining > 0 &&
-            await notifications._notificationsEnabled() &&
-            await notifications._shouldShowFailureNotification(repository)) {
-          await notifications.showPendingNotification(remaining, alert: true);
-        }
-      } catch (_) {
-        // Keep the successful sync result even if Android cannot show it.
-      }
-      return !retryNeeded;
-    } catch (error) {
-      try {
-        await repository.saveSetting('production_moysklad_api_status', 'unavailable');
-        await repository.saveSetting(
-          'production_moysklad_api_last_error',
-          error.toString(),
-        );
-        await repository.saveSetting(
-          'production_moysklad_api_checked_at',
-          DateTime.now().toUtc().toIso8601String(),
-        );
-        await notifications.refreshPendingNotification();
-      } catch (_) {}
-      return false;
+      await DatabaseHelper.instance.database;
+      final notifications = ProductionWorkplaceNotifications.instance;
+      await notifications._initializeNotifications();
+      await notifications.refreshPendingNotification(alert: true);
+    } catch (_) {
+      // Reminder rendering is best-effort and never sends MoySklad documents.
     }
+    return true;
   });
 }
