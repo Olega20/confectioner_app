@@ -223,7 +223,7 @@ class MoySkladCatalogCache {
       if (data is List) {
         // Migrate old single-row catalog snapshots to bounded chunk rows.
         try {
-          await _saveCatalogCache(path, data);
+          await save(path, data);
         } catch (_) {
           // A readable legacy snapshot remains usable if migration fails.
         }
