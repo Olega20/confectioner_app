@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../data/database_helper.dart';
 import 'moysklad_catalog_cache.dart';
 
+part 'moysklad_api_client_access_mixin.dart';
 part 'moysklad_production_documents_mixin.dart';
 part 'moysklad_warehouse_documents_mixin.dart';
 part 'moysklad_inventory_mixin.dart';
@@ -70,6 +71,7 @@ class MoySkladTransportResponse {
 
 class MoySkladApiClient
     with
+        MoySkladApiClientAccessMixin,
         MoySkladProductionDocumentsMixin,
         MoySkladWarehouseDocumentsMixin,
         MoySkladInventoryMixin {
