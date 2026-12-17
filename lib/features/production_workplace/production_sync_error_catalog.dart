@@ -114,12 +114,17 @@ class ProductionSyncError {
     );
   }
 
-  Map<String, Object?> toDiagnosticMap({String? technicalDetails}) => {
-        'code': code,
-        'title': title,
-        'message': message,
-        'kind': kind.name,
-        'stage': stage,
-        ?'technical_details': technicalDetails,
-      };
+  Map<String, Object?> toDiagnosticMap({String? technicalDetails}) {
+    final result = <String, Object?>{
+      'code': code,
+      'title': title,
+      'message': message,
+      'kind': kind.name,
+      'stage': stage,
+    };
+    if (technicalDetails != null) {
+      result['technical_details'] = technicalDetails;
+    }
+    return result;
+  }
 }
