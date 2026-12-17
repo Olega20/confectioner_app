@@ -329,6 +329,12 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
             ],
           ),
         );
+        // Keep pending-work reminders in sync without creating a send task.
+        unawaited(
+          ProductionWorkplaceNotifications.instance
+              .schedulePendingReminders()
+              .catchError((Object _) {}),
+        );
         if (send == true && mounted) {
           // Save first, return to the calendar immediately, and perform the
           // network operation independently from the editor route lifecycle.
