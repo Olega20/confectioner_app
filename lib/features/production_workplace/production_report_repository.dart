@@ -3,7 +3,7 @@ import '../../data/database_helper.dart';
 /// Persists report handoff state independently from production records.
 class ProductionReportRepository {
   ProductionReportRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   final DatabaseHelper _databaseHelper;
 
