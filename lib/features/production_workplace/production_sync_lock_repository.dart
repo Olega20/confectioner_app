@@ -5,7 +5,7 @@ import '../../data/database_helper.dart';
 /// Owns SQLite lease acquisition, renewal and release for sync operations.
 class ProductionSyncLockRepository {
   ProductionSyncLockRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   final DatabaseHelper _databaseHelper;
 
@@ -31,9 +31,12 @@ class ProductionSyncLockRepository {
       );
       if (globalRows.isNotEmpty) {
         final row = globalRows.single;
-        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        final acquiredAt = DateTime.tryParse(
+          row['acquired_at']?.toString() ?? '',
+        );
         final owner = row['owner_token']?.toString() ?? '';
-        final isActive = acquiredAt == null ||
+        final isActive =
+            acquiredAt == null ||
             now.difference(acquiredAt.toUtc()) < staleAfter;
         if (isActive && owner != globalOwnerToken) return false;
       }
@@ -45,18 +48,21 @@ class ProductionSyncLockRepository {
         whereArgs: [recordId, syncScope, syncScope],
       );
       for (final row in recordRows) {
-        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        final acquiredAt = DateTime.tryParse(
+          row['acquired_at']?.toString() ?? '',
+        );
         final owner = row['owner_token']?.toString() ?? '';
-        final isActive = acquiredAt == null ||
+        final isActive =
+            acquiredAt == null ||
             now.difference(acquiredAt.toUtc()) < staleAfter;
         if (isActive && owner != recordOwnerToken) return false;
       }
 
-      await txn.insert(
-        'production_global_sync_lock',
-        {'id': 1, 'acquired_at': _now(), 'owner_token': globalOwnerToken},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await txn.insert('production_global_sync_lock', {
+        'id': 1,
+        'acquired_at': _now(),
+        'owner_token': globalOwnerToken,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       if (recordRows.isNotEmpty) {
         await txn.delete(
           'production_sync_locks',
@@ -91,17 +97,20 @@ class ProductionSyncLockRepository {
       );
       if (rows.isNotEmpty) {
         final row = rows.single;
-        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        final acquiredAt = DateTime.tryParse(
+          row['acquired_at']?.toString() ?? '',
+        );
         final owner = row['owner_token']?.toString() ?? '';
-        final active = acquiredAt == null ||
+        final active =
+            acquiredAt == null ||
             DateTime.now().toUtc().difference(acquiredAt.toUtc()) < staleAfter;
         if (active && owner != ownerToken) return false;
       }
-      await txn.insert(
-        'production_global_sync_lock',
-        {'id': 1, 'acquired_at': _now(), 'owner_token': ownerToken},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await txn.insert('production_global_sync_lock', {
+        'id': 1,
+        'acquired_at': _now(),
+        'owner_token': ownerToken,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       return true;
     });
   }
@@ -189,9 +198,12 @@ class ProductionSyncLockRepository {
       );
       final now = DateTime.now().toUtc();
       for (final row in rows) {
-        final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+        final acquiredAt = DateTime.tryParse(
+          row['acquired_at']?.toString() ?? '',
+        );
         final owner = row['owner_token']?.toString() ?? '';
-        final isActive = acquiredAt == null ||
+        final isActive =
+            acquiredAt == null ||
             now.difference(acquiredAt.toUtc()) < staleAfter;
         if (isActive && owner != ownerToken) return false;
       }
