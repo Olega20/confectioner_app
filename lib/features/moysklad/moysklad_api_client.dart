@@ -70,18 +70,19 @@ class MoySkladApiClient {
     this._tokenReader,
     this._transport,
     DatabaseHelper? databaseHelper,
-  })  : _secureStorage = secureStorage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(
-                encryptedSharedPreferences: true,
-                migrateOnAlgorithmChange: true,
-                resetOnError: true,
-              ),
-            ),
-        _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
-        _catalogCache = MoySkladCatalogCache(
-          databaseHelper: databaseHelper ?? DatabaseHelper.instance,
-        );
+  }) : _secureStorage =
+           secureStorage ??
+           const FlutterSecureStorage(
+             aOptions: AndroidOptions(
+               encryptedSharedPreferences: true,
+               migrateOnAlgorithmChange: true,
+               resetOnError: true,
+             ),
+           ),
+       _databaseHelper = databaseHelper ?? DatabaseHelper.instance,
+       _catalogCache = MoySkladCatalogCache(
+         databaseHelper: databaseHelper ?? DatabaseHelper.instance,
+       );
 
   static const _tokenKey = 'moysklad_access_token';
   static const _baseUrl = 'https://api.moysklad.ru/api/remap/1.2';
@@ -93,7 +94,8 @@ class MoySkladApiClient {
 
   Future<String?> _readAccessToken() async {
     try {
-      return await (_tokenReader?.call() ?? _secureStorage.read(key: _tokenKey));
+      return await (_tokenReader?.call() ??
+          _secureStorage.read(key: _tokenKey));
     } on PlatformException {
       throw const MoySkladSecureStorageException(
         'Не удалось расшифровать сохранённый токен МойСклад. Восстановление защищённого хранилища включено; введи токен заново. Локальные производственные записи не затронуты.',
@@ -119,7 +121,10 @@ class MoySkladApiClient {
       }
       if (body != null) request.write(body);
       final response = await request.close().timeout(requestTimeout);
-      final responseBody = await utf8.decoder.bind(response).join().timeout(requestTimeout);
+      final responseBody = await utf8.decoder
+          .bind(response)
+          .join()
+          .timeout(requestTimeout);
       final responseHeaders = <String, String>{};
       response.headers.forEach((name, values) {
         responseHeaders[name] = values.join(',');
@@ -146,8 +151,8 @@ class MoySkladApiClient {
     _requestTail = _requestTail.then((_) async {
       final lastStartedAt = _lastRequestStartedAt;
       if (lastStartedAt != null) {
-        final remaining = _minimumRequestInterval -
-            DateTime.now().difference(lastStartedAt);
+        final remaining =
+            _minimumRequestInterval - DateTime.now().difference(lastStartedAt);
         if (remaining > Duration.zero) {
           await Future<void>.delayed(remaining);
         }
@@ -189,7 +194,8 @@ class MoySkladApiClient {
   }
 
   static const _defaultOrganizationIdKey = 'moysklad_default_organization_id';
-  static const _defaultOrganizationNameKey = 'moysklad_default_organization_name';
+  static const _defaultOrganizationNameKey =
+      'moysklad_default_organization_name';
 
   Future<Map<String, String>> getDefaultOrganizationSetting() async {
     final db = await _databaseHelper.database;
@@ -214,16 +220,14 @@ class MoySkladApiClient {
     required String name,
   }) async {
     final db = await _databaseHelper.database;
-    await db.insert(
-      'app_settings',
-      {'setting_key': _defaultOrganizationIdKey, 'setting_value': id.trim()},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    await db.insert(
-      'app_settings',
-      {'setting_key': _defaultOrganizationNameKey, 'setting_value': name.trim()},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('app_settings', {
+      'setting_key': _defaultOrganizationIdKey,
+      'setting_value': id.trim(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {
+      'setting_key': _defaultOrganizationNameKey,
+      'setting_value': name.trim(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<Map<String, dynamic>> _requireDefaultOrganizationMeta() async {
@@ -262,7 +266,8 @@ class MoySkladApiClient {
         // Never replay a mutation automatically. Even a rate-limit response
         // must not cause a second create/update request from this client.
         // Read-only requests may be retried because they cannot create duplicates.
-        final canRetry = method == 'GET' &&
+        final canRetry =
+            method == 'GET' &&
             (error.statusCode == 429 || error.statusCode == 503);
         if (!canRetry || attempt >= 3) rethrow;
         final seconds = error.retryAfterSeconds ?? (1 << attempt);
@@ -336,7 +341,8 @@ class MoySkladApiClient {
       };
       // MoySklad validates Content-Type on body-less write actions too.
       if (requestBody != null || method != 'GET') {
-        headers[HttpHeaders.contentTypeHeader] = 'application/json;charset=utf-8';
+        headers[HttpHeaders.contentTypeHeader] =
+            'application/json;charset=utf-8';
       }
       final transport = _transport ?? _sendWithIo;
       final response = await transport(
@@ -397,18 +403,21 @@ class MoySkladApiClient {
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = decoded is Map<String, dynamic>
-            ? (decoded['errors'] is List && (decoded['errors'] as List).isNotEmpty
-                ? ((decoded['errors'] as List).first as Map)['error']?.toString()
-                : decoded['message']?.toString())
+            ? (decoded['errors'] is List &&
+                      (decoded['errors'] as List).isNotEmpty
+                  ? ((decoded['errors'] as List).first as Map)['error']
+                        ?.toString()
+                  : decoded['message']?.toString())
             : null;
         throw MoySkladApiException(
-          message ?? switch (response.statusCode) {
-            401 => 'Токен МойСклад недействителен.',
-            403 => 'У токена нет прав для этой операции.',
-            404 => 'Документ или позиция не найдены в МойСклад.',
-            429 => 'МойСклад ограничил частоту запросов. Попробуй позже.',
-            _ => 'Ошибка API МойСклад (HTTP ${response.statusCode}).',
-          },
+          message ??
+              switch (response.statusCode) {
+                401 => 'Токен МойСклад недействителен.',
+                403 => 'У токена нет прав для этой операции.',
+                404 => 'Документ или позиция не найдены в МойСклад.',
+                429 => 'МойСклад ограничил частоту запросов. Попробуй позже.',
+                _ => 'Ошибка API МойСклад (HTTP ${response.statusCode}).',
+              },
           statusCode: response.statusCode,
           // MoySklad's X-Lognex-Retry-After is milliseconds, while the
           // standard Retry-After header is seconds. Do not interpret both
@@ -422,20 +431,19 @@ class MoySkladApiClient {
                   .clamp(1, 60)
                   .toInt();
             }
-            return int.tryParse(
-              response.header('Retry-After') ?? '',
-            );
+            return int.tryParse(response.header('Retry-After') ?? '');
           }(),
         );
       }
       // MoySklad DELETE endpoints may return HTTP 200 with an empty body
       // or the JSON literal null. Both mean the deletion succeeded; callers
       // use the empty map as the normalized no-content response.
-      if (method == 'DELETE' &&
-          (body.isEmpty || decoded == null)) {
+      if (method == 'DELETE' && (body.isEmpty || decoded == null)) {
         return <String, dynamic>{};
       }
-      if (body.isEmpty && (response.statusCode == HttpStatus.noContent || response.statusCode == HttpStatus.resetContent)) {
+      if (body.isEmpty &&
+          (response.statusCode == HttpStatus.noContent ||
+              response.statusCode == HttpStatus.resetContent)) {
         return <String, dynamic>{};
       }
 
@@ -448,13 +456,15 @@ class MoySkladApiClient {
         final rows = decoded is List ? decoded : [decoded];
         return <String, dynamic>{
           'rows': rows
-              .map((row) => row is Map
-                  ? Map<String, dynamic>.from(row)
-                  : <String, dynamic>{
-                      'errors': [
-                        {'error': 'Некорректный элемент ответа МойСклад.'}
-                      ]
-                    })
+              .map(
+                (row) => row is Map
+                    ? Map<String, dynamic>.from(row)
+                    : <String, dynamic>{
+                        'errors': [
+                          {'error': 'Некорректный элемент ответа МойСклад.'},
+                        ],
+                      },
+              )
               .toList(),
         };
       }
@@ -494,7 +504,8 @@ class MoySkladApiClient {
       );
       throw const MoySkladApiException(message);
     } on SocketException {
-      const message = 'Не удалось установить соединение с API МойСклад. Сервис или сеть временно недоступны.';
+      const message =
+          'Не удалось установить соединение с API МойСклад. Сервис или сеть временно недоступны.';
       await _writeDiagnosticLog(
         method: method,
         path: path,
@@ -518,8 +529,7 @@ class MoySkladApiClient {
   Future<void> _saveCatalogCache(String path, Object value) =>
       _catalogCache.save(path, value);
 
-  Future<Object?> _readCatalogCache(String path) =>
-      _catalogCache.read(path);
+  Future<Object?> _readCatalogCache(String path) => _catalogCache.read(path);
 
   Future<void> _refreshCachedMap(String path) {
     return _runCatalogRefresh('map:$path', () async {
@@ -531,10 +541,7 @@ class MoySkladApiClient {
     });
   }
 
-  Future<void> _runCatalogRefresh(
-    String key,
-    Future<void> Function() refresh,
-  ) {
+  Future<void> _runCatalogRefresh(String key, Future<void> Function() refresh) {
     final active = _catalogRefreshes[key];
     if (active != null) return active;
     late final Future<void> task;
@@ -660,13 +667,21 @@ class MoySkladApiClient {
             .map((plan) => Map<String, dynamic>.from(plan))
             .toList();
         final needle = normalizedSearch.toLowerCase();
-        return allPlans.where((plan) => [
-              plan['name'],
-              plan['code'],
-              plan['article'],
-              plan['description'],
-            ].any((value) =>
-                value?.toString().toLowerCase().contains(needle) == true)).toList();
+        return allPlans
+            .where(
+              (plan) =>
+                  [
+                    plan['name'],
+                    plan['code'],
+                    plan['article'],
+                    plan['description'],
+                  ].any(
+                    (value) =>
+                        value?.toString().toLowerCase().contains(needle) ==
+                        true,
+                  ),
+            )
+            .toList();
       }
     }
     final query = Uri.encodeQueryComponent(normalizedSearch);
@@ -679,29 +694,36 @@ class MoySkladApiClient {
     } catch (_) {
       // If this exact query was never cached, search the last full local
       // catalog instead of making saved tech cards disappear offline.
-      final cachedCatalog =
-          await _readCatalogCache('/entity/processingplan?order=name');
+      final cachedCatalog = await _readCatalogCache(
+        '/entity/processingplan?order=name',
+      );
       if (cachedCatalog is! List) rethrow;
       final allPlans = cachedCatalog
           .whereType<Map>()
           .map((plan) => Map<String, dynamic>.from(plan))
           .toList();
       final needle = normalizedSearch.toLowerCase();
-      return allPlans.where((plan) => [
-            plan['name'],
-            plan['code'],
-            plan['article'],
-            plan['description'],
-          ].any((value) =>
-              value?.toString().toLowerCase().contains(needle) == true)).toList();
+      return allPlans
+          .where(
+            (plan) =>
+                [
+                  plan['name'],
+                  plan['code'],
+                  plan['article'],
+                  plan['description'],
+                ].any(
+                  (value) =>
+                      value?.toString().toLowerCase().contains(needle) == true,
+                ),
+          )
+          .toList();
     }
   }
 
   Future<Map<String, dynamic>> getProcessingPlan(
     String planId, {
     bool cacheFirst = false,
-  }) =>
-      _getCachedMap('/entity/processingplan/$planId', cacheFirst: cacheFirst);
+  }) => _getCachedMap('/entity/processingplan/$planId', cacheFirst: cacheFirst);
 
   Future<List<Map<String, dynamic>>> getUnitsOfMeasure() =>
       _getRows('/entity/uom?order=name', cacheOffline: true);
@@ -712,22 +734,20 @@ class MoySkladApiClient {
   Future<List<Map<String, dynamic>>> getProcessingPlanProducts(
     String planId, {
     bool cacheFirst = false,
-  }) =>
-      _getRows(
-        '/entity/processingplan/$planId/products?expand=assortment,assortment.uom',
-        cacheOffline: true,
-        cacheFirst: cacheFirst,
-      );
+  }) => _getRows(
+    '/entity/processingplan/$planId/products?expand=assortment,assortment.uom',
+    cacheOffline: true,
+    cacheFirst: cacheFirst,
+  );
 
   Future<List<Map<String, dynamic>>> getProcessingPlanMaterials(
     String planId, {
     bool cacheFirst = false,
-  }) =>
-      _getRows(
-        '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
-        cacheOffline: true,
-        cacheFirst: cacheFirst,
-      );
+  }) => _getRows(
+    '/entity/processingplan/$planId/materials?expand=assortment,assortment.uom',
+    cacheOffline: true,
+    cacheFirst: cacheFirst,
+  );
 
   Future<List<Map<String, dynamic>>> getStores({bool cacheFirst = false}) =>
       _getRows(
@@ -744,19 +764,17 @@ class MoySkladApiClient {
 
   Future<List<Map<String, dynamic>>> getOrganizations({
     bool cacheFirst = false,
-  }) =>
-      _getRows(
-        '/entity/organization?order=name',
-        cacheOffline: true,
-        cacheFirst: cacheFirst,
-      );
+  }) => _getRows(
+    '/entity/organization?order=name',
+    cacheOffline: true,
+    cacheFirst: cacheFirst,
+  );
 
   Future<List<Map<String, dynamic>>> getCounterparties() =>
       _getRows('/entity/counterparty?order=name', cacheOffline: true);
 
   Future<List<Map<String, dynamic>>> getPriceTypes() =>
       _getRows('/context/companysettings/pricetype', cacheOffline: true);
-
 
   /// Read-only slot data used by the initial placement workflow.
   Future<List<Map<String, dynamic>>> getStoreZones(String storeId) =>
@@ -766,32 +784,43 @@ class MoySkladApiClient {
       _getRows('/entity/store/$storeId/slots', cacheOffline: true);
 
   Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
-      _getRows('/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
+      _getRows(
+        '/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId',
+        pageSize: 1000,
+      );
 
   Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
-      _getRows('/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId', pageSize: 1000);
+      _getRows(
+        '/report/stock/byslot/current?stockType=stock&filter=storeId=$storeId',
+        pageSize: 1000,
+      );
 
   /// Goods from MoySklad with their product-folder relation for local filtering.
-  Future<List<Map<String, dynamic>>> getProductCatalog() =>
-      _getRows('/entity/product?expand=uom,productFolder', pageSize: 1000, cacheOffline: true);
+  Future<List<Map<String, dynamic>>> getProductCatalog() => _getRows(
+    '/entity/product?expand=uom,productFolder',
+    pageSize: 1000,
+    cacheOffline: true,
+  );
 
   /// Unit dictionary used to resolve product UOM metadata when expand is incomplete.
   Future<List<Map<String, dynamic>>> getUnitsOfMeasureCatalog() =>
       _getRows('/entity/uom?order=name', pageSize: 1000, cacheOffline: true);
 
   /// Product groups (folders) from MoySklad.
-  Future<List<Map<String, dynamic>>> getProductFolders() =>
-      _getRows('/entity/productfolder?order=name&expand=parentFolder', pageSize: 1000, cacheOffline: true);
+  Future<List<Map<String, dynamic>>> getProductFolders() => _getRows(
+    '/entity/productfolder?order=name&expand=parentFolder',
+    pageSize: 1000,
+    cacheOffline: true,
+  );
 
   Future<List<Map<String, dynamic>>> getAssortmentCatalog({
     bool cacheFirst = false,
-  }) =>
-      _getRows(
-        '/entity/assortment?expand=uom',
-        pageSize: 1000,
-        cacheOffline: true,
-        cacheFirst: cacheFirst,
-      );
+  }) => _getRows(
+    '/entity/assortment?expand=uom',
+    pageSize: 1000,
+    cacheOffline: true,
+    cacheFirst: cacheFirst,
+  );
 
   /// Current stock balance split by warehouse, including negative balances.
   Future<List<Map<String, dynamic>>> getStockByStore() =>
@@ -812,13 +841,21 @@ class MoySkladApiClient {
             .map((product) => Map<String, dynamic>.from(product))
             .toList();
         final needle = normalizedSearch.toLowerCase();
-        return allProducts.where((product) => [
-              product['name'],
-              product['code'],
-              product['article'],
-              product['description'],
-            ].any((value) =>
-                value?.toString().toLowerCase().contains(needle) == true)).toList();
+        return allProducts
+            .where(
+              (product) =>
+                  [
+                    product['name'],
+                    product['code'],
+                    product['article'],
+                    product['description'],
+                  ].any(
+                    (value) =>
+                        value?.toString().toLowerCase().contains(needle) ==
+                        true,
+                  ),
+            )
+            .toList();
       }
     }
     final query = Uri.encodeQueryComponent(normalizedSearch);
@@ -828,47 +865,55 @@ class MoySkladApiClient {
         cacheOffline: true,
       );
     } catch (_) {
-      final cachedCatalog =
-          await _readCatalogCache('/entity/assortment?expand=uom');
+      final cachedCatalog = await _readCatalogCache(
+        '/entity/assortment?expand=uom',
+      );
       if (cachedCatalog is! List) rethrow;
       final allProducts = cachedCatalog
           .whereType<Map>()
           .map((product) => Map<String, dynamic>.from(product))
           .toList();
       final needle = normalizedSearch.toLowerCase();
-      return allProducts.where((product) => [
-            product['name'],
-            product['code'],
-            product['article'],
-            product['description'],
-          ].any((value) =>
-              value?.toString().toLowerCase().contains(needle) == true)).toList();
+      return allProducts
+          .where(
+            (product) =>
+                [
+                  product['name'],
+                  product['code'],
+                  product['article'],
+                  product['description'],
+                ].any(
+                  (value) =>
+                      value?.toString().toLowerCase().contains(needle) == true,
+                ),
+          )
+          .toList();
     }
   }
 
   Future<Map<String, dynamic>> getAssortment(
     String assortmentId, {
     bool cacheFirst = false,
-  }) =>
-      _getCachedMap(
-        '/entity/assortment/$assortmentId?expand=uom',
-        cacheFirst: cacheFirst,
-      );
+  }) => _getCachedMap(
+    '/entity/assortment/$assortmentId?expand=uom',
+    cacheFirst: cacheFirst,
+  );
 
   Future<Map<String, dynamic>?> findProcessingByExternalCode(
     String externalCode,
   ) async {
     final encoded = Uri.encodeQueryComponent(externalCode);
-    final rows = (await _getRows(
-      '/entity/processing?filter=externalCode=$encoded',
-      pageSize: 100,
-    ))
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        // MoySklad may return a broader result set than requested by filter.
-        // Never bind a local record to the first arbitrary row.
-        .where((row) => row['externalCode']?.toString() == externalCode)
-        .toList();
+    final rows =
+        (await _getRows(
+              '/entity/processing?filter=externalCode=$encoded',
+              pageSize: 100,
+            ))
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            // MoySklad may return a broader result set than requested by filter.
+            // Never bind a local record to the first arbitrary row.
+            .where((row) => row['externalCode']?.toString() == externalCode)
+            .toList();
     if (rows.isEmpty) return null;
     if (rows.length != 1) {
       throw FormatException(
@@ -883,15 +928,16 @@ class MoySkladApiClient {
     String externalCode,
   ) async {
     final encoded = Uri.encodeQueryComponent(externalCode);
-    final rows = (await _getRows(
-      '/entity/loss?filter=externalCode=$encoded',
-      pageSize: 100,
-    ))
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        // Apply the same exact-match rule to write-offs.
-        .where((row) => row['externalCode']?.toString() == externalCode)
-        .toList();
+    final rows =
+        (await _getRows(
+              '/entity/loss?filter=externalCode=$encoded',
+              pageSize: 100,
+            ))
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            // Apply the same exact-match rule to write-offs.
+            .where((row) => row['externalCode']?.toString() == externalCode)
+            .toList();
     if (rows.isEmpty) return null;
     if (rows.length != 1) {
       throw FormatException(
@@ -906,13 +952,11 @@ class MoySkladApiClient {
   /// The caller must still match both the remote ID and externalCode.
   Future<List<Map<String, dynamic>>> findTrashedProcessingByExternalCode(
     String externalCode,
-  ) =>
-      _findTrashedDocuments('processing', externalCode);
+  ) => _findTrashedDocuments('processing', externalCode);
 
   Future<List<Map<String, dynamic>>> findTrashedLossByExternalCode(
     String externalCode,
-  ) =>
-      _findTrashedDocuments('loss', externalCode);
+  ) => _findTrashedDocuments('loss', externalCode);
 
   Future<List<Map<String, dynamic>>> _findTrashedDocuments(
     String entity,
@@ -925,9 +969,11 @@ class MoySkladApiClient {
     return (response['rows'] as List? ?? const [])
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
-        .where((row) =>
-            row['externalCode']?.toString() == externalCode &&
-            row['id']?.toString().trim().isNotEmpty == true)
+        .where(
+          (row) =>
+              row['externalCode']?.toString() == externalCode &&
+              row['id']?.toString().trim().isNotEmpty == true,
+        )
         .toList();
   }
 
@@ -952,7 +998,8 @@ class MoySkladApiClient {
       throw MoySkladApiException(
         'МойСклад вернул неожиданный формат списка продукции документа '
         '$normalizedId: поле rows отсутствует или не является списком. '
-        'Получены поля: ${response.keys.join(', ')}.',
+
+[executed on device: DESKTOP-V5ECLT9 (06249b20-f1a4-4cc7-a2be-410d394ff816)]        'Получены поля: ${response.keys.join(', ')}.',
       );
     }
     final rows = <Map<String, dynamic>>[];
@@ -974,7 +1021,11 @@ class MoySkladApiClient {
   ) async {
     if (payloads.isEmpty) return <Map<String, dynamic>>[];
     if (payloads.length > 1000) {
-      throw ArgumentError.value(payloads.length, 'payloads', 'MoySklad accepts at most 1000 entities per collection request.');
+      throw ArgumentError.value(
+        payloads.length,
+        'payloads',
+        'MoySklad accepts at most 1000 entities per collection request.',
+      );
     }
     final response = await _request(
       '/entity/processing',
@@ -990,8 +1041,11 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> createProcessing(
     Map<String, dynamic> payload,
   ) async {
-    final response =
-        await _request('/entity/processing', method: 'POST', requestBody: payload);
+    final response = await _request(
+      '/entity/processing',
+      method: 'POST',
+      requestBody: payload,
+    );
     final rows = response['rows'] as List?;
     if (rows != null && rows.isNotEmpty && rows.first is Map) {
       return Map<String, dynamic>.from(rows.first as Map);
@@ -1002,8 +1056,11 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> updateProcessing({
     required String documentId,
     required Map<String, dynamic> payload,
-  }) =>
-      _request('/entity/processing/$documentId', method: 'PUT', requestBody: payload);
+  }) => _request(
+    '/entity/processing/$documentId',
+    method: 'PUT',
+    requestBody: payload,
+  );
 
   Future<Map<String, dynamic>> postProcessing(String documentId) =>
       _request('/entity/processing/$documentId/applicable', method: 'POST');
@@ -1057,7 +1114,11 @@ class MoySkladApiClient {
   ) async {
     if (payloads.isEmpty) return <Map<String, dynamic>>[];
     if (payloads.length > 1000) {
-      throw ArgumentError.value(payloads.length, 'payloads', 'MoySklad accepts at most 1000 entities per collection request.');
+      throw ArgumentError.value(
+        payloads.length,
+        'payloads',
+        'MoySklad accepts at most 1000 entities per collection request.',
+      );
     }
     final response = await _request(
       '/entity/loss',
@@ -1071,8 +1132,11 @@ class MoySkladApiClient {
   }
 
   Future<Map<String, dynamic>> createLoss(Map<String, dynamic> payload) async {
-    final response =
-        await _request('/entity/loss', method: 'POST', requestBody: payload);
+    final response = await _request(
+      '/entity/loss',
+      method: 'POST',
+      requestBody: payload,
+    );
     final rows = response['rows'] as List?;
     if (rows != null && rows.isNotEmpty && rows.first is Map) {
       return Map<String, dynamic>.from(rows.first as Map);
@@ -1138,7 +1202,9 @@ class MoySkladApiClient {
   }) async {
     final storeId = store['id']?.toString() ?? '';
     if (storeId.isEmpty || lines.isEmpty) {
-      throw const MoySkladApiException('Не удалось подготовить документ обнуления: нет склада или позиций.');
+      throw const MoySkladApiException(
+        'Не удалось подготовить документ обнуления: нет склада или позиций.',
+      );
     }
     final storeMeta = store['meta'] is Map
         ? Map<String, dynamic>.from(store['meta'] as Map)
@@ -1201,7 +1267,9 @@ class MoySkladApiClient {
   }) async {
     final storeId = store['id']?.toString() ?? '';
     if (storeId.isEmpty || lines.isEmpty) {
-      throw const MoySkladApiException('Не удалось подготовить документ: нет склада или позиций.');
+      throw const MoySkladApiException(
+        'Не удалось подготовить документ: нет склада или позиций.',
+      );
     }
 
     final storeMeta = store['meta'] is Map
@@ -1265,14 +1333,18 @@ class MoySkladApiClient {
         ? 'Корректирующий черновик приложения «Рабочее место кондитера»: перемещение из выбранных ячеек на склад без ячейки для обнуления отрицательных неразмещённых остатков. Проверь строки и проведи вручную.'
         : 'Черновик создан приложением «Рабочее место кондитера» для размещения существующих положительных остатков по ячейкам. Проверь документ и проведи вручную только если состав и количества верны.';
     final organization = await _requireDefaultOrganizationMeta();
-    final response = await _request('/entity/move', method: 'POST', requestBody: {
-      'description': description,
-      'applicable': false,
-      'organization': organization,
-      'sourceStore': {'meta': storeMeta},
-      'targetStore': {'meta': storeMeta},
-      'positions': positions,
-    });
+    final response = await _request(
+      '/entity/move',
+      method: 'POST',
+      requestBody: {
+        'description': description,
+        'applicable': false,
+        'organization': organization,
+        'sourceStore': {'meta': storeMeta},
+        'targetStore': {'meta': storeMeta},
+        'positions': positions,
+      },
+    );
     return response;
   }
 
@@ -1387,7 +1459,8 @@ class MoySkladApiClient {
       },
     );
 
-    final demandId = created['id']?.toString().trim() ??
+    final demandId =
+        created['id']?.toString().trim() ??
         ((created['meta'] as Map?)?['href']?.toString().split('/').last ?? '');
     if (demandId.isEmpty) {
       throw const MoySkladApiException(
@@ -1398,10 +1471,7 @@ class MoySkladApiClient {
 
     var confirmed = created;
     if (confirmed['applicable'] != true) {
-      await _request(
-        '/entity/demand/$demandId/applicable',
-        method: 'POST',
-      );
+      await _request('/entity/demand/$demandId/applicable', method: 'POST');
       confirmed = await _request('/entity/demand/$demandId');
     }
     if (confirmed['applicable'] != true) {
@@ -1453,7 +1523,8 @@ class MoySkladApiClient {
         'store': store,
       },
     );
-    final inventoryId = created['id']?.toString().trim() ??
+    final inventoryId =
+        created['id']?.toString().trim() ??
         ((created['meta'] as Map?)?['href']?.toString().split('/').last ?? '');
     if (inventoryId.isEmpty) {
       throw const MoySkladApiException(
@@ -1469,14 +1540,20 @@ class MoySkladApiClient {
       final href = meta is Map ? meta['href']?.toString() ?? '' : '';
       final productId = id.isNotEmpty
           ? id
-          : (href.split('/').where((part) => part.isNotEmpty).toList().isNotEmpty
-              ? href.split('/').where((part) => part.isNotEmpty).toList().last
-              : '');
+          : (href
+                    .split('/')
+                    .where((part) => part.isNotEmpty)
+                    .toList()
+                    .isNotEmpty
+                ? href.split('/').where((part) => part.isNotEmpty).toList().last
+                : '');
       if (productId.isEmpty || !seenIds.add(productId)) continue;
       positions.add({
         'assortment': {
           'meta': {
-            'href': href.isNotEmpty ? href : '$_baseUrl/entity/product/$productId',
+            'href': href.isNotEmpty
+                ? href
+                : '$_baseUrl/entity/product/$productId',
             'type': 'product',
             'mediaType': 'application/json',
           },
@@ -1558,9 +1635,11 @@ class MoySkladApiClient {
         .map((row) => Map<String, dynamic>.from(row))
         .toList();
     rows.sort((a, b) {
-      final aDate = DateTime.tryParse(a['created']?.toString() ?? '') ??
+      final aDate =
+          DateTime.tryParse(a['created']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0);
-      final bDate = DateTime.tryParse(b['created']?.toString() ?? '') ??
+      final bDate =
+          DateTime.tryParse(b['created']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0);
       return bDate.compareTo(aDate);
     });
@@ -1574,7 +1653,9 @@ class MoySkladApiClient {
   ) async {
     final query = number.trim();
     if (query.isEmpty) {
-      throw const MoySkladApiException('Введи номер инвентаризации для поиска.');
+      throw const MoySkladApiException(
+        'Введи номер инвентаризации для поиска.',
+      );
     }
     final encodedNumber = Uri.encodeQueryComponent(query);
     final response = await _request(
@@ -1593,7 +1674,9 @@ class MoySkladApiClient {
   Future<Map<String, dynamic>> getInventory(String inventoryId) =>
       _request('/entity/inventory/$inventoryId?expand=store');
 
-  Future<List<Map<String, dynamic>>> getInventoryPositions(String inventoryId) async {
+  Future<List<Map<String, dynamic>>> getInventoryPositions(
+    String inventoryId,
+  ) async {
     const pageSize = 100;
     var offset = 0;
     final rows = <Map<String, dynamic>>[];
@@ -1633,5 +1716,4 @@ class MoySkladApiClient {
       method: 'DELETE',
     );
   }
-
 }
