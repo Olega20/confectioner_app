@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared quantity keypad used by purchasing and inventory workflows.
 /// The calculator edits the same field as the numeric keypad; only a
