@@ -239,6 +239,7 @@ class MoySkladApiClient
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  @override
   Future<Map<String, dynamic>> _requireDefaultOrganizationMeta() async {
     final saved = await getDefaultOrganizationSetting();
     final id = saved['id']?.trim() ?? '';
@@ -256,6 +257,7 @@ class MoySkladApiClient
     };
   }
 
+  @override
   Future<Map<String, dynamic>> _request(
     String path, {
     String method = 'GET',
@@ -599,6 +601,7 @@ class MoySkladApiClient
     });
   }
 
+  @override
   Future<List<Map<String, dynamic>>> _getRows(
     String path, {
     int pageSize = 100,
