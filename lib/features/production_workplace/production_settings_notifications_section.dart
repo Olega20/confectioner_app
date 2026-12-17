@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Isolated synchronization-notification preferences for workplace settings.
 class ProductionSettingsNotificationsSection extends StatelessWidget {
