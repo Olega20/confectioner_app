@@ -82,8 +82,6 @@ class ProductionWorkplaceNotifications {
           android: AndroidInitializationSettings('ic_stat_notification_fallback'),
         ),
         onDidReceiveNotificationResponse: _onNotificationResponse,
-        onDidReceiveBackgroundNotificationResponse:
-            productionNotificationTapBackground,
       );
     }
     _notificationsInitialized = true;
