@@ -7,7 +7,7 @@ import '../../data/database_helper.dart';
 /// Provides local operational diagnostics and durable remote-operation markers.
 class ProductionWorkplaceDiagnosticsRepository {
   ProductionWorkplaceDiagnosticsRepository({DatabaseHelper? databaseHelper})
-      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
+    : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   final DatabaseHelper _databaseHelper;
 
@@ -15,18 +15,21 @@ class ProductionWorkplaceDiagnosticsRepository {
 
   Future<Map<String, int>> getStatusCounts() async {
     final db = await _databaseHelper.database;
-    final pendingSync = Sqflite.firstIntValue(await db.rawQuery(
-          "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted')",
-        )) ??
+    final pendingSync =
+        Sqflite.firstIntValue(
+          await db.rawQuery(
+            "SELECT COUNT(*) FROM production_record_items WHERE sync_status IN ('local', 'pending', 'pending_update', 'pending_check', 'sending', 'checking', 'error', 'deleted')",
+          ),
+        ) ??
         0;
-    final pendingReports = Sqflite.firstIntValue(await db.rawQuery(
-          "SELECT COUNT(*) FROM production_records WHERE report_status IN ('not_sent', 'prepared', 'handoff_requested', 'error')",
-        )) ??
+    final pendingReports =
+        Sqflite.firstIntValue(
+          await db.rawQuery(
+            "SELECT COUNT(*) FROM production_records WHERE report_status IN ('not_sent', 'prepared', 'handoff_requested', 'error')",
+          ),
+        ) ??
         0;
-    return {
-      'pending_sync': pendingSync,
-      'pending_reports': pendingReports,
-    };
+    return {'pending_sync': pendingSync, 'pending_reports': pendingReports};
   }
 
   /// Returns recent per-item synchronization issues for local diagnostics.
@@ -84,19 +87,15 @@ class ProductionWorkplaceDiagnosticsRepository {
     required Map<String, dynamic> operation,
   }) async {
     final db = await _databaseHelper.database;
-    await db.insert(
-      'app_settings',
-      {
-        'setting_key': remoteOperationJournalKey(recordId, itemId),
-        'setting_value': jsonEncode({
-          ...operation,
-          'record_id': recordId,
-          'item_id': itemId,
-          'updated_at': _now(),
-        }),
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('app_settings', {
+      'setting_key': remoteOperationJournalKey(recordId, itemId),
+      'setting_value': jsonEncode({
+        ...operation,
+        'record_id': recordId,
+        'item_id': itemId,
+        'updated_at': _now(),
+      }),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<List<Map<String, dynamic>>> getPendingRemoteOperationJournals() async {
@@ -119,10 +118,7 @@ class ProductionWorkplaceDiagnosticsRepository {
         }
       } on FormatException {
         // Keep malformed journal rows visible for manual diagnosis.
-        operations.add({
-          'journal_key': row['setting_key'],
-          'invalid': true,
-        });
+        operations.add({'journal_key': row['setting_key'], 'invalid': true});
       }
     }
     return operations;
@@ -139,4 +135,3 @@ class ProductionWorkplaceDiagnosticsRepository {
       whereArgs: [remoteOperationJournalKey(recordId, itemId)],
     );
   }
-}
