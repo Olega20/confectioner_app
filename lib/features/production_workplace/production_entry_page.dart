@@ -787,9 +787,10 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('Отправить работу?'),
-          content: Text(
-            'Запись сохранена. После подтверждения приложение отправит работы. Если выбрать «Позже», отправка произойдёт автоматически, когда появится связь.',
+          title: const Text('Отправить работу сейчас?'),
+          content: const Text(
+            'Запись сохранена локально. «Отправить» начнёт ручную отправку в МойСклад. '
+            '«Позже» оставит запись в календаре без фоновой отправки.',
           ),
           actions: [
             TextButton(
@@ -805,27 +806,48 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
 
       if (sendNow == true && mounted) {
+        var sentCount = 0;
+        final failures = <String>[];
+        for (final recordId in recordIds) {
+          try {
+            final result = _isWriteoff
+                ? await _syncService.syncWriteoffRecord(recordId)
+                : await _syncService.syncProductionRecord(recordId);
+            sentCount += result.sentCount;
+            if (!result.success) failures.add(result.message);
+          } catch (error) {
+            failures.add(error.toString());
+          }
+        }
+
+        if (!mounted) return;
         final navigator = Navigator.of(context, rootNavigator: true);
         navigator.popUntil((route) => route.isFirst);
-        unawaited(_enqueueBackgroundSync(recordIds));
         await navigator.push<void>(
           MaterialPageRoute<void>(
             builder: (_) => ProductionCalendarPage(initialDate: _workDate),
           ),
         );
+        final messenger = ScaffoldMessenger.maybeOf(navigator.context);
+        if (messenger != null && navigator.mounted) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                failures.isEmpty
+                    ? 'Отправка завершена. Отправлено позиций: $sentCount.'
+                    : 'Отправка завершена не полностью. Отправлено: $sentCount. '
+                        'Проблем: ${failures.join('; ')}',
+              ),
+            ),
+          );
+        }
         return;
       } else if (mounted) {
-        // Keep a network-constrained one-off task queued even when the user
-        // chooses not to send immediately. Android can start it as soon as a
-        // network is available; the worker still verifies MoySklad itself.
-        unawaited(
-          ProductionWorkplaceNotifications.instance
-              .enqueueSyncScope(_isWriteoff ? 'writeoff' : 'production')
-              .catchError((Object _) {}),
-        );
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Запись сохранена. Отправим автоматически, когда появится связь.'),
+            content: Text(
+              'Запись сохранена в календаре. Автоматическая отправка отключена.',
+            ),
           ),
         );
       }
