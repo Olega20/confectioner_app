@@ -312,7 +312,7 @@ class ProductionWorkplaceNotifications {
     await _initializeNotifications();
     await _notifications.show(
       id: notificationId,
-      title: 'Отчёты Леруа — расхождение',
+      title: 'Рабочее место кондитера — расхождение',
       body: '$itemName: в приложении $expected, в МойСклад $actual.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
