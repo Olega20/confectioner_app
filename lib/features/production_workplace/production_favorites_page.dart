@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import '../../utils/smart_search.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
