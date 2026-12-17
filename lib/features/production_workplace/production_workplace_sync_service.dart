@@ -502,18 +502,6 @@ class ProductionWorkplaceSyncService {
         emergencyStopped: true,
       );
     }
-    if (automatic &&
-        syncScope != ProductionSyncScope.all &&
-        await _repository.isAutomaticSyncPaused(syncScope.storageKey)) {
-      return const ProductionSyncResult(
-        success: false,
-        message: 'Автоматическая очередь приостановлена до ручной проверки.',
-        sentCount: 0,
-        skippedCount: 1,
-        failedCount: 0,
-        queueStopped: true,
-      );
-    }
     var globalLockAcquired = false;
     var lockAcquired = false;
     var lockLeaseLost = false;
@@ -1738,11 +1726,6 @@ class ProductionWorkplaceSyncService {
             ? 'SYNC_RESULT_REVIEW_REQUIRED'
             : diagnostic.code;
         final storedError = '[$storedErrorCode] $message';
-        if (needsResultCheck || !diagnostic.canRetryAutomatically) {
-          await _repository.pauseAutomaticSync('writeoff', needsResultCheck
-              ? 'SYNC_RESULT_REVIEW_REQUIRED'
-              : diagnostic.code);
-        }
         if (definitiveCreateRejection) {
           await _clearSyncOperationJournal(recordId, writeoffIds);
         }
@@ -2024,12 +2007,6 @@ class ProductionWorkplaceSyncService {
             ? 'SYNC_RESULT_REVIEW_REQUIRED'
             : diagnostic.code;
         final storedError = '[$storedErrorCode] $message';
-        if (needsResultCheck || !diagnostic.canRetryAutomatically) {
-          await _repository.pauseAutomaticSync(
-            itemType == 'writeoff' ? 'writeoff' : 'production',
-            needsResultCheck ? 'SYNC_RESULT_REVIEW_REQUIRED' : diagnostic.code,
-          );
-        }
         if (createAttempted && !needsResultCheck && resolvedDocumentId == null) {
           await _clearSyncOperationJournal(recordId, [itemId]);
         }
