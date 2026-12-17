@@ -1096,15 +1096,15 @@ class ProductionWorkplaceRepository {
 
   Future<int> saveReport({
     required int recordId,
-    required String reportType,
-    required String content,
-    String status = 'prepared',
+    required String channel,
+    required String recipient,
+    required String messageText,
   }) =>
       _reportRepository.saveReport(
         recordId: recordId,
-        reportType: reportType,
-        content: content,
-        status: status,
+        channel: channel,
+        recipient: recipient,
+        messageText: messageText,
       );
 
   Future<List<Map<String, dynamic>>> getReportsForRecord(int recordId) =>
