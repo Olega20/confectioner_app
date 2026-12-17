@@ -14,9 +14,9 @@ class ProductionSettingsFileTransferService {
   ProductionSettingsFileTransferService({
     DatabaseBackupService? databaseBackup,
     ProductionConfigurationTransfer? configurationTransfer,
-  })  : _databaseBackup = databaseBackup ?? DatabaseBackupService(),
-        _configurationTransfer =
-            configurationTransfer ?? ProductionConfigurationTransfer();
+  }) : _databaseBackup = databaseBackup ?? DatabaseBackupService(),
+       _configurationTransfer =
+           configurationTransfer ?? ProductionConfigurationTransfer();
 
   final DatabaseBackupService _databaseBackup;
   final ProductionConfigurationTransfer _configurationTransfer;
@@ -47,7 +47,9 @@ class ProductionSettingsFileTransferService {
     if (picked == null || picked.files.isEmpty) return null;
     final path = picked.files.single.path;
     if (path == null || path.trim().isEmpty) {
-      throw const FormatException('Не удалось получить путь к файлу резервной копии.');
+      throw const FormatException(
+        'Не удалось получить путь к файлу резервной копии.',
+      );
     }
     final file = File(path);
     if (!await file.exists() || await file.length() == 0) {
