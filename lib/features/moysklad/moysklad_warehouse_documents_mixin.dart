@@ -15,7 +15,7 @@ mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClientAccessMixin {
     final storeMeta = store['meta'] is Map
         ? Map<String, dynamic>.from(store['meta'] as Map)
         : <String, dynamic>{
-            'href': '$_baseUrl/entity/store/$storeId',
+            'href': '$MoySkladApiClient._baseUrl/entity/store/$storeId',
             'type': 'store',
             'mediaType': 'application/json',
           };
@@ -81,7 +81,7 @@ mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClientAccessMixin {
     final storeMeta = store['meta'] is Map
         ? Map<String, dynamic>.from(store['meta'] as Map)
         : <String, dynamic>{
-            'href': '$_baseUrl/entity/store/$storeId',
+            'href': '$MoySkladApiClient._baseUrl/entity/store/$storeId',
             'type': 'store',
             'mediaType': 'application/json',
           };
@@ -163,7 +163,7 @@ mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClientAccessMixin {
     if (id.isEmpty) {
       throw const MoySkladApiException('Не выбран контрагент по умолчанию.');
     }
-    final agentHref = '$_baseUrl/entity/counterparty/$id';
+    final agentHref = '$MoySkladApiClient._baseUrl/entity/counterparty/$id';
     final filter = Uri.encodeQueryComponent('agent=$agentHref;applicable=true');
     return _getRows(
       '/entity/demand?filter=$filter&order=moment,desc&expand=agent,store',
@@ -214,7 +214,7 @@ mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClientAccessMixin {
       positions.add({
         'assortment': {
           'meta': {
-            'href': '$_baseUrl/entity/product/$productId',
+            'href': '$MoySkladApiClient._baseUrl/entity/product/$productId',
             'type': 'product',
             'mediaType': 'application/json',
           },
@@ -242,21 +242,21 @@ mixin MoySkladWarehouseDocumentsMixin on MoySkladApiClientAccessMixin {
         'applicable': true,
         'organization': {
           'meta': {
-            'href': '$_baseUrl/entity/organization/$organizationId',
+            'href': '$MoySkladApiClient._baseUrl/entity/organization/$organizationId',
             'type': 'organization',
             'mediaType': 'application/json',
           },
         },
         'agent': {
           'meta': {
-            'href': '$_baseUrl/entity/counterparty/$counterpartyId',
+            'href': '$MoySkladApiClient._baseUrl/entity/counterparty/$counterpartyId',
             'type': 'counterparty',
             'mediaType': 'application/json',
           },
         },
         'store': {
           'meta': {
-            'href': '$_baseUrl/entity/store/$storeId',
+            'href': '$MoySkladApiClient._baseUrl/entity/store/$storeId',
             'type': 'store',
             'mediaType': 'application/json',
           },
