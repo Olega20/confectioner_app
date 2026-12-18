@@ -544,8 +544,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
   Future<void> _saveRecord() async {
     if (_saving) return;
-    if (await _repository.hasUnresolvedRemoteSync()) {
-      if (!mounted) return;
+    final hasUnresolvedSync = await _repository.hasUnresolvedRemoteSync();
+    if (!mounted) return;
+    if (hasUnresolvedSync) {
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
