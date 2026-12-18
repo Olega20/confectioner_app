@@ -16,31 +16,27 @@ class ProductionEntryManualSendSummary {
   bool get success => failures.isEmpty;
 }
 
-/// Sends saved records only when explicitly invoked by the user.
+/// Starts exactly one saved calendar operation.
 ///
-/// Duplicate IDs are collapsed in insertion order so an accidental duplicate
-/// from the save coordinator cannot create a second remote document.
+/// A production list is represented by one record containing all positions;
+/// its sync service submits the compatible documents in a collection request.
+/// This coordinator intentionally has no per-record loop or send queue.
 class ProductionEntryManualSendCoordinator {
   Future<ProductionEntryManualSendSummary> send({
-    required Iterable<int> recordIds,
+    required int recordId,
     required ProductionEntryRecordSender sendRecord,
   }) async {
-    var sentCount = 0;
-    final failures = <String>[];
-
-    for (final recordId in recordIds.toSet()) {
-      try {
-        final result = await sendRecord(recordId);
-        sentCount += result.sentCount;
-        if (!result.success) failures.add(result.message);
-      } catch (error) {
-        failures.add(error.toString());
-      }
+    try {
+      final result = await sendRecord(recordId);
+      return ProductionEntryManualSendSummary(
+        sentCount: result.sentCount,
+        failures: result.success ? const [] : [result.message],
+      );
+    } catch (error) {
+      return ProductionEntryManualSendSummary(
+        sentCount: 0,
+        failures: [error.toString()],
+      );
     }
-
-    return ProductionEntryManualSendSummary(
-      sentCount: sentCount,
-      failures: List.unmodifiable(failures),
-    );
   }
 }
