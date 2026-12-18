@@ -197,7 +197,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       final ids = _favoriteIds.toList();
       for (final id in ids) {
         try {
-          final plan = await _api.getProcessingPlan(id, cacheFirst: true);
+          final plan = await _api.getProcessingPlan(id);
           if (plan['archived'] != true && _favoriteIds.contains(id)) {
             final previous = _favoritePlanCache[id] ?? <String, dynamic>{};
             _favoritePlanCache[id] = {
