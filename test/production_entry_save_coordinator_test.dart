@@ -27,7 +27,7 @@ void main() {
     await helper.close();
   });
 
-  test('persists each production item as a separate calendar record', () async {
+  test('persists a production list as one calendar record with all items', () async {
     final ids = await coordinator.save(
       workDate: '2026-11-12',
       recordType: 'production',
@@ -53,13 +53,17 @@ void main() {
       ],
     );
 
-    expect(ids, hasLength(2));
-    final first = (await repository.getRecordById(ids.first))!;
-    final second = (await repository.getRecordById(ids.last))!;
-    expect(first['title'], 'Торт');
-    expect(second['title'], 'Украшение');
-    expect(first['sync_status'], 'local');
-    expect(second['sync_status'], 'not_required');
+    expect(ids, hasLength(1));
+    final record = (await repository.getRecordById(ids.single))!;
+    expect(record['title'], 'Смена');
+    expect(record['sync_status'], 'local');
+    final savedItems = (record['items'] as List).cast<Map>();
+    expect(savedItems, hasLength(2));
+    expect(savedItems.map((item) => item['item_name']), ['Торт', 'Украшение']);
+    expect(
+      savedItems.map((item) => item['sync_status']),
+      ['local', 'not_required'],
+    );
   });
 
   test('persists a write-off list as one calendar record with all item snapshots', () async {
