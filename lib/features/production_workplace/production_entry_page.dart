@@ -518,6 +518,24 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     );
   }
 
+  Future<void> _sendSavedRecordsInBackground(
+    List<int> recordIds, {
+    required bool isWriteoff,
+  }) async {
+    final summary = await ProductionEntryManualSendCoordinator().send(
+      recordIds: recordIds,
+      sendRecord: (recordId) => isWriteoff
+          ? _syncService.syncWriteoffRecord(recordId)
+          : _syncService.syncProductionRecord(recordId),
+    );
+    try {
+      await ProductionWorkplaceNotifications.instance
+          .refreshPendingNotification(alert: !summary.success);
+    } catch (_) {
+      // Notification rendering must not change the durable sync result.
+    }
+  }
+
   Future<void> _saveRecord() async {
     if (_saving) return;
     if (_employeeName.trim().isEmpty) {
@@ -846,43 +864,27 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
 
       if (sendNow == true && mounted) {
-        final sendResult = await ProductionEntryManualSendCoordinator().send(
-          recordIds: recordIds,
-          sendRecord: (recordId) => _isWriteoff
-              ? _syncService.syncWriteoffRecord(recordId)
-              : _syncService.syncProductionRecord(recordId),
-        );
-        final sentCount = sendResult.sentCount;
-        final failures = sendResult.failures;
-
-        if (!mounted) return;
-        final summary = failures.isEmpty
-            ? 'Отправлено позиций: $sentCount.'
-            : 'Отправлено позиций: $sentCount. Проблем: ${failures.join('; ')}';
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(
-              failures.isEmpty
-                  ? 'Отправка завершена'
-                  : 'Отправка завершена не полностью',
-            ),
-            content: Text(summary),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Открыть календарь'),
-              ),
-            ],
+        final calendarDate = _workDate;
+        // The local record is durable before this point. Keep the remote work
+        // running while the user returns to the calendar and continues working.
+        unawaited(
+          _sendSavedRecordsInBackground(
+            recordIds,
+            isWriteoff: _isWriteoff,
           ),
         );
-        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Отправка запущена в фоне. Можно продолжать работу.',
+            ),
+          ),
+        );
         final navigator = Navigator.of(context, rootNavigator: true);
         navigator.popUntil((route) => route.isFirst);
         await navigator.push<void>(
           MaterialPageRoute<void>(
-            builder: (_) => ProductionCalendarPage(initialDate: _workDate),
+            builder: (_) => ProductionCalendarPage(initialDate: calendarDate),
           ),
         );
         return;
