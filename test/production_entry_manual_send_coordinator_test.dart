@@ -18,61 +18,61 @@ ProductionSyncResult _result({
 
 void main() {
   group('ProductionEntryManualSendCoordinator', () {
-    test('sends each distinct record once and preserves order', () async {
+    test('starts one grouped calendar operation exactly once', () async {
       final coordinator = ProductionEntryManualSendCoordinator();
       final calls = <int>[];
 
       final summary = await coordinator.send(
-        recordIds: [4, 4, 7, 9, 7],
+        recordId: 42,
         sendRecord: (recordId) async {
           calls.add(recordId);
-          return _result(sentCount: recordId);
+          return _result(sentCount: 7);
         },
       );
 
-      expect(calls, [4, 7, 9]);
-      expect(summary.sentCount, 20);
+      expect(calls, [42]);
+      expect(summary.sentCount, 7);
       expect(summary.failures, isEmpty);
       expect(summary.success, isTrue);
     });
 
-    test('continues with later records after a failed result', () async {
+    test('preserves an unsuccessful batch result without retrying', () async {
       final coordinator = ProductionEntryManualSendCoordinator();
-      final calls = <int>[];
+      var calls = 0;
 
       final summary = await coordinator.send(
-        recordIds: [1, 2, 3],
+        recordId: 42,
         sendRecord: (recordId) async {
-          calls.add(recordId);
-          if (recordId == 2) {
-            return _result(success: false, message: 'uncertain result', sentCount: 0);
-          }
-          return _result();
+          calls++;
+          return _result(
+            success: false,
+            message: 'Предыдущая отправка не окончена',
+            sentCount: 0,
+          );
         },
       );
 
-      expect(calls, [1, 2, 3]);
-      expect(summary.sentCount, 2);
-      expect(summary.failures, ['uncertain result']);
+      expect(calls, 1);
+      expect(summary.sentCount, 0);
+      expect(summary.failures, ['Предыдущая отправка не окончена']);
       expect(summary.success, isFalse);
     });
 
-    test('captures thrown errors and continues sending', () async {
+    test('captures an uncertain transport error without another send', () async {
       final coordinator = ProductionEntryManualSendCoordinator();
-      final calls = <int>[];
+      var calls = 0;
 
       final summary = await coordinator.send(
-        recordIds: [1, 2],
+        recordId: 42,
         sendRecord: (recordId) async {
-          calls.add(recordId);
-          if (recordId == 1) throw StateError('transport failed');
-          return _result(sentCount: 2);
+          calls++;
+          throw StateError('transport result is unknown');
         },
       );
 
-      expect(calls, [1, 2]);
-      expect(summary.sentCount, 2);
-      expect(summary.failures, ['Bad state: transport failed']);
+      expect(calls, 1);
+      expect(summary.failures, ['Bad state: transport result is unknown']);
+      expect(summary.success, isFalse);
     });
   });
 }
