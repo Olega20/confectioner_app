@@ -1156,10 +1156,15 @@ class ProductionWorkplaceSyncService {
         );
         final journalExternalCode =
             _text(existingCreateJournal['external_code']);
+        final selectedItemUuid = groupItems.length == 1
+            ? _text(groupItems.single['sync_uuid'])
+            : '';
         final externalCode = journalExternalCode.isNotEmpty
             ? journalExternalCode
             : selectedItemIds != null && groupItems.length == 1
-            ? 'lzakup-workplace-item-${_text(groupItems.single['sync_uuid'])}'
+            ? selectedItemUuid.isNotEmpty
+                  ? 'lzakup-workplace-item-$selectedItemUuid'
+                  : 'lzakup-workplace-$recordId-${groupItems.single['id']}'
             : groupExternalCode;
         final positionPayloads = <Map<String, dynamic>>[];
         Map<String, dynamic>? groupedPayload;
