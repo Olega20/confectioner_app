@@ -279,9 +279,18 @@ class MoySkladApiClient
         // Read-only requests may be retried because they cannot create duplicates.
         final canRetry =
             method == 'GET' &&
-            (error.statusCode == 429 || error.statusCode == 503);
+            (error.statusCode == 429 ||
+                error.statusCode == 502 ||
+                error.statusCode == 503 ||
+                error.statusCode == 504);
         if (!canRetry || attempt >= 3) rethrow;
-        final seconds = error.retryAfterSeconds ?? (1 << attempt);
+        // Gateway failures are usually short-lived proxy/service incidents.
+        // Retry read-only requests with a short bounded delay; never replay
+        // POST/PUT/DELETE because the remote side may have applied a mutation.
+        final seconds = error.retryAfterSeconds ??
+            (error.statusCode == 502 || error.statusCode == 504
+                ? 1
+                : (1 << attempt));
         await Future<void>.delayed(
           Duration(seconds: seconds.clamp(1, 60).toInt()),
         );
@@ -390,10 +399,18 @@ class MoySkladApiClient
           final preview = responsePreview.length > 240
               ? '${responsePreview.substring(0, 240)}…'
               : responsePreview;
+          final isGatewayFailure =
+              response.statusCode == 502 ||
+              response.statusCode == 503 ||
+              response.statusCode == 504;
           throw MoySkladApiException(
-            'МойСклад вернул невалидный JSON для запроса $method $path '
-            '(HTTP ${response.statusCode}, Content-Type: $responseContentType). '
-            'Начало ответа: "$preview"',
+            isGatewayFailure
+                ? 'МойСклад временно недоступен: шлюз вернул HTTP ${response.statusCode} '
+                    'для запроса $method $path (Content-Type: $responseContentType). '
+                    'Повторите попытку позже.'
+                : 'МойСклад вернул невалидный JSON для запроса $method $path '
+                    '(HTTP ${response.statusCode}, Content-Type: $responseContentType). '
+                    'Начало ответа: "$preview"',
             statusCode: response.statusCode,
           );
         }
