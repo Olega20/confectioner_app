@@ -2226,9 +2226,12 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final scopedItems = refreshedItems
-        .where((item) => syncScope.includesItemType(item['item_type']))
-        .toList();
+    final scopedItems = refreshedItems.where((item) {
+      final itemId = item['id'] as int?;
+      return syncScope.includesItemType(item['item_type']) &&
+          (selectedItemIds == null ||
+              (itemId != null && selectedItemIds.contains(itemId)));
+    }).toList();
     final statuses = scopedItems
         .map(
           (item) => ProductionItemSyncStatus.fromStorage(item['sync_status']),
