@@ -709,7 +709,9 @@ class ProductionWorkplaceRepository {
       }
     }
     final journals = await getPendingRemoteOperationJournals();
-    return journals.any((operation) => operation['invalid'] != true);
+    // Even a malformed marker means the previous remote outcome cannot be
+    // established. Fail closed until the operator reviews the diagnostics.
+    return journals.isNotEmpty;
   }
 
   Future<int> getPendingItemCount({String syncScope = 'all'}) async {
