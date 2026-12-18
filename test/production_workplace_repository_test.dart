@@ -23,6 +23,60 @@ void main() {
     await helper.close();
   });
 
+  test('blocks new work while a sync lease or unresolved journal exists', () async {
+    expect(await repository.hasUnresolvedRemoteSync(), isFalse);
+
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Пакетная отправка',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'production',
+          'item_name': 'Торт',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+        },
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final item = (record['items'] as List).single as Map;
+    final itemId = item['id'] as int;
+
+    expect(
+      await repository.tryAcquireSyncOperationLocks(
+        recordId: recordId,
+        globalOwnerToken: 'global-active',
+        recordOwnerToken: 'record-active',
+      ),
+      isTrue,
+    );
+    expect(await repository.hasUnresolvedRemoteSync(), isTrue);
+
+    await repository.releaseSyncLock(recordId, 'record-active');
+    await repository.releaseGlobalSyncLock('global-active');
+    expect(await repository.hasUnresolvedRemoteSync(), isFalse);
+
+    await repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: itemId,
+      operation: const {
+        'operation': 'sync_document',
+        'action': 'create',
+        'phase': 'request_sent',
+      },
+    );
+    expect(await repository.hasUnresolvedRemoteSync(), isTrue);
+
+    await repository.clearRemoteOperationJournal(
+      recordId: recordId,
+      itemId: itemId,
+    );
+    expect(await repository.hasUnresolvedRemoteSync(), isFalse);
+  });
+
   test('persists the emergency stop across a database reopen', () async {
     final directory = await Directory.systemTemp.createTemp('rmk-sync-stop-');
     final databasePath = '${directory.path}/production.db';
