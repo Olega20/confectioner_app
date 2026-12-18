@@ -364,29 +364,30 @@ class _ProductionTemplateEditorPageState
           _api.getStores(cacheFirst: true),
           if (!_isWriteoff) _api.getOrganizations(cacheFirst: true),
         ]);
-        _stores = (values.first as List<Map<String, dynamic>>)
+        _stores = values.first
             .where((row) => row['archived'] != true)
             .toList();
         if (!_isWriteoff) {
-          _organizations = (values[1] as List<Map<String, dynamic>>)
+          _organizations = values[1]
               .where((row) => row['archived'] != true)
               .toList();
         }
       } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Не удалось загрузить склады и организации: $error')),
-          );
-        }
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось загрузить склады и организации: $error')),
+        );
         return;
       }
     }
+    if (!mounted) return;
     final selected = _selected[id];
     if (selected == null) return;
     final config = Map<String, dynamic>.from(
       selected['config'] as Map? ?? const {},
     );
     if (!_isWriteoff && !_isProcessing) {
+      if (!mounted) return;
       final updated = await ProductionCardDefaults.edit(
         context: context,
         organizations: _organizations,
@@ -406,6 +407,7 @@ class _ProductionTemplateEditorPageState
       });
       return;
     }
+    if (!mounted) return;
     final result = await ProductionTemplatePositionConfigDialog.show(
       context: context,
       itemName: selected['name']?.toString() ?? 'Позиция',
