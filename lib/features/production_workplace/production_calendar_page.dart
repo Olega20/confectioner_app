@@ -594,7 +594,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
-  Future<void> _syncRecord(Map<String, dynamic> record) async {
+  Future<void> _syncRecord(
+    Map<String, dynamic> record, {
+    int? itemId,
+  }) async {
     final recordId = record['id'] as int?;
     if (recordId == null) return;
     if (ProductionWorkplaceSyncService.isAnySyncInProgress) {
@@ -610,12 +613,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final approved = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Отправить запись?'),
-        content: const Text(
-          'Работы создаются пакетным запросом, после чего каждая технологическая '
-          'операция проводится отдельно. Одновременно выполняется только одна '
-          'отправка. Если ответ потеряется, МойСклад мог создать документ — '
-          'перед повторной отправкой проверь историю, чтобы не создать дубль.',
+        title: Text(itemId == null ? 'Отправить неотправленные работы?' : 'Отправить эту работу?'),
+        content: Text(
+          itemId == null
+              ? 'Будут отправлены только работы, которые ещё не подтверждены как отправленные. Совместимые документы уйдут пакетным запросом; списания группируются по складу и организации. Успешно отправленные работы повторно не отправляются.'
+              : 'Будет отправлена только выбранная работа. Остальные позиции записи не затрагиваются. Если результат предыдущей попытки неясен, приложение сначала проверит его по идентификатору, чтобы не создать дубль.',
         ),
         actions: [
           TextButton(
@@ -642,14 +644,17 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     );
     // Intentionally not awaited: navigation away from this page does not cancel
     // the sequential Dart task while the app process remains alive.
-    _runSyncInBackground(recordId);
+    _runSyncInBackground(recordId, itemId: itemId);
   }
 
-  Future<void> _runSyncInBackground(int recordId) async {
+  Future<void> _runSyncInBackground(
+    int recordId, {
+    int? itemId,
+  }) async {
     try {
-      final result = await ProductionWorkplaceSyncService().syncRecord(
-        recordId,
-      );
+      final result = itemId == null
+          ? await _syncService.syncRecord(recordId)
+          : await _syncService.syncRecordItem(recordId, itemId);
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
@@ -725,6 +730,14 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
             Navigator.of(context).pop();
             await _load();
           }
+        },
+        onRetryUnsent: () async {
+          Navigator.of(dialogContext).pop();
+          await _syncRecord(record);
+        },
+        onRetryItem: (itemId) async {
+          Navigator.of(dialogContext).pop();
+          await _syncRecord(record, itemId: itemId);
         },
         onEdit: () async {
           Navigator.of(dialogContext).pop();
