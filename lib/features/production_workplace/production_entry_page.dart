@@ -538,6 +538,25 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
   Future<void> _saveRecord() async {
     if (_saving) return;
+    if (await _repository.hasUnresolvedRemoteSync()) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Предыдущая отправка не завершена'),
+          content: const Text(
+            'Предыдущая отправка не окончена, повторите попытку позже через календарь',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Понятно'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     if (_employeeName.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
