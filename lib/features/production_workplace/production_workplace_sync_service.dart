@@ -1142,8 +1142,25 @@ class ProductionWorkplaceSyncService {
         final recordCorrelationKey = recordSyncUuid.isNotEmpty
             ? 'record-$recordSyncUuid'
             : recordId.toString();
-        final externalCode =
+        final groupExternalCode =
             'lzakup-workplace-$recordCorrelationKey-writeoff-store-$groupStoreId-org-$groupOrganizationId';
+        final existingCreateJournal = pendingOperations.firstWhere(
+          (operation) =>
+              operation['invalid'] != true &&
+              operation['record_id'] == recordId &&
+              groupIds.contains(operation['item_id']) &&
+              operation['operation'] == 'sync_document' &&
+              operation['action'] == 'create' &&
+              operation['item_type'] == 'writeoff',
+          orElse: () => const <String, dynamic>{},
+        );
+        final journalExternalCode =
+            _text(existingCreateJournal['external_code']);
+        final externalCode = journalExternalCode.isNotEmpty
+            ? journalExternalCode
+            : selectedItemIds != null && groupItems.length == 1
+            ? 'lzakup-workplace-item-${_text(groupItems.single['sync_uuid'])}'
+            : groupExternalCode;
         final positionPayloads = <Map<String, dynamic>>[];
         Map<String, dynamic>? groupedPayload;
         try {
