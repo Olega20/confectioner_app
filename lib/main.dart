@@ -6,6 +6,7 @@ import 'app_navigation.dart';
 import 'app_theme.dart';
 import 'data/database_helper.dart';
 import 'features/production_workplace/production_calendar_page.dart';
+import 'features/production_workplace/production_favorite_catalog_refresh.dart';
 import 'features/production_workplace/production_remote_recovery_lifecycle.dart';
 import 'features/production_workplace/production_workplace_notifications.dart';
 import 'widgets/api_connection_indicator.dart';
@@ -50,6 +51,7 @@ Future<void> _initializePostLaunchServices() async {
     debugPrint('Pending reminder scheduling failed: $error\\n$stackTrace');
   }
   ProductionRemoteRecoveryLifecycle().start();
+  unawaited(ProductionFavoriteCatalogRefresh().run());
 }
 
 class ConfectionerApp extends StatelessWidget {
