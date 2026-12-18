@@ -17,6 +17,8 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
     required this.itemSyncColor,
     required this.onDeleteReport,
     required this.onEdit,
+    required this.onRetryUnsent,
+    required this.onRetryItem,
     super.key,
   });
 
@@ -30,6 +32,16 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
   final CalendarItemColor itemSyncColor;
   final Future<void> Function(int reportId) onDeleteReport;
   final Future<void> Function() onEdit;
+  final Future<void> Function() onRetryUnsent;
+  final Future<void> Function(int itemId) onRetryItem;
+
+  bool _canRetry(Map<String, dynamic> item) => const {
+    'local',
+    'pending',
+    'pending_update',
+    'pending_check',
+    'error',
+  }.contains(item['sync_status']?.toString());
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +49,8 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+
+    final retryableItems = items.where(_canRetry).toList();
 
     return AlertDialog(
       title: Text(record['title']?.toString() ?? 'Запись'),
@@ -92,10 +106,23 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
                     ),
                   ),
               ],
+              if (retryableItems.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onRetryUnsent,
+                    icon: const Icon(Icons.cloud_upload_outlined),
+                    label: Text('Отправить неотправленные (${retryableItems.length})'),
+                  ),
+                ),
+              ],
               const Divider(height: 24),
               for (final item in items)
                 _CalendarRecordDetailItem(
                   item: item,
+                  canRetry: _canRetry(item),
+                  onRetry: () => onRetryItem(item['id'] as int),
                   formatQuantity: formatQuantity,
                   decodeConfig: decodeConfig,
                   itemSyncText: itemSyncText,
@@ -123,6 +150,8 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
 class _CalendarRecordDetailItem extends StatelessWidget {
   const _CalendarRecordDetailItem({
     required this.item,
+    required this.canRetry,
+    required this.onRetry,
     required this.formatQuantity,
     required this.decodeConfig,
     required this.itemSyncText,
@@ -130,6 +159,8 @@ class _CalendarRecordDetailItem extends StatelessWidget {
   });
 
   final Map<String, dynamic> item;
+  final bool canRetry;
+  final VoidCallback onRetry;
   final CalendarQuantityFormatter formatQuantity;
   final CalendarConfigDecoder decodeConfig;
   final CalendarItemText itemSyncText;
@@ -174,6 +205,12 @@ class _CalendarRecordDetailItem extends StatelessWidget {
               ],
             ),
           ),
+          if (canRetry)
+            IconButton(
+              tooltip: 'Отправить эту работу отдельно',
+              onPressed: onRetry,
+              icon: const Icon(Icons.cloud_upload_outlined),
+            ),
         ],
       ),
     );
