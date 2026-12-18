@@ -136,6 +136,40 @@ void main() {
       expect(requestCount, 2);
     });
 
+    test('retries an HTML 502 gateway response for a read-only request', () async {
+      var requestCount = 0;
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method,
+          required uri,
+          required headers,
+          body,
+          required connectionTimeout,
+          required requestTimeout,
+        }) async {
+          requestCount++;
+          expect(method, 'GET');
+          if (requestCount == 1) {
+            return const MoySkladTransportResponse(
+              statusCode: 502,
+              headers: {'content-type': 'text/html'},
+              body: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+            );
+          }
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{"rows":[]}',
+          );
+        },
+      );
+
+      await api.checkConnection();
+
+      expect(requestCount, 2);
+    });
+
     test('does not retry a rate-limited document creation', () async {
       var requestCount = 0;
       final api = MoySkladApiClient(
