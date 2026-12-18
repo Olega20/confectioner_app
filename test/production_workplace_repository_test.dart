@@ -75,6 +75,12 @@ void main() {
       itemId: itemId,
     );
     expect(await repository.hasUnresolvedRemoteSync(), isFalse);
+
+    await repository.saveSetting(
+      'production_remote_operation_malformed',
+      '{not-json',
+    );
+    expect(await repository.hasUnresolvedRemoteSync(), isTrue);
   });
 
   test('persists the emergency stop across a database reopen', () async {
