@@ -456,10 +456,22 @@ class ProductionWorkplaceSyncService {
   }) =>
       _syncRecord(recordId, ProductionSyncScope.writeoff, automatic: automatic);
 
+  /// Retries one explicitly selected calendar row without resending its siblings.
+  Future<ProductionSyncResult> syncRecordItem(
+    int recordId,
+    int itemId,
+  ) => _syncRecord(
+    recordId,
+    ProductionSyncScope.all,
+    automatic: false,
+    selectedItemIds: {itemId},
+  );
+
   Future<ProductionSyncResult> _syncRecord(
     int recordId,
     ProductionSyncScope syncScope, {
     required bool automatic,
+    Set<int>? selectedItemIds,
   }) {
     if (automatic) {
       return Future<ProductionSyncResult>.value(
@@ -492,7 +504,12 @@ class ProductionWorkplaceSyncService {
     final queueKey = '$recordId:${syncScope.storageKey}';
     _globalSyncInProgress = true;
     _activeQueueKeys.add(queueKey);
-    return _syncRecordNow(recordId, syncScope, automatic: false).whenComplete(
+    return _syncRecordNow(
+      recordId,
+      syncScope,
+      automatic: false,
+      selectedItemIds: selectedItemIds,
+    ).whenComplete(
       () {
         _activeQueueKeys.remove(queueKey);
         _globalSyncInProgress = false;
@@ -504,6 +521,7 @@ class ProductionWorkplaceSyncService {
     int recordId,
     ProductionSyncScope syncScope, {
     required bool automatic,
+    Set<int>? selectedItemIds,
   }) async {
     if (automatic) {
       return const ProductionSyncResult(
@@ -583,6 +601,7 @@ class ProductionWorkplaceSyncService {
         return await _syncRecordInternal(
           recordId,
           syncScope,
+          selectedItemIds: selectedItemIds,
           ensureLease: () {
             if (lockLeaseLost) {
               throw StateError(
@@ -626,6 +645,7 @@ class ProductionWorkplaceSyncService {
   Future<ProductionSyncResult> _syncRecordInternal(
     int recordId,
     ProductionSyncScope syncScope, {
+    Set<int>? selectedItemIds,
     required void Function() ensureLease,
   }) async {
     ensureLease();
@@ -681,9 +701,12 @@ class ProductionWorkplaceSyncService {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final items = allItems
-        .where((item) => syncScope.includesItemType(item['item_type']))
-        .toList();
+    final items = allItems.where((item) {
+      final itemId = item['id'] as int?;
+      return syncScope.includesItemType(item['item_type']) &&
+          (selectedItemIds == null ||
+              (itemId != null && selectedItemIds.contains(itemId)));
+    }).toList();
     if (items.isEmpty) {
       return const ProductionSyncResult(
         success: true,
