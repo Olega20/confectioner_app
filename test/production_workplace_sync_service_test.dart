@@ -3318,7 +3318,8 @@ void main() {
     expect(result.success, isTrue);
     expect(createRequests, 1);
     expect(postedPayloads, hasLength(1));
-    expect(postedPayloads!.single['processingPlan']['meta']['href'], contains('plan-failed'));
+    expect(jsonEncode(postedPayloads!.single), contains('plan-failed'));
+    expect(jsonEncode(postedPayloads!.single), isNot(contains('plan-sent')));
     expect(
       refreshedItems.firstWhere((item) => item['id'] == sentItemId)['moysklad_document_id'],
       'already-sent-document',
