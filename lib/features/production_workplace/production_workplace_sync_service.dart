@@ -651,6 +651,26 @@ class ProductionWorkplaceSyncService {
     ensureLease();
     final pendingOperations = await _repository
         .getPendingRemoteOperationJournals();
+    final hasUnresolvedOutsideSelection = pendingOperations.any((operation) {
+      final journalRecordId = operation['record_id'];
+      final journalItemId = operation['item_id'];
+      if (operation['invalid'] == true || journalRecordId != recordId) {
+        return true;
+      }
+      return selectedItemIds != null &&
+          (journalItemId is! int || !selectedItemIds.contains(journalItemId));
+    });
+    if (hasUnresolvedOutsideSelection) {
+      return const ProductionSyncResult(
+        success: false,
+        message: 'Предыдущая отправка другой работы ещё не подтверждена. Сначала разберитесь с ней в календаре.',
+        sentCount: 0,
+        skippedCount: 1,
+        failedCount: 0,
+        retryable: false,
+        queueStopped: true,
+      );
+    }
     final hasPendingDeletion = pendingOperations.any(
       (operation) =>
           operation['invalid'] != true &&
