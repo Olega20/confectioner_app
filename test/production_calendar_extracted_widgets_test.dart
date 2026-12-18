@@ -86,6 +86,8 @@ void main() {
                   itemSyncColor: (_, _) => Colors.green,
                   onDeleteReport: (_) async {},
                   onEdit: () async {},
+                  onRetryUnsent: () async {},
+                  onRetryItem: (_) async {},
                 ),
               ),
               child: const Text('Открыть запись'),
