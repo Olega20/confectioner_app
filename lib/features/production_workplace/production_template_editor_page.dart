@@ -358,6 +358,29 @@ class _ProductionTemplateEditorPageState
     });
   }
   Future<void> _configureItem(String id) async {
+    if (_stores.isEmpty || (!_isWriteoff && _organizations.isEmpty)) {
+      try {
+        final values = await Future.wait([
+          _api.getStores(cacheFirst: true),
+          if (!_isWriteoff) _api.getOrganizations(cacheFirst: true),
+        ]);
+        _stores = (values.first as List<Map<String, dynamic>>)
+            .where((row) => row['archived'] != true)
+            .toList();
+        if (!_isWriteoff) {
+          _organizations = (values[1] as List<Map<String, dynamic>>)
+              .where((row) => row['archived'] != true)
+              .toList();
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Не удалось загрузить склады и организации: $error')),
+          );
+        }
+        return;
+      }
+    }
     final selected = _selected[id];
     if (selected == null) return;
     final config = Map<String, dynamic>.from(
@@ -518,11 +541,11 @@ class _ProductionTemplateEditorPageState
           );
           config['productsStoreId'] = _listProductsStoreId;
           config['productsStoreName'] = productsStore.isEmpty
-              ? ''
+              ? config['productsStoreName']?.toString() ?? ''
               : productsStore.first['name']?.toString() ?? '';
           config['materialsStoreId'] = _listMaterialsStoreId;
           config['materialsStoreName'] = materialsStore.isEmpty
-              ? ''
+              ? config['materialsStoreName']?.toString() ?? ''
               : materialsStore.first['name']?.toString() ?? '';
         }
         return {...item, 'config': config};
