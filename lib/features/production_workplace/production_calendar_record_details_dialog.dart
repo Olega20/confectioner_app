@@ -35,13 +35,19 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
   final Future<void> Function() onRetryUnsent;
   final Future<void> Function(int itemId) onRetryItem;
 
-  bool _canRetry(Map<String, dynamic> item) => const {
-    'local',
-    'pending',
-    'pending_update',
-    'pending_check',
-    'error',
-  }.contains(item['sync_status']?.toString());
+  bool _canRetry(Map<String, dynamic> item) {
+    final itemType = item['item_type']?.toString();
+    if (itemType == 'manual') return false;
+    final config = decodeConfig(item['config_json']);
+    if (config['needsMoySklad'] == false) return false;
+    return const {
+      'local',
+      'pending',
+      'pending_update',
+      'pending_check',
+      'error',
+    }.contains(item['sync_status']?.toString());
+  }
 
   @override
   Widget build(BuildContext context) {
