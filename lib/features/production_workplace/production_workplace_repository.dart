@@ -685,6 +685,33 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Blocks starting a new production operation while another remote
+  /// mutation is active or its outcome is still ambiguous.
+  ///
+  /// The durable operation journal deliberately outlives the in-memory task
+  /// and lease, so a timeout/process restart cannot silently permit a duplicate.
+  Future<bool> hasUnresolvedRemoteSync() async {
+    final db = await _databaseHelper.database;
+    final lockRows = await db.query(
+      'production_global_sync_lock',
+      columns: ['acquired_at'],
+      where: 'id = 1',
+      limit: 1,
+    );
+    if (lockRows.isNotEmpty) {
+      final acquiredAt = DateTime.tryParse(
+        lockRows.single['acquired_at']?.toString() ?? '',
+      );
+      if (acquiredAt == null ||
+          DateTime.now().toUtc().difference(acquiredAt.toUtc()) <
+              const Duration(minutes: 2)) {
+        return true;
+      }
+    }
+    final journals = await getPendingRemoteOperationJournals();
+    return journals.any((operation) => operation['invalid'] != true);
+  }
+
   Future<int> getPendingItemCount({String syncScope = 'all'}) async {
     final db = await _databaseHelper.database;
     const statuses =
