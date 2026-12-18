@@ -3219,4 +3219,115 @@ void main() {
       );
     },
   );
+
+  test('single-item retry sends only the selected failed production work', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-18',
+      recordType: 'production',
+      title: 'Частичная отправка',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': 'Уже отправленная работа',
+          'moysklad_plan_id': 'plan-sent',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+        {
+          'item_type': 'production',
+          'item_name': 'Работа с ошибкой',
+          'moysklad_plan_id': 'plan-failed',
+          'quantity': 2,
+          'quantity_unit': 'шт',
+          'sync_status': 'error',
+          'sync_error': 'МойСклад отклонил строку',
+          'config': {
+            'needsMoySklad': true,
+            'piecesPerWhole': 1,
+            'organizationId': 'organization-main',
+            'productsStoreId': 'store-products',
+            'materialsStoreId': 'store-materials',
+          },
+        },
+      ],
+    );
+    final initial = (await repository.getRecordById(recordId))!;
+    final initialItems = (initial['items'] as List).cast<Map>();
+    final sentItemId = initialItems.first['id'] as int;
+    final failedItemId = initialItems.last['id'] as int;
+    await repository.updateRecordItemSyncStatus(
+      itemId: sentItemId,
+      status: 'synced',
+      documentId: 'already-sent-document',
+    );
+
+    List<Map>? postedPayloads;
+    var createRequests = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport:
+          ({
+            required method,
+            required uri,
+            required headers,
+            body,
+            required connectionTimeout,
+            required requestTimeout,
+          }) async {
+            if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+              createRequests++;
+              postedPayloads = (jsonDecode(body as String) as List).cast<Map>();
+              return jsonResponse(
+                200,
+                jsonEncode([
+                  {
+                    'id': 'retried-processing',
+                    'externalCode': postedPayloads!.single['externalCode'],
+                    'applicable': true,
+                    'meta': {
+                      'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/retried-processing',
+                      'type': 'processing',
+                      'mediaType': 'application/json',
+                    },
+                  },
+                ]),
+              );
+            }
+            throw StateError('Unexpected request: $method $uri');
+          },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncRecordItem(recordId, failedItemId);
+
+    final refreshed = (await repository.getRecordById(recordId))!;
+    final refreshedItems = (refreshed['items'] as List).cast<Map>();
+    expect(result.success, isTrue);
+    expect(createRequests, 1);
+    expect(postedPayloads, hasLength(1));
+    expect(postedPayloads!.single['processingPlan']['meta']['href'], contains('plan-failed'));
+    expect(
+      refreshedItems.firstWhere((item) => item['id'] == sentItemId)['moysklad_document_id'],
+      'already-sent-document',
+    );
+    expect(
+      refreshedItems.firstWhere((item) => item['id'] == failedItemId)['sync_status'],
+      'synced',
+    );
+  });
+
+
 }
