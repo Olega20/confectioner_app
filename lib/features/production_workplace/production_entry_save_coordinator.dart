@@ -1,7 +1,7 @@
 import 'production_workplace_repository.dart';
 import 'production_workplace_sync_payload_builder.dart';
 
-/// Persists the entry workflow as one or more local calendar records.
+/// Persists the complete entry list as one local calendar record.
 class ProductionEntrySaveCoordinator {
   ProductionEntrySaveCoordinator({
     required ProductionWorkplaceRepository repository,
