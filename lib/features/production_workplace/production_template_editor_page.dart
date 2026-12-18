@@ -190,13 +190,13 @@ class _ProductionTemplateEditorPageState
                 : null;
       }
 
-      if (await _api.isConfigured) {
+      if (_addingItems && await _api.isConfigured) {
         _sourceRows = _isWriteoff
             ? await _api.getAssortmentCatalog(cacheFirst: true)
             : await _api.getProcessingPlans(cacheFirst: true);
-        if (_isProcessing) _assortments = await _api.getAssortmentCatalog();
-        _stores = await _api.getStores();
-        _organizations = await _api.getOrganizations();
+        if (_isProcessing) _assortments = await _api.getAssortmentCatalog(cacheFirst: true);
+        _stores = await _api.getStores(cacheFirst: true);
+        _organizations = await _api.getOrganizations(cacheFirst: true);
         _organizations = _organizations.where((row) => row['archived'] != true).toList();
         _sourceRows = _sourceRows.where((row) {
           final archived = row['archived'];
@@ -253,7 +253,7 @@ class _ProductionTemplateEditorPageState
             };
           }
         }
-      } else {
+      } else if (_addingItems) {
         _loadError = 'В настройках приложения не найден токен МойСклад. '
             'Список можно просмотреть после настройки подключения.';
       }
@@ -806,7 +806,10 @@ class _ProductionTemplateEditorPageState
                         FilledButton.icon(
                           onPressed: _saving
                               ? null
-                              : () => setState(() => _addingItems = true),
+                              : () {
+                                  setState(() => _addingItems = true);
+                                  _load();
+                                },
                           icon: const Icon(Icons.add),
                           label: const Text('Добавить техкарты'),
                         ),
