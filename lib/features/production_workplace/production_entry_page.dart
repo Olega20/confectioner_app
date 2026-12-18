@@ -522,8 +522,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     List<int> recordIds, {
     required bool isWriteoff,
   }) async {
+    if (recordIds.length != 1) {
+      throw StateError(
+        'Список должен быть сохранён одной записью календаря. '
+        'Пакетная отправка нескольких отдельных записей запрещена.',
+      );
+    }
     final summary = await ProductionEntryManualSendCoordinator().send(
-      recordIds: recordIds,
+      recordId: recordIds.single,
       sendRecord: (recordId) => isWriteoff
           ? _syncService.syncWriteoffRecord(recordId)
           : _syncService.syncProductionRecord(recordId),
