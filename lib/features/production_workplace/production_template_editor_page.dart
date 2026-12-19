@@ -64,7 +64,7 @@ class _ProductionTemplateEditorPageState
   @override
   void initState() {
     super.initState();
-    _addingItems = widget.template == null || widget.personalSelectionMode;
+    _addingItems = widget.template == null && !widget.personalSelectionMode;
     _nameController.text = widget.template?['name']?.toString() ?? '';
     _searchController.addListener(() {
       if (mounted) setState(() => _search = _searchController.text.trim());
@@ -202,7 +202,7 @@ class _ProductionTemplateEditorPageState
           final archived = row['archived'];
           return archived != true;
         }).toList();
-        if (_isProcessing && _selected.length > 1) {
+        if (_isProcessing && !_isPersonalSelection && _selected.length > 1) {
           final firstEntry = _selected.entries.first;
           _selected
             ..clear()
@@ -353,7 +353,7 @@ class _ProductionTemplateEditorPageState
     }
     if (!mounted) return;
     setState(() {
-      if (_isProcessing) _selected.clear();
+      if (_isProcessing && !_isPersonalSelection) _selected.clear();
       _selected[id] = {'id': id, 'name': row['name']?.toString() ?? '', 'config': config};
     });
   }
@@ -634,7 +634,7 @@ class _ProductionTemplateEditorPageState
   @override
   Widget build(BuildContext context) {
     final rows = _filteredRows;
-    final showCatalog = _addingItems || _isPersonalSelection;
+    final showCatalog = _addingItems;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -685,7 +685,9 @@ class _ProductionTemplateEditorPageState
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Text(
-                      'Отметь техкарты, которые должны быть в твоём личном перечне.',
+                      _addingItems
+                          ? 'Отметь техкарты, которые должны быть в твоём личном перечне.'
+                          : 'Зажми техкарту и перетащи её, чтобы изменить порядок личного перечня.',
                     ),
                   ),
                 if (!_isPersonalSelection && _isWriteoff)
@@ -817,14 +819,16 @@ class _ProductionTemplateEditorPageState
                       ),
                     ),
                   ),
-                if (!showCatalog && !_isPersonalSelection) ...[
+                if (!showCatalog) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                     child: Row(
                       children: [
                         Expanded(
                           child: Text(
-                            'Техкарты в списке (${_selected.length})',
+                            _isPersonalSelection
+                                ? 'Мой перечень (${_selected.length})'
+                                : 'Техкарты в списке (${_selected.length})',
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
@@ -843,26 +847,51 @@ class _ProductionTemplateEditorPageState
                   ),
                   Expanded(
                     child: _selected.isEmpty
-                        ? const Center(
-                            child: Text('В списке пока нет техкарт. Добавь их кнопкой выше.'),
+                        ? Center(
+                            child: Text(
+                              _isPersonalSelection
+                                  ? 'В личном перечне пока нет техкарт. Добавь их кнопкой выше.'
+                                  : 'В списке пока нет техкарт. Добавь их кнопкой выше.',
+                              textAlign: TextAlign.center,
+                            ),
                           )
-                        : ListView(
+                        : ReorderableListView.builder(
                             padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                            children: [
-                              for (final entry in _selected.entries)
-                                Card(
+                            buildDefaultDragHandles: false,
+                            itemCount: _selected.length,
+                            onReorder: (oldIndex, newIndex) {
+                              final entries = _selected.entries.toList();
+                              final moved = entries.removeAt(oldIndex);
+                              final targetIndex = newIndex > oldIndex
+                                  ? newIndex - 1
+                                  : newIndex;
+                              entries.insert(targetIndex, moved);
+                              setState(() {
+                                _selected
+                                  ..clear()
+                                  ..addEntries(entries);
+                              });
+                            },
+                            itemBuilder: (context, index) {
+                              final entry = _selected.entries.elementAt(index);
+                              return ReorderableDelayedDragStartListener(
+                                key: ValueKey(entry.key),
+                                index: index,
+                                child: Card(
                                   child: ListTile(
-                                    leading: const Icon(Icons.receipt_long_outlined),
+                                    leading: const Icon(Icons.drag_handle),
                                     title: Text(
                                       entry.value['name']?.toString() ?? 'Техкарта',
                                     ),
-                                    subtitle: Text(
-                                      _configSummary(
-                                        Map<String, dynamic>.from(
-                                          entry.value['config'] as Map? ?? const {},
-                                        ),
-                                      ),
-                                    ),
+                                    subtitle: _isPersonalSelection
+                                        ? null
+                                        : Text(
+                                            _configSummary(
+                                              Map<String, dynamic>.from(
+                                                entry.value['config'] as Map? ?? const {},
+                                              ),
+                                            ),
+                                          ),
                                     trailing: PopupMenuButton<String>(
                                       tooltip: 'Действия с техкартой',
                                       onSelected: (action) {
@@ -882,10 +911,13 @@ class _ProductionTemplateEditorPageState
                                         ),
                                       ],
                                     ),
-                                    onTap: () => _configureItem(entry.key),
+                                    onTap: _isPersonalSelection
+                                        ? null
+                                        : () => _configureItem(entry.key),
                                   ),
                                 ),
-                            ],
+                              );
+                            },
                           ),
                   ),
                 ] else ...[
