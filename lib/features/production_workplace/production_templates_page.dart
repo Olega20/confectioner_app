@@ -271,7 +271,6 @@ class _ProductionTemplatesPageState extends State<ProductionTemplatesPage> {
     } else {
       result.addAll(byId.values);
     }
-    result.sort((a, b) => _cardName(a).toLowerCase().compareTo(_cardName(b).toLowerCase()));
     return result;
   }
 
