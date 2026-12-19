@@ -45,6 +45,31 @@ void main() {
     expect(drafts.single.config['piecesPerWhole'], 6);
   });
 
+  test('factory preserves the saved order of template positions', () {
+    final drafts = ProductionEntryDraftFactory.build({
+      'template_type': 'production',
+      'items': [
+        {'item_name': 'Третья', 'moysklad_plan_id': '3'},
+        {'item_name': 'Первая', 'moysklad_plan_id': '1'},
+        {'item_name': 'Вторая', 'moysklad_plan_id': '2'},
+      ],
+    }, isProcessing: false);
+    addTearDown(() {
+      for (final draft in drafts) {
+        draft.dispose();
+      }
+    });
+
+    expect(
+      drafts.map((draft) => draft.name),
+      ['Третья', 'Первая', 'Вторая'],
+    );
+    expect(
+      drafts.map((draft) => draft.remoteId),
+      ['3', '1', '2'],
+    );
+  });
+
   test('factory expands processing outputs into separate drafts', () {
     final drafts = ProductionEntryDraftFactory.build({
       'template_type': 'processing',
