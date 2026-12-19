@@ -682,8 +682,8 @@ class _ProductionTemplateEditorPageState
                     ),
                   )
                 else
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                     child: Text(
                       _addingItems
                           ? 'Отметь техкарты, которые должны быть в твоём личном перечне.'
