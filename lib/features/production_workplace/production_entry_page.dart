@@ -544,26 +544,9 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
 
   Future<void> _saveRecord() async {
     if (_saving) return;
-    final hasUnresolvedSync = await _repository.hasUnresolvedRemoteSync();
-    if (!mounted) return;
-    if (hasUnresolvedSync) {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Предыдущая отправка не завершена'),
-          content: const Text(
-            'Предыдущая отправка не окончена, повторите попытку позже через календарь',
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Понятно'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
+    // Never block local persistence because another remote request is unresolved.
+    // The complete entry is saved to SQLite first; the sync coordinator then
+    // reports the active lock without losing the user's quantities.
     if (_employeeName.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Сначала заполни профиль сотрудника.')),
