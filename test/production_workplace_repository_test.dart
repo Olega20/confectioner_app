@@ -343,7 +343,7 @@ void main() {
   );
 
   test(
-    'pending record selection excludes errors and result-review states',
+    'pending record selection includes errors and result-review states',
     () async {
       final recordId = await repository.createRecord(
         workDate: '2026-11-12',
@@ -381,9 +381,15 @@ void main() {
         error: 'Неверные настройки',
       );
 
+      final pendingRecords = await repository.getPendingRecords(
+        syncScope: 'production',
+      );
+      expect(pendingRecords, hasLength(1));
       expect(
-        await repository.getPendingRecords(syncScope: 'production'),
-        isEmpty,
+        (pendingRecords.single['items'] as List)
+            .map((item) => (item as Map)['sync_status'])
+            .toSet(),
+        {'pending_check', 'error'},
       );
       expect(await repository.getPendingItemCount(syncScope: 'production'), 2);
     },
