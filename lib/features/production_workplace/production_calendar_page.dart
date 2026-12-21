@@ -50,6 +50,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   bool _loading = true;
   bool _calendarExpanded = false;
   bool _listMode = false;
+  bool _pendingOnly = false;
   final Set<int> _expandedRecordIds = <int>{};
   static const int _historyPageSize = 50;
   final ScrollController _historyScrollController = ScrollController();
@@ -238,7 +239,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     try {
       // The repository reads records and all child rows in batched SQLite
       // queries. No MoySklad request is awaited before the calendar is shown.
-      if (_listMode) {
+      if (_pendingOnly) {
+        _records = await _repository.getPendingRecords();
+        _historyCursor = null;
+        _historyHasMore = false;
+      } else if (_listMode) {
         final firstPage = await _repository.getRecordsPage(
           offset: 0,
           limit: _historyPageSize,
@@ -790,8 +795,19 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final deletedItems = filteredRecords.deletedItems;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_listMode ? 'История работ' : 'Календарь цеха'),
+        title: Text(_pendingOnly ? 'Неотправленные задачи' : _listMode ? 'История работ' : 'Календарь цеха'),
         actions: [
+          IconButton(
+            tooltip: _pendingOnly ? 'Показать все записи' : 'Показать неотправленные задачи',
+            onPressed: _loading ? null : () async {
+              setState(() {
+                _pendingOnly = !_pendingOnly;
+                _listMode = _pendingOnly || _listMode;
+              });
+              await _load();
+            },
+            icon: Icon(_pendingOnly ? Icons.list_alt_outlined : Icons.pending_actions_outlined),
+          ),
           IconButton(
             tooltip: 'Отправить ожидающие работы',
             onPressed: _loading || _syncingRecordIds.isNotEmpty
@@ -801,7 +817,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
           IconButton(
             tooltip: _listMode ? 'Показать календарь' : 'Показать список',
-            onPressed: _toggleListMode,
+            onPressed: _pendingOnly ? null : _toggleListMode,
             icon: Icon(
               _listMode
                   ? Icons.calendar_month_outlined
