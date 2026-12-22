@@ -495,6 +495,50 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Fails closed before destructive local mutations while any sync lease
+  /// can still belong to an active foreground/background worker.
+  Future<void> _assertNoActiveSyncLeases(
+    Transaction txn, {
+    int? recordId,
+  }) async {
+    const leaseLifetime = Duration(minutes: 2);
+    final now = DateTime.now().toUtc();
+    final globalRows = await txn.query(
+      'production_global_sync_lock',
+      columns: ['acquired_at'],
+      where: 'id = 1',
+      limit: 1,
+    );
+    if (globalRows.isNotEmpty) {
+      final acquiredAt = DateTime.tryParse(
+        globalRows.single['acquired_at']?.toString() ?? '',
+      );
+      if (acquiredAt == null || now.difference(acquiredAt.toUtc()) < leaseLifetime) {
+        throw StateError(
+          'Нельзя удалить работу: выполняется синхронизация. '
+          'Остановите отправку и дождитесь освобождения блокировки.',
+        );
+      }
+    }
+
+    if (recordId == null) return;
+    final recordRows = await txn.query(
+      'production_sync_locks',
+      columns: ['acquired_at'],
+      where: 'record_id = ?',
+      whereArgs: [recordId],
+    );
+    final hasActiveRecordLease = recordRows.any((row) {
+      final acquiredAt = DateTime.tryParse(row['acquired_at']?.toString() ?? '');
+      return acquiredAt == null || now.difference(acquiredAt.toUtc()) < leaseLifetime;
+    });
+    if (hasActiveRecordLease) {
+      throw StateError(
+        'Нельзя удалить работу: для неё ещё действует блокировка синхронизации.',
+      );
+    }
+  }
+
   /// Removes a production entry and its local report history only.
   /// This intentionally does not delete documents already created in MoySklad.
   /// Deletes only local calendar data. A confirmed MoySklad document is
@@ -504,6 +548,7 @@ class ProductionWorkplaceRepository {
   Future<void> deleteRecordLocally(int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
+      await _assertNoActiveSyncLeases(txn, recordId: recordId);
       final recordRows = await txn.query(
         'production_records',
         columns: ['id'],
@@ -636,6 +681,7 @@ class ProductionWorkplaceRepository {
   Future<void> deleteRecordItemLocally(int itemId, int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
+      await _assertNoActiveSyncLeases(txn, recordId: recordId);
       final itemRows = await txn.query(
         'production_record_items',
         columns: ['id'],
