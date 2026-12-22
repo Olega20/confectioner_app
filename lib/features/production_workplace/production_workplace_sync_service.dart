@@ -327,8 +327,20 @@ class ProductionWorkplaceSyncService {
 
   static final Set<String> _activeQueueKeys = <String>{};
   static bool _globalSyncInProgress = false;
+  static bool _cancelRequested = false;
+  static Completer<void>? _activeSyncCompletion;
 
   static bool get isAnySyncInProgress => _globalSyncInProgress;
+
+  /// Stops the active send at the next safe boundary and waits until its
+  /// current HTTP request has returned and both SQLite leases are released.
+  /// An in-flight MoySklad request cannot be rolled back remotely.
+  static Future<void> cancelActiveSyncAndWait() async {
+    if (!_globalSyncInProgress) return;
+    _cancelRequested = true;
+    final completion = _activeSyncCompletion?.future;
+    if (completion != null) await completion;
+  }
 
   static bool isRecordSyncing(int recordId, {String? syncScope}) {
     if (syncScope != null) {
@@ -405,18 +417,24 @@ class ProductionWorkplaceSyncService {
 
     final queueKey = '$recordId:${syncScope.storageKey}';
     _globalSyncInProgress = true;
+    _cancelRequested = false;
+    final completion = Completer<void>();
+    _activeSyncCompletion = completion;
     _activeQueueKeys.add(queueKey);
     return _syncRecordNow(
       recordId,
       syncScope,
       automatic: false,
       selectedItemIds: selectedItemIds,
-    ).whenComplete(
-      () {
-        _activeQueueKeys.remove(queueKey);
-        _globalSyncInProgress = false;
-      },
-    );
+    ).whenComplete(() {
+      _activeQueueKeys.remove(queueKey);
+      _globalSyncInProgress = false;
+      _cancelRequested = false;
+      if (!completion.isCompleted) completion.complete();
+      if (identical(_activeSyncCompletion, completion)) {
+        _activeSyncCompletion = null;
+      }
+    });
   }
 
   Future<ProductionSyncResult> _syncRecordNow(
@@ -505,6 +523,9 @@ class ProductionWorkplaceSyncService {
           syncScope,
           selectedItemIds: selectedItemIds,
           ensureLease: () {
+            if (_cancelRequested) {
+              throw StateError('Отправка остановлена по запросу пользователя.');
+            }
             if (lockLeaseLost) {
               throw StateError(
                 'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
@@ -513,10 +534,12 @@ class ProductionWorkplaceSyncService {
           },
         );
       } on StateError catch (error) {
-        if (!lockLeaseLost) rethrow;
+        if (!lockLeaseLost && !_cancelRequested) rethrow;
         return ProductionSyncResult(
           success: false,
-          message: error.toString(),
+          message: _cancelRequested
+              ? 'Отправка остановлена. Уже завершённые операции сохранены; результат текущего запроса обработан.'
+              : error.toString(),
           sentCount: 0,
           skippedCount: 0,
           failedCount: 1,
@@ -524,6 +547,7 @@ class ProductionWorkplaceSyncService {
           retryable: true,
           queueStopped: true,
         );
+/*REPLACED*/
       }
     } finally {
       lockHeartbeat?.cancel();
