@@ -1930,7 +1930,7 @@ void main() {
                   200,
                   jsonEncode([
                     {
-                      'id': isNull
+                      'id': null,
                       'externalCode': expectedExternalCode,
                       'applicable': true,
                       'meta': {
@@ -2044,7 +2044,7 @@ void main() {
     await repository.updateRecordItemSyncStatus(
       itemId: sentItemId,
       status: 'synced',
-      documentId: isNull
+      documentId: null,
     );
 
     List<Map>? postedPayloads;
