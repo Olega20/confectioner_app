@@ -521,12 +521,32 @@ class ProductionWorkplaceRepository {
       );
       for (final item in items) {
         final itemId = item['id'];
-        if (itemId is int) {
-          await txn.delete(
-            'app_settings',
-            where: 'setting_key = ?',
-            whereArgs: [remoteOperationJournalKey(recordId, itemId)],
+        if (itemId is! int) continue;
+        final journalKey = remoteOperationJournalKey(recordId, itemId);
+        final journalRows = await txn.query(
+          'app_settings',
+          columns: ['setting_value'],
+          where: 'setting_key = ?',
+          whereArgs: [journalKey],
+          limit: 1,
+        );
+        if (journalRows.isEmpty) continue;
+        try {
+          final decoded = jsonDecode(
+            journalRows.single['setting_value']?.toString() ?? '',
           );
+          // Retire only old delete intents. An unresolved create journal must
+          // remain available for outcome reconciliation after local cleanup.
+          if (decoded is Map &&
+              decoded['operation'] == 'delete_item_document') {
+            await txn.delete(
+              'app_settings',
+              where: 'setting_key = ?',
+              whereArgs: [journalKey],
+            );
+          }
+        } on FormatException {
+          // Preserve malformed or unknown journals for diagnostics.
         }
       }
       await txn.delete(
