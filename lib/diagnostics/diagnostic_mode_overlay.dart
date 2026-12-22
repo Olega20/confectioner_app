@@ -275,6 +275,7 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
             child: SafeArea(
               child: FloatingActionButton.small(
                 heroTag: 'confectioner_diagnostic_mode',
+                tooltip: 'Режим диагностики',
                 onPressed: _startSelection,
                 child: const Icon(Icons.bug_report_outlined),
               ),
