@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cross_file/cross_file.dart';
@@ -118,8 +119,8 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
         throw StateError('Выделенная область не попала в изображение экрана.');
       }
 
-      final outputWidth = sourceRect.width.round().clamp(1, 4096);
-      final outputHeight = sourceRect.height.round().clamp(1, 4096);
+      final outputWidth = sourceRect.width.round().clamp(1, 4096).toInt();
+      final outputHeight = sourceRect.height.round().clamp(1, 4096).toInt();
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       canvas.drawImageRect(
@@ -185,7 +186,9 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
       };
 
       final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
-      final jsonBytes = utf8.encode(const JsonEncoder.withIndent('  ').convert(report));
+      final jsonBytes = Uint8List.fromList(
+        utf8.encode(const JsonEncoder.withIndent('  ').convert(report)),
+      );
       await SharePlus.instance.share(
         ShareParams(
           files: [
