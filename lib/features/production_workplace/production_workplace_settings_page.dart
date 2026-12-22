@@ -521,6 +521,60 @@ class _ProductionWorkplaceSettingsPageState
     }
   }
 
+  Future<void> _clearAllLocalWorkRecords() async {
+    if (_saving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Вы уверены?'),
+        content: const Text(
+          'Все локальные записи календаря, их позиции и отчёты будут '
+          'безвозвратно удалены с этого устройства.\n\n'
+          'Документы, уже созданные в МойСклад, останутся нетронутыми: '
+          'приложение не будет отправлять туда запросы на удаление.\n\n'
+          'Шаблоны, настройки и журнал API сохранятся.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Удалить все локальные работы'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      final deletedCount = await _repository.clearAllLocalWorkRecords();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Удалено локальных записей: $deletedCount. '
+            'Документы МойСклад не изменялись.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Не удалось очистить локальные работы: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -543,6 +597,23 @@ class _ProductionWorkplaceSettingsPageState
                                 builder: (_) => const ProductionRemoteJournalDiagnosticsPage(),
                               ),
                             ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.delete_forever_outlined,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    title: const Text('Очистить все работы'),
+                    subtitle: const Text(
+                      'Временная функция. Удаляет только локальные записи календаря. '
+                      'Документы МойСклад не затрагиваются.',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    enabled: !_saving,
+                    onTap: _saving ? null : _clearAllLocalWorkRecords,
                   ),
                 ),
                 const SizedBox(height: 12),
