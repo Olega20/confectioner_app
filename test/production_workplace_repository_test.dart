@@ -737,6 +737,51 @@ void main() {
     expect(counts['pending_reports'], 0);
   });
 
+  test('confirmed MoySklad links are detached while edited items get fresh correlation IDs', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-10-27',
+      recordType: 'writeoff',
+      title: 'Отвязка подтверждённых документов',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Сахар',
+          'quantity': 2,
+          'quantity_unit': 'кг',
+          'moysklad_document_id': 'confirmed-loss',
+          'moysklad_document_href': 'https://example.test/confirmed-loss',
+          'sync_status': 'synced',
+          'sync_uuid': 'old-synced-item',
+        },
+        {
+          'item_type': 'writeoff',
+          'item_name': 'Мука',
+          'quantity': 3,
+          'quantity_unit': 'кг',
+          'moysklad_document_id': 'edited-loss',
+          'moysklad_document_href': 'https://example.test/edited-loss',
+          'sync_status': 'pending_update',
+          'sync_uuid': 'old-edited-item',
+        },
+      ],
+    );
+    final before = (await repository.getRecordById(recordId))!;
+    final oldRecordUuid = before['sync_uuid'];
+
+    await repository.detachConfirmedMoySkladDocuments();
+
+    final after = (await repository.getRecordById(recordId))!;
+    final items = (after['items'] as List).cast<Map>();
+    expect(items.map((item) => item['moysklad_document_id']), everyElement(isNull));
+    expect(items.map((item) => item['moysklad_document_href']), everyElement(isNull));
+    expect(items.map((item) => item['sync_status']), ['synced', 'pending_update']);
+    expect(items.first['sync_uuid'], 'old-synced-item');
+    expect(items.last['sync_uuid'], isNot('old-edited-item'));
+    expect(after['sync_uuid'], isNot(oldRecordUuid));
+  });
+
   test('local record deletion ignores sync leases and remote document links', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
