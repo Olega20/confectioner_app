@@ -597,6 +597,24 @@ class ProductionWorkplaceRepository {
         }
       }
 
+      final recordLocks = await txn.query(
+        'production_sync_locks',
+        columns: ['acquired_at'],
+      );
+      final now = DateTime.now().toUtc();
+      final hasActiveRecordLock = recordLocks.any((lock) {
+        final acquiredAt = DateTime.tryParse(
+          lock['acquired_at']?.toString() ?? '',
+        );
+        return acquiredAt == null ||
+            now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
+      });
+      if (hasActiveRecordLock) {
+        throw StateError(
+          'Нельзя очистить работы: не все блокировки синхронизации освобождены.',
+        );
+      }
+
       final count = Sqflite.firstIntValue(
             await txn.rawQuery('SELECT COUNT(*) FROM production_records'),
           ) ??
