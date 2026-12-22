@@ -313,8 +313,10 @@ class ProductionWorkplaceSyncService {
     required String itemType,
     required String documentId,
     required Map<String, dynamic> document,
+    required void Function() ensureLease,
   }) async {
     if (document['applicable'] == true) return document;
+    ensureLease();
     // The successful action response is the completion signal. Do not issue
     // a follow-up GET or an automatic verification request.
     if (itemType == 'writeoff') {
@@ -988,6 +990,7 @@ class ProductionWorkplaceSyncService {
               itemType: _text(item['item_type']),
               documentId: documentId,
               document: Map<String, dynamic>.from(entry['document'] as Map),
+              ensureLease: ensureLease,
             );
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
@@ -1355,6 +1358,7 @@ class ProductionWorkplaceSyncService {
                 itemType: 'writeoff',
                 documentId: documentId,
                 document: Map<String, dynamic>.from(entry['document'] as Map),
+                ensureLease: ensureLease,
               );
               for (final itemId in itemIds) {
                 await _repository.updateRecordItemSyncStatus(
@@ -1785,6 +1789,7 @@ class ProductionWorkplaceSyncService {
             itemType: 'writeoff',
             documentId: documentId,
             document: document,
+            ensureLease: ensureLease,
           );
           for (final itemId in writeoffIds) {
             await _repository.updateRecordItemSyncStatus(
@@ -2088,6 +2093,7 @@ class ProductionWorkplaceSyncService {
           itemType: itemType,
           documentId: documentId,
           document: document,
+          ensureLease: ensureLease,
         );
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
