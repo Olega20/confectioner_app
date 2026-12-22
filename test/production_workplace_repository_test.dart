@@ -928,7 +928,7 @@ void main() {
     );
   });
 
-  test('local record deletion ignores sync leases and remote document links', () async {
+  test('local record deletion refuses active sync leases and preserves unresolved journals', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
       recordType: 'writeoff',
@@ -975,24 +975,24 @@ void main() {
       isTrue,
     );
 
-    await repository.deleteRecordLocally(recordId);
+    await expectLater(
+      repository.deleteRecordLocally(recordId),
+      throwsA(isA<StateError>()),
+    );
+    expect(await repository.getRecordById(recordId), isNotNull);
+    expect(await repository.renewSyncLock(recordId, 'active-sync-test'), isTrue);
+    await repository.releaseSyncLock(recordId, 'active-sync-test');
 
+    await repository.deleteRecordLocally(recordId);
     expect(await repository.getRecordById(recordId), isNull);
     final remainingJournals = await repository.getPendingRemoteOperationJournals();
     expect(remainingJournals, hasLength(1));
     expect(remainingJournals.single['operation'], 'sync_document');
-    // The record-scoped lease is removed by the record's FK cascade.
-    // The global sync lease (when used by the sender) remains independent.
-    expect(
-      await repository.renewSyncLock(recordId, 'active-sync-test'),
-      isFalse,
-    );
-    await repository.releaseSyncLock(recordId, 'active-sync-test');
   });
 
 
 
-  test('active sync leases and remote links do not block local item deletion', () async {
+  test('local item deletion refuses active sync leases', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
       recordType: 'production',
@@ -1020,15 +1020,16 @@ void main() {
       isTrue,
     );
 
-    await repository.deleteRecordItemLocally(itemId, recordId);
-
-    expect(await repository.getRecordById(recordId), isNull);
-    // Deleting the parent record cascades its scoped lease as well.
-    expect(
-      await repository.renewSyncLock(recordId, 'delete-during-sync'),
-      isFalse,
+    await expectLater(
+      repository.deleteRecordItemLocally(itemId, recordId),
+      throwsA(isA<StateError>()),
     );
+    expect(await repository.getRecordById(recordId), isNotNull);
+    expect(await repository.renewSyncLock(recordId, 'delete-during-sync'), isTrue);
     await repository.releaseSyncLock(recordId, 'delete-during-sync');
+
+    await repository.deleteRecordItemLocally(itemId, recordId);
+    expect(await repository.getRecordById(recordId), isNull);
   });
 
   test(
