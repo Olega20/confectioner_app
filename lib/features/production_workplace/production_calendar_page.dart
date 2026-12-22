@@ -117,7 +117,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (!_records.any(_hasActiveSync)) {
       // No queue state can have changed; keep the cached list and only
       // continue the throttled quantity reconciliation in the background.
-      unawaited(_checkTrashedDocuments(_records));
       return;
     }
     _statusRefreshInProgress = true;
@@ -173,12 +172,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
-  Future<void> _checkTrashedDocuments(
-    List<Map<String, dynamic>> records,
-  ) async {
-    final movedToTrash = await _syncService.reconcileTrashedDocuments(records);
-    if (movedToTrash > 0 && mounted) setState(() {});
-  }
 
   String _dateKey(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
@@ -221,7 +214,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         _historyHasMore = page.length == _historyPageSize;
       });
       if (page.isNotEmpty) {
-        unawaited(_checkTrashedDocuments(page));
       }
     } catch (_) {
       // Preserve already loaded history; pull-to-refresh can retry.
@@ -237,8 +229,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _error = null;
     });
     try {
-      // The repository reads records and all child rows in batched SQLite
-      // queries. No MoySklad request is awaited before the calendar is shown.
+      // Legacy confirmed links are detached locally. The calendar never
+      // checks, updates, or deletes the corresponding MoySklad documents.
+      await _repository.detachConfirmedMoySkladDocuments();
       if (_pendingOnly) {
         _records = await _repository.getPendingRecords();
         _historyCursor = null;
@@ -281,7 +274,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
         // Quantity reconciliation starts only after cached records are on
         // screen. It is deliberately independent from the initial load.
-        unawaited(_checkTrashedDocuments(_records));
         if (!_remoteRecoveryStarted) {
           _remoteRecoveryStarted = true;
           unawaited(_resumePendingRemoteOperations());
