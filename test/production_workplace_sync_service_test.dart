@@ -1674,6 +1674,60 @@ void main() {
     },
   );
 
+  test('legacy remote deletion journals are retired without MoySklad mutations', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Старая операция удаления',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'moysklad_document_id': 'confirmed-processing',
+          'sync_status': 'synced',
+        },
+      ],
+    );
+    final item = ((await repository.getRecordById(recordId))!['items'] as List)
+        .single as Map;
+    await repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: item['id'] as int,
+      operation: const {
+        'operation': 'delete_item_document',
+        'document_id': 'confirmed-processing',
+        'phase': 'requested',
+      },
+    );
+    var requestCount = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        requestCount++;
+        return jsonResponse(200, '{}');
+      },
+    );
+
+    await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+    ).resumePendingRemoteOperations();
+
+    expect(requestCount, 0);
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+    expect(await repository.getRecordById(recordId), isNotNull);
+  });
+
   test('whole-record deletion is local-only even with confirmed document links', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-12',
