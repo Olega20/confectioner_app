@@ -475,6 +475,15 @@ class ProductionWorkplaceSyncService {
         'global-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
     Timer? lockHeartbeat;
     var heartbeatRunning = false;
+
+    void ensureLeaseOwnership() {
+      if (lockLeaseLost) {
+        throw StateError(
+          'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
+        );
+      }
+    }
+
     try {
       // Acquire both leases in one SQLite transaction. This closes the gap
       // where a global lock could be held while the record lock was not.
@@ -530,13 +539,7 @@ class ProductionWorkplaceSyncService {
             }
             ensureLeaseOwnership();
           },
-          ensureLeaseOwnership: () {
-            if (lockLeaseLost) {
-              throw StateError(
-                'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
-              );
-            }
-          },
+          ensureLeaseOwnership: ensureLeaseOwnership,
         );
       } on StateError catch (error) {
         if (!lockLeaseLost && !_cancelRequested) rethrow;
