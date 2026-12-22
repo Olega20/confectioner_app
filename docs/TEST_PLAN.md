@@ -130,3 +130,11 @@ Widget test `Application opens the confectioner workplace` учитывает н
 - Проверить, что старые WorkManager send tasks отменяются при запуске, а reminder tasks продолжают показывать напоминания и открывать календарь.
 - Проверить, что после неоднозначного сетевого ответа manual retry сначала сверяет durable journal/externalCode/remote ID и не создаёт дубликат.
 - Проверить `ProductionWorkplaceSettingsRepository`, `ProductionTemplateRepository`, `ProductionSyncLockRepository`, `ProductionReportRepository`, `ProductionWorkplaceDiagnosticsRepository`, `MoySkladCatalogCache` и доменные mixins API-клиента через существующие тесты фасада и API client.
+
+
+## Diagnostic mode prototype
+
+- `diagnostic_mode_overlay_test.dart`: the global diagnostic affordance is visible on a normal screen and activates region-selection mode.
+- On a physical Android device, activate the bug-report floating action, draw a rectangle around a visible control, and verify that the share sheet contains a JSON report and a PNG cropped to the selected region.
+- Confirm the screenshot does not include the diagnostic selection overlay or its floating button.
+- Inspect the JSON: coordinates and intersecting widget types/bounds are present; credentials, raw database rows, raw logs, and widget state values are absent. Cancel the share sheet and confirm the app returns to normal interaction.
