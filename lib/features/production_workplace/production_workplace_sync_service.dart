@@ -313,10 +313,10 @@ class ProductionWorkplaceSyncService {
     required String itemType,
     required String documentId,
     required Map<String, dynamic> document,
-    required void Function() ensureLease,
+    required void Function() ensureLeaseOwnership,
   }) async {
     if (document['applicable'] == true) return document;
-    ensureLease();
+    ensureLeaseOwnership();
     // The successful action response is the completion signal. Do not issue
     // a follow-up GET or an automatic verification request.
     if (itemType == 'writeoff') {
@@ -528,6 +528,9 @@ class ProductionWorkplaceSyncService {
             if (_cancelRequested) {
               throw StateError('Отправка остановлена по запросу пользователя.');
             }
+            ensureLeaseOwnership();
+          },
+          ensureLeaseOwnership: () {
             if (lockLeaseLost) {
               throw StateError(
                 'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
@@ -574,6 +577,7 @@ class ProductionWorkplaceSyncService {
     ProductionSyncScope syncScope, {
     Set<int>? selectedItemIds,
     required void Function() ensureLease,
+    required void Function() ensureLeaseOwnership,
   }) async {
     ensureLease();
     final pendingOperations = await _repository
@@ -990,7 +994,7 @@ class ProductionWorkplaceSyncService {
               itemType: _text(item['item_type']),
               documentId: documentId,
               document: Map<String, dynamic>.from(entry['document'] as Map),
-              ensureLease: ensureLease,
+              ensureLeaseOwnership: ensureLeaseOwnership,
             );
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
@@ -1358,7 +1362,7 @@ class ProductionWorkplaceSyncService {
                 itemType: 'writeoff',
                 documentId: documentId,
                 document: Map<String, dynamic>.from(entry['document'] as Map),
-                ensureLease: ensureLease,
+                ensureLeaseOwnership: ensureLeaseOwnership,
               );
               for (final itemId in itemIds) {
                 await _repository.updateRecordItemSyncStatus(
@@ -1789,7 +1793,7 @@ class ProductionWorkplaceSyncService {
             itemType: 'writeoff',
             documentId: documentId,
             document: document,
-            ensureLease: ensureLease,
+            ensureLeaseOwnership: ensureLeaseOwnership,
           );
           for (final itemId in writeoffIds) {
             await _repository.updateRecordItemSyncStatus(
@@ -2093,7 +2097,7 @@ class ProductionWorkplaceSyncService {
           itemType: itemType,
           documentId: documentId,
           document: document,
-          ensureLease: ensureLease,
+          ensureLeaseOwnership: ensureLeaseOwnership,
         );
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
