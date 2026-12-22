@@ -48,7 +48,6 @@ class ProductionWorkplaceSyncService {
   final MoySkladApiClient _api;
   final Duration _creationVisibilityDelay;
   final Future<void> Function(Duration delay) _wait;
-  final Map<int, DateTime> _lastTrashCheckAt = <int, DateTime>{};
 
   String _text(Object? value) => value?.toString().trim() ?? '';
 
@@ -130,101 +129,12 @@ class ProductionWorkplaceSyncService {
   /// Checks linked documents against MoySklad's explicit trash filter.
   /// A local item is marked deleted only when both document ID and immutable
   /// externalCode match the trashed row returned by MoySklad.
+  /// Confirmed documents are intentionally detached from local work.
+  /// Retained as a compatibility no-op for callers from older UI code.
   Future<int> reconcileTrashedDocuments(
     List<Map<String, dynamic>> records,
-  ) async {
-    var changed = 0;
-    for (final record in records) {
-      final recordId = record['id'];
-      if (recordId is! int) continue;
-      var recordChanged = 0;
-      final items = (record['items'] as List? ?? const []);
-      for (final rawItem in items) {
-        if (rawItem is! Map) continue;
-        final item = rawItem;
-        final itemId = item['id'];
-        final documentId = _text(item['moysklad_document_id']);
-        final itemType = _text(item['item_type']);
-        if (itemId is! int ||
-            documentId.isEmpty ||
-            itemType == 'manual' ||
-            ProductionItemSyncStatus.fromStorage(item['sync_status']) ==
-                ProductionItemSyncStatus.deleted) {
-          continue;
-        }
-        final lastTrashCheck = _lastTrashCheckAt[itemId];
-        if (lastTrashCheck != null &&
-            DateTime.now().difference(lastTrashCheck) <
-                const Duration(minutes: 2)) {
-          continue;
-        }
+  ) async => 0;
 
-        final recordSyncUuid = _text(record['sync_uuid']);
-        final recordCorrelationKey = recordSyncUuid.isNotEmpty
-            ? 'record-$recordSyncUuid'
-            : recordId.toString();
-        final itemSyncUuid = _text(item['sync_uuid']);
-        final expectedCodes = <String>{
-          itemSyncUuid.isNotEmpty
-              ? 'lzakup-workplace-item-$itemSyncUuid'
-              : 'lzakup-workplace-$recordId-$itemId',
-          if (itemType == 'writeoff')
-            'lzakup-workplace-$recordCorrelationKey-writeoff',
-        };
-        if (itemType == 'writeoff') {
-          final config = _decodeMap(item['config_json']);
-          final snapshot = config['_writeoffSnapshot'];
-          final storeId = _text(config['productsStoreId']);
-          if (snapshot is Map && storeId.isNotEmpty) {
-            final organizationHref = _text(snapshot['organizationHref']);
-            final organizationParts = organizationHref
-                .split('/')
-                .where((part) => part.isNotEmpty)
-                .toList();
-            final organizationId = organizationParts.isEmpty
-                ? ''
-                : organizationParts.last;
-            expectedCodes.add(
-              'lzakup-workplace-$recordCorrelationKey-writeoff-store-$storeId-org-$organizationId',
-            );
-          }
-        }
-        final matches = <Map<String, dynamic>>[];
-        try {
-          for (final code in expectedCodes) {
-            final rows = itemType == 'writeoff'
-                ? await _api.findTrashedLossByExternalCode(code)
-                : await _api.findTrashedProcessingByExternalCode(code);
-            matches.addAll(
-              rows.where(
-                (row) =>
-                    _text(row['id']) == documentId &&
-                    _text(row['externalCode']) == code,
-              ),
-            );
-          }
-          _lastTrashCheckAt[itemId] = DateTime.now();
-        } catch (_) {
-          // Lack of access or a temporary API failure is not proof of deletion.
-          continue;
-        }
-        if (matches.length != 1) continue;
-
-        const message = 'Документ перемещён в корзину МойСклад.';
-        await _repository.updateRecordItemSyncStatus(
-          itemId: itemId,
-          status: ProductionItemSyncStatus.deleted.storageValue,
-          error: message,
-        );
-        changed++;
-        recordChanged++;
-      }
-      if (recordChanged > 0) {
-        await _repository.refreshRecordSyncStatus(recordId);
-      }
-    }
-    return changed;
-  }
 
   /// Durable remote deletion and crash-recovery operations.
   late final ProductionRemoteOperationService _remoteOperationService =
@@ -688,6 +598,7 @@ class ProductionWorkplaceSyncService {
         queueStopped: true,
       );
     }
+    await _repository.detachConfirmedMoySkladDocuments();
     await _repository.ensureSyncUuidsForUnsentRecord(recordId);
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
@@ -1062,8 +973,7 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
-              documentId: documentId,
-              documentHref: _documentHref(document),
+              clearDocumentLink: true,
             );
             await _clearSyncOperationJournal(recordId, [itemId]);
             sentCount++;
@@ -1432,8 +1342,7 @@ class ProductionWorkplaceSyncService {
                 await _repository.updateRecordItemSyncStatus(
                   itemId: itemId,
                   status: 'synced',
-                  documentId: documentId,
-                  documentHref: _documentHref(document),
+              clearDocumentLink: true,
                 );
               }
               await _clearSyncOperationJournal(recordId, itemIds);
@@ -1864,8 +1773,7 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
-              documentId: documentId,
-              documentHref: _documentHref(document),
+              clearDocumentLink: true,
             );
           }
           await _clearSyncOperationJournal(recordId, writeoffIds);
@@ -2046,8 +1954,7 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
-              documentId: linkedDocumentId,
-              documentHref: _documentHref(existing),
+              clearDocumentLink: true,
             );
             await _clearSyncOperationJournal(recordId, [itemId]);
             sentCount++;
@@ -2170,8 +2077,7 @@ class ProductionWorkplaceSyncService {
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
           status: 'synced',
-          documentId: documentId,
-          documentHref: _documentHref(document),
+              clearDocumentLink: true,
         );
         await _clearSyncOperationJournal(recordId, [itemId]);
         sentCount++;
