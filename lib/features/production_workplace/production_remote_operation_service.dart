@@ -413,40 +413,23 @@ class ProductionRemoteOperationService {
 
   /// Replays unfinished remote mutations after application startup. Each
   /// retry re-reads the authoritative MoySklad document before mutating it.
+  /// Migrates deletion intents left by older app versions to the current
+  /// local-only deletion policy. No legacy delete journal is ever replayed
+  /// against MoySklad after this point.
   Future<int> resumePendingRemoteOperations() async {
-    var resumed = 0;
-
-    // Record deletion has its own durable state marker. Recover it before
-    // individual item journals so a partially deleted record is completed as
-    // one operation and cannot leave orphan journal entries behind.
+    var completed = 0;
     final pendingRecordIds = await _repository.getPendingRecordDeletions();
     for (final recordId in pendingRecordIds) {
-      final record = await _repository.getRecordById(recordId);
-      if (record == null) continue;
-      final items = (record['items'] as List? ?? const [])
-          .whereType<Map>()
-          .map((value) => Map<String, dynamic>.from(value))
-          .toList();
       try {
-        await deleteRecordDocuments(recordId);
-        for (final item in items) {
-          final itemId = item['id'];
-          if (itemId is int) {
-            await _repository.clearRemoteOperationJournal(
-              recordId: recordId,
-              itemId: itemId,
-            );
-          }
-        }
         await _repository.deleteRecordLocally(recordId);
-        resumed++;
-      } catch (_) {
-        // Keep deletion_state=pending; the next retry re-reads MoySklad.
+        completed++;
+      } catch (error) {
+        debugPrint('Could not finish legacy local record deletion: $error');
       }
     }
 
-    final pending = await _repository.getPendingRemoteOperationJournals();
-    for (final operation in pending) {
+    final journals = await _repository.getPendingRemoteOperationJournals();
+    for (final operation in journals) {
       if (operation['invalid'] == true ||
           operation['operation'] != 'delete_item_document') {
         continue;
@@ -454,31 +437,14 @@ class ProductionRemoteOperationService {
       final recordId = operation['record_id'];
       final itemId = operation['item_id'];
       if (recordId is! int || itemId is! int) continue;
-      final record = await _repository.getRecordById(recordId);
-      if (record == null) continue;
-      final items = (record['items'] as List? ?? const [])
-          .whereType<Map>()
-          .map((value) => Map<String, dynamic>.from(value));
-      final matches = items.where((value) => value['id'] == itemId);
-      if (matches.length != 1) continue;
-      final item = matches.single;
-      if (_text(item['moysklad_document_id']) !=
-          _text(operation['document_id'])) {
-        continue;
-      }
-      try {
-        if (_text(operation['phase']) != 'remote_complete') {
-          await deleteRecordItemDocument(recordId: recordId, item: item);
-        }
-        // The local item and journal are removed atomically. A crash after
-        // the remote delete but before this transaction is replayed here.
-        await _repository.deleteRecordItemLocally(itemId, recordId);
-        resumed++;
-      } catch (_) {
-        // Preserve this entry and continue recovering independent operations.
-      }
+      // The old journal represented a request to mutate MoySklad. That
+      // relationship is retired; discard the intent without replaying it.
+      await _repository.clearRemoteOperationJournal(
+        recordId: recordId,
+        itemId: itemId,
+      );
     }
-    return resumed;
+    return completed;
   }
 
   Future<void> deleteRecordDocuments(int recordId) async {
