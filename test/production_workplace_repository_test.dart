@@ -844,65 +844,43 @@ void main() {
   });
 
 
-  test('items cannot be changed after record deletion has started', () async {
+
+  test('active sync leases and remote links do not block local item deletion', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
       recordType: 'production',
-      title: 'Запись на удалении',
+      title: 'Локальное удаление позиции',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
       items: const [
-        {'item_name': 'Коржи', 'quantity': 1, 'quantity_unit': 'работа'},
+        {
+          'item_type': 'production',
+          'item_name': 'Коржи',
+          'quantity': 1,
+          'quantity_unit': 'работа',
+          'moysklad_document_id': 'confirmed-processing',
+          'sync_status': 'synced',
+        },
       ],
     );
     final record = (await repository.getRecordById(recordId))!;
     final itemId = ((record['items'] as List).single['id'] as int);
-    await repository.beginRecordDeletion(recordId);
-
-    await expectLater(
-      repository.deleteRecordItemLocally(itemId, recordId),
-      throwsStateError,
-    );
     expect(
-      ((await repository.getRecordById(recordId))!['items'] as List),
-      hasLength(1),
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'delete-during-sync',
+      ),
+      isTrue,
     );
-  });
 
-  test('active sync leases prevent item deletion regardless of legacy status labels', () async {
-    for (final status in ['sending', 'checking', 'pending_check']) {
-      final recordId = await repository.createRecord(
-        workDate: '2026-10-27',
-        recordType: 'production',
-        title: 'Синхронизация $status',
-        employeeName: 'Тест',
-        employeeRole: 'Кондитер',
-        items: [
-          {
-            'item_name': 'Коржи',
-            'quantity': 1,
-            'quantity_unit': 'работа',
-            'sync_status': status,
-          },
-        ],
-      );
-      final record = (await repository.getRecordById(recordId))!;
-      final itemId = ((record['items'] as List).single['id'] as int);
+    await repository.deleteRecordItemLocally(itemId, recordId);
 
-      expect(
-        await repository.tryAcquireSyncLock(
-          recordId,
-          ownerToken: 'delete-guard-$status',
-          syncScope: 'production',
-        ),
-        isTrue,
-      );
-      await expectLater(
-        repository.deleteRecordItemLocally(itemId, recordId),
-        throwsStateError,
-      );
-      expect(await repository.getRecordById(recordId), isNotNull);
-    }
+    expect(await repository.getRecordById(recordId), isNull);
+    expect(
+      await repository.renewSyncLock(recordId, 'delete-during-sync'),
+      isTrue,
+    );
+    await repository.releaseSyncLock(recordId, 'delete-during-sync');
   });
 
   test(
