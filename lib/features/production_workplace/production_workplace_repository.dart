@@ -622,9 +622,19 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Removes a single item from the local record without changing MoySklad.
   Future<void> deleteRecordItemLocally(int itemId, int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
+      final itemRows = await txn.query(
+        'production_record_items',
+        columns: ['id'],
+        where: 'id = ? AND record_id = ?',
+        whereArgs: [itemId, recordId],
+        limit: 1,
+      );
+      if (itemRows.isEmpty) return;
+
       final journalKey = remoteOperationJournalKey(recordId, itemId);
       final journalRows = await txn.query(
         'app_settings',
@@ -633,82 +643,24 @@ class ProductionWorkplaceRepository {
         whereArgs: [journalKey],
         limit: 1,
       );
-      var remoteDeletionConfirmed = false;
       if (journalRows.isNotEmpty) {
         try {
           final decoded = jsonDecode(
             journalRows.single['setting_value']?.toString() ?? '',
           );
-          remoteDeletionConfirmed =
-              decoded is Map &&
-              decoded['operation'] == 'delete_item_document' &&
-              decoded['phase'] == 'remote_complete';
+          if (decoded is Map &&
+              decoded['operation'] == 'delete_item_document') {
+            await txn.delete(
+              'app_settings',
+              where: 'setting_key = ?',
+              whereArgs: [journalKey],
+            );
+          }
         } on FormatException {
-          remoteDeletionConfirmed = false;
+          // Preserve malformed journals for diagnostics.
         }
       }
 
-      final itemRows = await txn.query(
-        'production_record_items',
-        columns: ['moysklad_document_id', 'sync_status'],
-        where: 'id = ? AND record_id = ?',
-        whereArgs: [itemId, recordId],
-        limit: 1,
-      );
-      if (itemRows.isEmpty) {
-        if (remoteDeletionConfirmed) {
-          await txn.delete(
-            'app_settings',
-            where: 'setting_key = ?',
-            whereArgs: [journalKey],
-          );
-        }
-        return;
-      }
-      final recordRows = await txn.query(
-        'production_records',
-        columns: ['deletion_state'],
-        where: 'id = ?',
-        whereArgs: [recordId],
-        limit: 1,
-      );
-      if (recordRows.isEmpty) return;
-      final deletionState =
-          recordRows.single['deletion_state']?.toString() ?? 'active';
-      if (deletionState == 'pending') {
-        throw StateError(
-          'Нельзя изменять позиции записи, для которой уже начато удаление.',
-        );
-      }
-      final item = itemRows.single;
-      final lockRows = await txn.query(
-        'production_sync_locks',
-        columns: ['acquired_at'],
-        where: 'record_id = ?',
-        whereArgs: [recordId],
-      );
-      final now = DateTime.now().toUtc();
-      final hasActiveSync = lockRows.any((row) {
-        final acquiredAt = DateTime.tryParse(
-          row['acquired_at']?.toString() ?? '',
-        );
-        return acquiredAt != null &&
-            now.difference(acquiredAt.toUtc()) < const Duration(minutes: 2);
-      });
-      if (hasActiveSync && !remoteDeletionConfirmed) {
-        throw StateError(
-          'Нельзя удалить локальную позицию, пока её ручная отправка не завершена.',
-        );
-      }
-      final linkedDocumentId =
-          item['moysklad_document_id']?.toString().trim() ?? '';
-      if (linkedDocumentId.isNotEmpty &&
-          deletionState != 'remote_deleted' &&
-          !remoteDeletionConfirmed) {
-        throw StateError(
-          'Нельзя удалить локальную позицию до подтверждения удаления документа МойСклад.',
-        );
-      }
       await txn.delete(
         'production_record_items',
         where: 'id = ? AND record_id = ?',
@@ -752,13 +704,6 @@ class ProductionWorkplaceRepository {
           },
           where: 'id = ?',
           whereArgs: [recordId],
-        );
-      }
-      if (remoteDeletionConfirmed) {
-        await txn.delete(
-          'app_settings',
-          where: 'setting_key = ?',
-          whereArgs: [journalKey],
         );
       }
     });
