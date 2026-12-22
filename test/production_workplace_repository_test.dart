@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -737,49 +738,73 @@ void main() {
     expect(counts['pending_reports'], 0);
   });
 
-  test('confirmed MoySklad links are detached while edited items get fresh correlation IDs', () async {
+  test('editing confirmed work preserves MoySklad links and correlation IDs', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
-      recordType: 'writeoff',
-      title: 'Отвязка подтверждённых документов',
+      recordType: 'production',
+      title: 'Редактирование подтверждённых работ',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
       items: const [
         {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'quantity': 2,
+          'quantity_unit': 'шт',
+          'moysklad_document_id': 'confirmed-processing',
+          'moysklad_document_href': 'https://example.test/confirmed-processing',
+          'sync_status': 'synced',
+        },
+        {
           'item_type': 'writeoff',
           'item_name': 'Сахар',
-          'quantity': 2,
+          'quantity': 3,
           'quantity_unit': 'кг',
           'moysklad_document_id': 'confirmed-loss',
           'moysklad_document_href': 'https://example.test/confirmed-loss',
           'sync_status': 'synced',
-          'sync_uuid': 'old-synced-item',
-        },
-        {
-          'item_type': 'writeoff',
-          'item_name': 'Мука',
-          'quantity': 3,
-          'quantity_unit': 'кг',
-          'moysklad_document_id': 'edited-loss',
-          'moysklad_document_href': 'https://example.test/edited-loss',
-          'sync_status': 'pending_update',
-          'sync_uuid': 'old-edited-item',
         },
       ],
     );
     final before = (await repository.getRecordById(recordId))!;
     final oldRecordUuid = before['sync_uuid'];
+    final beforeItems = (before['items'] as List).cast<Map>();
+    final oldItemUuids = beforeItems
+        .map((item) => item['sync_uuid'])
+        .toList();
 
-    await repository.detachConfirmedMoySkladDocuments();
+    for (final item in beforeItems) {
+      await repository.updateRecordItem(
+        itemId: item['id'] as int,
+        quantity: (item['quantity'] as num).toDouble() + 1,
+        quantityUnit: item['quantity_unit']?.toString() ?? '',
+        config: jsonDecode(item['config_json'] as String) as Map<String, dynamic>,
+        syncStatus: 'pending_update',
+      );
+    }
 
     final after = (await repository.getRecordById(recordId))!;
-    final items = (after['items'] as List).cast<Map>();
-    expect(items.map((item) => item['moysklad_document_id']), everyElement(isNull));
-    expect(items.map((item) => item['moysklad_document_href']), everyElement(isNull));
-    expect(items.map((item) => item['sync_status']), ['synced', 'pending_update']);
-    expect(items.first['sync_uuid'], 'old-synced-item');
-    expect(items.last['sync_uuid'], isNot('old-edited-item'));
-    expect(after['sync_uuid'], isNot(oldRecordUuid));
+    final afterItems = (after['items'] as List).cast<Map>();
+    expect(after['sync_uuid'], oldRecordUuid);
+    expect(
+      afterItems.map((item) => item['sync_uuid']).toList(),
+      oldItemUuids,
+    );
+    expect(
+      afterItems.map((item) => item['moysklad_document_id']),
+      ['confirmed-processing', 'confirmed-loss'],
+    );
+    expect(
+      afterItems.map((item) => item['moysklad_document_href']),
+      [
+        'https://example.test/confirmed-processing',
+        'https://example.test/confirmed-loss',
+      ],
+    );
+    expect(
+      afterItems.map((item) => item['sync_status']),
+      everyElement('pending_update'),
+    );
   });
 
   test('local record deletion ignores sync leases and remote document links', () async {
