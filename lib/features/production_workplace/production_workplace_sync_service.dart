@@ -554,13 +554,16 @@ class ProductionWorkplaceSyncService {
     final pendingOperations = await _repository
         .getPendingRemoteOperationJournals();
     final hasUnresolvedOutsideSelection = pendingOperations.any((operation) {
-      final journalRecordId = operation['record_id'];
-      final journalItemId = operation['item_id'];
-      if (operation['invalid'] == true || journalRecordId != recordId) {
-        return true;
+      // A valid journal belongs to one local record/item. It must not freeze
+      // unrelated records: the global SQLite lease already serializes writes.
+      // Malformed journals remain a global safety stop because their owner
+      // and remote outcome cannot be established.
+      if (operation['invalid'] == true) return true;
+      if (operation['record_id'] != recordId || selectedItemIds == null) {
+        return false;
       }
-      return selectedItemIds != null &&
-          (journalItemId is! int || !selectedItemIds.contains(journalItemId));
+      final journalItemId = operation['item_id'];
+      return journalItemId is! int || !selectedItemIds.contains(journalItemId);
     });
     if (hasUnresolvedOutsideSelection) {
       return const ProductionSyncResult(
@@ -590,7 +593,8 @@ class ProductionWorkplaceSyncService {
         queueStopped: true,
       );
     }
-    await _repository.detachConfirmedMoySkladDocuments();
+    // Keep confirmed MoySklad document links. They are required to safely
+    // edit or delete the exact remote document instead of creating a duplicate.
     await _repository.ensureSyncUuidsForUnsentRecord(recordId);
     final record = await _repository.getRecordById(recordId);
     if (record == null) {
@@ -965,7 +969,6 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
-              clearDocumentLink: true,
             );
             await _clearSyncOperationJournal(recordId, [itemId]);
             sentCount++;
@@ -1334,7 +1337,6 @@ class ProductionWorkplaceSyncService {
                 await _repository.updateRecordItemSyncStatus(
                   itemId: itemId,
                   status: 'synced',
-              clearDocumentLink: true,
                 );
               }
               await _clearSyncOperationJournal(recordId, itemIds);
@@ -1765,7 +1767,6 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
-              clearDocumentLink: true,
             );
           }
           await _clearSyncOperationJournal(recordId, writeoffIds);
@@ -2069,7 +2070,6 @@ class ProductionWorkplaceSyncService {
         await _repository.updateRecordItemSyncStatus(
           itemId: itemId,
           status: 'synced',
-              clearDocumentLink: true,
         );
         await _clearSyncOperationJournal(recordId, [itemId]);
         sentCount++;
