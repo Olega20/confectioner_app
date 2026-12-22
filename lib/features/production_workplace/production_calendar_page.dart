@@ -281,14 +281,20 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   Future<void> _deleteRecordLocally(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
     if (recordId == null) return;
+    final syncWasActive = ProductionWorkplaceSyncService.isAnySyncInProgress;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить локальную запись?'),
-        content: const Text(
-          'Будут удалены запись календаря, её позиции и локальные отчёты. '
-          'Документы, уже созданные и подтверждённые в МойСклад, останутся там '
-          'без изменений. Удаление не отправляет запросы в МойСклад.',
+        title: Text(
+          syncWasActive ? 'Отправка выполняется, отменить?' : 'Удалить локальную запись?',
+        ),
+        content: Text(
+          syncWasActive
+              ? 'Сейчас выполняется отправка в МойСклад. При согласии приложение остановит дальнейшие действия после завершения уже отправленного HTTP-запроса и дождётся освобождения блокировок. Уже принятый МойСклад запрос нельзя отменить на стороне сервера.\n\n'
+                    'Будут удалены только локальная запись, её позиции и отчёты. Документы МойСклад останутся без изменений.'
+              : 'Будут удалены запись календаря, её позиции и локальные отчёты. '
+                    'Документы, уже созданные и подтверждённые в МойСклад, останутся там '
+                    'без изменений. Удаление не отправляет запросы в МойСклад.',
         ),
         actions: [
           TextButton(
@@ -297,13 +303,19 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Удалить локально'),
+            child: Text(syncWasActive ? 'Остановить и удалить локально' : 'Удалить локально'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     try {
+      if (syncWasActive) {
+        await ProductionWorkplaceSyncService.cancelActiveSyncAndWait();
+      }
+      // The repository repeats the lease check inside the same SQLite
+      // transaction as deletion. A background worker or another isolate
+      // therefore cannot be bypassed by the UI's in-memory sync flag.
       await _repository.deleteRecordLocally(recordId);
       await _load();
       if (!mounted) return;
