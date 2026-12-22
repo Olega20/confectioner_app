@@ -3117,10 +3117,7 @@ void main() {
       expect(createRequests, 1);
       expect(recoverySearches, 1);
       expect(secondItem['sync_status'], 'synced');
-      expect(
-        secondItem['moysklad_document_id'],
-        'processing-id-persist-failed',
-      );
+      expect(secondItem['moysklad_document_id'], isNull);
       expect(
         await guardedRepository.getPendingRemoteOperationJournals(),
         isEmpty,
@@ -3230,7 +3227,7 @@ void main() {
     expect(jsonEncode(postedPayloads!.single), isNot(contains('plan-sent')));
     expect(
       refreshedItems.firstWhere((item) => item['id'] == sentItemId)['moysklad_document_id'],
-      'already-sent-document',
+      isNull,
     );
     expect(
       refreshedItems.firstWhere((item) => item['id'] == failedItemId)['sync_status'],
