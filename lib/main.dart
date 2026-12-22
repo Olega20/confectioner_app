@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_navigation.dart';
+import 'diagnostics/diagnostic_mode_overlay.dart';
 import 'app_theme.dart';
 import 'data/database_helper.dart';
 import 'features/production_workplace/production_calendar_page.dart';
@@ -78,7 +79,9 @@ class ConfectionerApp extends StatelessWidget {
       ),
       home: ProductionWorkplacePage(themeController: themeController),
       builder: (context, child) => ApiConnectionIndicatorOverlay(
-        child: child ?? const SizedBox.shrink(),
+        child: DiagnosticModeOverlay(
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     ),
   );
