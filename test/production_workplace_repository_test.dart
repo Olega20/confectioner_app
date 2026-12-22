@@ -767,6 +767,15 @@ void main() {
         'phase': 'requested',
       },
     );
+    await repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: itemId,
+      operation: const {
+        'operation': 'sync_document',
+        'action': 'create',
+        'phase': 'request_sent',
+      },
+    );
     expect(
       await repository.tryAcquireSyncLock(
         recordId,
@@ -778,7 +787,9 @@ void main() {
     await repository.deleteRecordLocally(recordId);
 
     expect(await repository.getRecordById(recordId), isNull);
-    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+    final remainingJournals = await repository.getPendingRemoteOperationJournals();
+    expect(remainingJournals, hasLength(1));
+    expect(remainingJournals.single['operation'], 'sync_document');
     // Local deletion does not acquire, release, or wait for the sync lease.
     expect(
       await repository.renewSyncLock(recordId, 'active-sync-test'),
