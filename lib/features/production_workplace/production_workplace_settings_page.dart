@@ -597,8 +597,6 @@ class _ProductionWorkplaceSettingsPageState
 
     setState(() => _saving = true);
     try {
-      // Close the race where a send started while the confirmation dialog
-      // was open. Never delete records underneath a live sync operation.
       if (ProductionWorkplaceSyncService.isAnySyncInProgress) {
         await ProductionWorkplaceSyncService.cancelActiveSyncAndWait();
       }
