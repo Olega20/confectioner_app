@@ -313,7 +313,7 @@ void main() {
     );
     expect(
       completedItems.map((item) => item['moysklad_document_id']),
-      everyElement(isNull),
+      ['loss-main', 'loss-main', 'loss-second'],
     );
   });
 
@@ -1063,6 +1063,92 @@ void main() {
     );
   });
 
+  test('a journal for another record does not block a safe independent send', () async {
+    const config = {
+      'needsMoySklad': true,
+      'piecesPerWhole': 1,
+      'organizationId': 'organization-main',
+      'productsStoreId': 'store-products',
+      'materialsStoreId': 'store-materials',
+    };
+    Future<int> createRecord(String title) => repository.createRecord(
+      workDate: '2026-11-10',
+      recordType: 'production',
+      title: title,
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': title,
+          'moysklad_plan_id': 'plan-napoleon',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+          'config': config,
+        },
+      ],
+    );
+
+    final targetRecordId = await createRecord('Независимая запись');
+    final otherRecordId = await createRecord('Запись с неопределённым результатом');
+    final otherRecord = (await repository.getRecordById(otherRecordId))!;
+    final otherItem = (otherRecord['items'] as List).single as Map;
+    await repository.saveRemoteOperationJournal(
+      recordId: otherRecordId,
+      itemId: otherItem['id'] as int,
+      operation: const {
+        'operation': 'sync_document',
+        'action': 'create',
+        'phase': 'request_sent',
+        'item_type': 'production',
+        'external_code': 'other-record-external-code',
+        'payload_snapshot': {},
+      },
+    );
+
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'POST' && uri.path.endsWith('/entity/processing')) {
+          final payload = (jsonDecode(body as String) as List).single as Map;
+          return jsonResponse(200, jsonEncode([
+            {
+              'id': 'independent-processing',
+              'externalCode': payload['externalCode'],
+              'applicable': true,
+              'meta': {
+                'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/independent-processing',
+                'type': 'processing',
+                'mediaType': 'application/json',
+              },
+            },
+          ]));
+        }
+        throw StateError('Unexpected request: $method $uri');
+      },
+    );
+
+    final result = await ProductionWorkplaceSyncService(
+      repository: repository,
+      api: api,
+      wait: (_) async {},
+    ).syncRecord(targetRecordId);
+
+    expect(result.success, isTrue, reason: result.message);
+    final target = (await repository.getRecordById(targetRecordId))!;
+    final targetItem = (target['items'] as List).single as Map;
+    expect(targetItem['sync_status'], 'synced');
+    expect(targetItem['moysklad_document_id'], 'independent-processing');
+  });
+
   test('rejects duplicate and different-record sends while a manual send is active', () async {
     final config = {
       'needsMoySklad': true,
@@ -1264,7 +1350,7 @@ void main() {
     expect(result.success, isFalse);
     expect(result.sentCount, 1);
     expect(savedItems.map((item) => item['sync_status']), ['synced', 'error']);
-    expect(savedItems.first['moysklad_document_id'], isNull);
+    expect(savedItems.first['moysklad_document_id'], 'processing-first');
     expect(savedItems.last['moysklad_document_id'], isNull);
   });
 
@@ -1326,7 +1412,7 @@ void main() {
     );
     expect(
       savedItems.map((item) => item['moysklad_document_id']),
-      everyElement(isNull),
+      everyElement('loss-created-once'),
     );
   });
 
