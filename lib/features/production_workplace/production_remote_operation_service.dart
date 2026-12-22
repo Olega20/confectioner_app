@@ -32,6 +32,36 @@ class ProductionRemoteOperationService {
     return '';
   }
 
+  String _positionAssortmentHref(Map<String, dynamic> position) {
+    final assortment = position['assortment'];
+    if (assortment is! Map) return '';
+    final meta = assortment['meta'];
+    if (meta is! Map) return '';
+    return _text(meta['href']);
+  }
+
+  bool _lossPositionsMatch(
+    List<Map<String, dynamic>> actual,
+    List<Map<String, dynamic>> expected,
+  ) {
+    if (actual.length != expected.length) return false;
+    final remaining = List<Map<String, dynamic>>.from(actual);
+    for (final expectedPosition in expected) {
+      final expectedHref = _positionAssortmentHref(expectedPosition);
+      final expectedQuantity = (expectedPosition['quantity'] as num?)?.toDouble();
+      if (expectedHref.isEmpty || expectedQuantity == null) return false;
+      final matchIndex = remaining.indexWhere((actualPosition) {
+        final actualQuantity = (actualPosition['quantity'] as num?)?.toDouble();
+        return _positionAssortmentHref(actualPosition) == expectedHref &&
+            actualQuantity != null &&
+            (actualQuantity - expectedQuantity).abs() < 0.000001;
+      });
+      if (matchIndex < 0) return false;
+      remaining.removeAt(matchIndex);
+    }
+    return remaining.isEmpty;
+  }
+
   /// Completes legacy pending deletions locally and retires old remote-delete
   /// journals without replaying their destructive requests.
   Future<int> resumePendingRemoteOperations() async {
