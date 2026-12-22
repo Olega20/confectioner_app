@@ -949,10 +949,11 @@ void main() {
     final remainingJournals = await repository.getPendingRemoteOperationJournals();
     expect(remainingJournals, hasLength(1));
     expect(remainingJournals.single['operation'], 'sync_document');
-    // Local deletion does not acquire, release, or wait for the sync lease.
+    // The record-scoped lease is removed by the record's FK cascade.
+    // The global sync lease (when used by the sender) remains independent.
     expect(
       await repository.renewSyncLock(recordId, 'active-sync-test'),
-      isTrue,
+      isFalse,
     );
     await repository.releaseSyncLock(recordId, 'active-sync-test');
   });
@@ -990,9 +991,10 @@ void main() {
     await repository.deleteRecordItemLocally(itemId, recordId);
 
     expect(await repository.getRecordById(recordId), isNull);
+    // Deleting the parent record cascades its scoped lease as well.
     expect(
       await repository.renewSyncLock(recordId, 'delete-during-sync'),
-      isTrue,
+      isFalse,
     );
     await repository.releaseSyncLock(recordId, 'delete-during-sync');
   });
