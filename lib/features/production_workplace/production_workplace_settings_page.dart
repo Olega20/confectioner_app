@@ -10,6 +10,7 @@ import 'production_remote_journal_diagnostics_page.dart';
 
 import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
+import 'production_workplace_sync_service.dart';
 import 'production_workplace_settings_service.dart';
 import 'production_workplace_notifications.dart';
 import 'production_settings_file_transfer_service.dart';
@@ -523,6 +524,48 @@ class _ProductionWorkplaceSettingsPageState
 
   Future<void> _clearAllLocalWorkRecords() async {
     if (_saving) return;
+
+    if (ProductionWorkplaceSyncService.isAnySyncInProgress) {
+      final cancelConfirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Отправка выполняется'),
+          content: const Text(
+            'Сейчас выполняется отправка в МойСклад. '
+            'Если продолжить, приложение остановит дальнейшие действия '
+            'после завершения текущего запроса и дождётся освобождения блокировок. '
+            'Уже принятый МойСкладом запрос отменить задним числом нельзя.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Не отменять'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Отменить отправку'),
+            ),
+          ],
+        ),
+      );
+      if (cancelConfirmed != true || !mounted) return;
+
+      setState(() => _saving = true);
+      try {
+        await ProductionWorkplaceSyncService.cancelActiveSyncAndWait();
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Не удалось остановить отправку: $error')),
+          );
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+    }
+
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -554,6 +597,11 @@ class _ProductionWorkplaceSettingsPageState
 
     setState(() => _saving = true);
     try {
+      // Close the race where a send started while the confirmation dialog
+      // was open. Never delete records underneath a live sync operation.
+      if (ProductionWorkplaceSyncService.isAnySyncInProgress) {
+        await ProductionWorkplaceSyncService.cancelActiveSyncAndWait();
+      }
       final deletedCount = await _repository.clearAllLocalWorkRecords();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
