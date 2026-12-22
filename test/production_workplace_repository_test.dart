@@ -737,45 +737,11 @@ void main() {
     expect(counts['pending_reports'], 0);
   });
 
-  test('record deletion cannot start while a sync lease is active', () async {
+  test('local record deletion ignores sync leases and remote document links', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-10-27',
       recordType: 'writeoff',
-      title: 'Запись в синхронизации',
-      employeeName: 'Тест',
-      employeeRole: 'Кондитер',
-      items: const [
-        {'item_name': 'Сахар', 'quantity': 1, 'quantity_unit': 'кг'},
-      ],
-    );
-    final acquired = await repository.tryAcquireSyncLock(
-      recordId,
-      ownerToken: 'active-sync-test',
-    );
-    expect(acquired, isTrue);
-
-    await expectLater(
-      repository.beginRecordDeletion(recordId),
-      throwsStateError,
-    );
-    expect(
-      (await repository.getRecordById(recordId))?['deletion_state'],
-      'active',
-    );
-
-    await repository.releaseSyncLock(recordId, 'active-sync-test');
-    await repository.beginRecordDeletion(recordId);
-    expect(
-      (await repository.getRecordById(recordId))?['deletion_state'],
-      'pending',
-    );
-  });
-
-  test('remote-linked records cannot be deleted locally before remote confirmation', () async {
-    final recordId = await repository.createRecord(
-      workDate: '2026-10-27',
-      recordType: 'writeoff',
-      title: 'Списание с удалённым документом',
+      title: 'Локальное удаление',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
       items: const [
@@ -784,50 +750,43 @@ void main() {
           'item_name': 'Сахар',
           'quantity': 2,
           'quantity_unit': 'кг',
-          'moysklad_document_id': 'remote-loss-1',
+          'moysklad_document_id': 'already-confirmed-loss',
           'sync_status': 'synced',
         },
       ],
     );
+    final item = ((await repository.getRecordById(recordId))!['items'] as List)
+        .single as Map;
+    final itemId = item['id'] as int;
+    await repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: itemId,
+      operation: const {
+        'operation': 'delete_item_document',
+        'document_id': 'already-confirmed-loss',
+        'phase': 'requested',
+      },
+    );
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'active-sync-test',
+      ),
+      isTrue,
+    );
 
-    await expectLater(
-      repository.deleteRecordLocally(recordId),
-      throwsStateError,
-    );
-    final preserved = await repository.getRecordById(recordId);
-    expect(preserved, isNotNull);
-    final saved = preserved!;
-    expect(
-      (saved['items'] as List).single['moysklad_document_id'],
-      'remote-loss-1',
-    );
-    final itemId = (saved['items'] as List).single['id'] as int;
-    await expectLater(
-      repository.deleteRecordItemLocally(itemId, recordId),
-      throwsStateError,
-    );
-    expect(await repository.getRecordById(recordId), isNotNull);
-
-    await repository.beginRecordDeletion(recordId);
-    expect(
-      (await repository.getRecordById(recordId))?['deletion_state'],
-      'pending',
-    );
-    // Simulate process death after the intent is persisted but before all
-    // remote requests are confirmed: local data must remain protected.
-    await expectLater(
-      repository.deleteRecordLocally(recordId),
-      throwsStateError,
-    );
-    expect(await repository.getRecordById(recordId), isNotNull);
-    await repository.completeRecordDeletion(recordId);
-    expect(
-      (await repository.getRecordById(recordId))?['deletion_state'],
-      'remote_deleted',
-    );
     await repository.deleteRecordLocally(recordId);
+
     expect(await repository.getRecordById(recordId), isNull);
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+    // Local deletion does not acquire, release, or wait for the sync lease.
+    expect(
+      await repository.renewSyncLock(recordId, 'active-sync-test'),
+      isTrue,
+    );
+    await repository.releaseSyncLock(recordId, 'active-sync-test');
   });
+
 
   test('items cannot be changed after record deletion has started', () async {
     final recordId = await repository.createRecord(
