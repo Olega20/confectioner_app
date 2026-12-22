@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cross_file/cross_file.dart';
@@ -102,7 +101,6 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
       if (boundary == null || !boundary.attached) {
         throw StateError('Не удалось получить изображение экрана.');
       }
-      final screenSize = boundary.size;
       final pixelRatio = MediaQuery.devicePixelRatioOf(context);
       fullImage = await boundary.toImage(pixelRatio: pixelRatio);
 
@@ -351,15 +349,17 @@ class _DiagnosticSelectionPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final dim = Paint()..color = const Color(0x55000000);
-    canvas.drawRect(Offset.zero & size, dim);
     final rect = selection;
-    if (rect == null) return;
-    final clear = Paint()..blendMode = BlendMode.clear;
-    canvas.saveLayer(Offset.zero & size, Paint());
-    canvas.drawRect(Offset.zero & size, dim);
-    canvas.drawRect(rect, clear);
-    canvas.restore();
+    final dim = Paint()..color = const Color(0x55000000);
+    if (rect == null) {
+      canvas.drawRect(Offset.zero & size, dim);
+      return;
+    }
+    final outsideSelection = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRect(rect);
+    canvas.drawPath(outsideSelection, dim);
     final border = Paint()
       ..color = const Color(0xFF42A5F5)
       ..style = PaintingStyle.stroke
