@@ -99,13 +99,16 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         item['item_name']?.toString() ??
         item['moysklad_plan_name']?.toString() ??
         'позицию';
+    final syncWasActive = ProductionWorkplaceSyncService.isAnySyncInProgress;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить позицию?'),
+        title: Text(syncWasActive ? 'Отправка выполняется, отменить?' : 'Удалить позицию?'),
         content: Text(
-          'Будет удалена только «$name». Остальные позиции записи сохранятся. '
-          'Если позиция уже отправлена, связанная запись также будет удалена.',
+          syncWasActive
+              ? 'Сейчас выполняется отправка в МойСклад. При согласии приложение остановит дальнейшие действия после завершения уже отправленного HTTP-запроса и дождётся освобождения блокировок. Уже принятый запрос нельзя отменить на стороне сервера.\n\n'
+                    'Будет удалена только локальная позиция «$name». Документ в МойСклад останется без изменений.'
+              : 'Будет удалена только локальная позиция «$name». Остальные позиции записи сохранятся. Документы МойСклад останутся без изменений.',
         ),
         actions: [
           TextButton(
@@ -114,7 +117,7 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Удалить'),
+            child: Text(syncWasActive ? 'Остановить и удалить локально' : 'Удалить'),
           ),
         ],
       ),
@@ -123,6 +126,9 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
     setState(() => _saving = true);
     try {
       final recordId = widget.record['id'] as int;
+      if (syncWasActive) {
+        await ProductionWorkplaceSyncService.cancelActiveSyncAndWait();
+      }
       await _syncService.deleteRecordItemDocument(
         recordId: recordId,
         item: item,
