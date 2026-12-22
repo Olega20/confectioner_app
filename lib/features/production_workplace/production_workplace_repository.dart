@@ -497,6 +497,61 @@ class ProductionWorkplaceRepository {
 
   /// Removes a production entry and its local report history only.
   /// This intentionally does not delete documents already created in MoySklad.
+  /// Detaches documents that were already confirmed in MoySklad.
+  ///
+  /// The local work keeps its synced/pending state, but no longer stores a
+  /// remote document reference. Edited confirmed items receive fresh
+  /// correlation UUIDs so a later explicit send creates a new document rather
+  /// than updating the previously confirmed one.
+  Future<void> detachConfirmedMoySkladDocuments() async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final editedWriteoffRecords = await txn.rawQuery(
+        "SELECT DISTINCT record_id FROM production_record_items "
+        "WHERE item_type = 'writeoff' AND sync_status = 'pending_update' "
+        "AND moysklad_document_id IS NOT NULL "
+        "AND TRIM(moysklad_document_id) != ''",
+      );
+      for (final row in editedWriteoffRecords) {
+        final recordId = row['record_id'];
+        if (recordId is int) {
+          await txn.update(
+            'production_records',
+            {'sync_uuid': _newSyncUuid()},
+            where: 'id = ?',
+            whereArgs: [recordId],
+          );
+        }
+      }
+
+      final linkedItems = await txn.query(
+        'production_record_items',
+        columns: ['id', 'record_id', 'item_type', 'sync_status', 'moysklad_document_id'],
+        where: "sync_status IN ('synced', 'pending_update') "
+            "AND moysklad_document_id IS NOT NULL "
+            "AND TRIM(moysklad_document_id) != ''",
+      );
+      for (final item in linkedItems) {
+        final itemId = item['id'];
+        if (itemId is! int) continue;
+        final values = <String, Object?>{
+          'moysklad_document_id': null,
+          'moysklad_document_href': null,
+        };
+        if (item['sync_status'] == 'pending_update' &&
+            item['item_type'] != 'writeoff') {
+          values['sync_uuid'] = _newSyncUuid();
+        }
+        await txn.update(
+          'production_record_items',
+          values,
+          where: 'id = ?',
+          whereArgs: [itemId],
+        );
+      }
+    });
+  }
+
   /// Deletes only local calendar data. A confirmed MoySklad document is
   /// independent from its source record and is never mutated by local cleanup.
   /// This intentionally does not acquire or inspect sync leases: the user's
