@@ -961,7 +961,7 @@ class ProductionWorkplaceSyncService {
           final itemId = entry['itemId'] as int;
           final documentId = entry['documentId'] as String;
           try {
-            final document = await _ensureDocumentPosted(
+            await _ensureDocumentPosted(
               itemType: _text(item['item_type']),
               documentId: documentId,
               document: Map<String, dynamic>.from(entry['document'] as Map),
@@ -1328,7 +1328,7 @@ class ProductionWorkplaceSyncService {
             final itemIds = entry['itemIds'] as Set<int>;
             final documentId = entry['documentId'] as String;
             try {
-              final document = await _ensureDocumentPosted(
+              await _ensureDocumentPosted(
                 itemType: 'writeoff',
                 documentId: documentId,
                 document: Map<String, dynamic>.from(entry['document'] as Map),
