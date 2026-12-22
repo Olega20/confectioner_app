@@ -982,7 +982,7 @@ class ProductionWorkplaceRepository {
     await db.transaction((txn) async {
       final itemRows = await txn.query(
         'production_record_items',
-        columns: ['record_id'],
+        columns: ['record_id', 'sync_status', 'item_type'],
         where: 'id = ?',
         whereArgs: [itemId],
         limit: 1,
@@ -995,9 +995,15 @@ class ProductionWorkplaceRepository {
         itemId: itemId,
         nextStatus: syncStatus,
       );
+      final wasConfirmed = itemRows.isNotEmpty &&
+          itemRows.single['sync_status'] == 'synced';
+      final isWriteoff = itemRows.isNotEmpty &&
+          itemRows.single['item_type'] == 'writeoff';
       await txn.update(
         'production_record_items',
         {
+          if (wasConfirmed && syncStatus == 'pending_update' && !isWriteoff)
+            'sync_uuid': _newSyncUuid(),
           'quantity': quantity,
           'quantity_unit': quantityUnit,
           'config_json': jsonEncode(config),
@@ -1009,6 +1015,14 @@ class ProductionWorkplaceRepository {
       );
       if (itemRows.isNotEmpty) {
         final recordId = itemRows.single['record_id'];
+        if (wasConfirmed && syncStatus == 'pending_update' && isWriteoff) {
+          await txn.update(
+            'production_records',
+            {'sync_uuid': _newSyncUuid()},
+            where: 'id = ?',
+            whereArgs: [recordId],
+          );
+        }
         final records = await txn.query(
           'production_records',
           columns: ['report_status'],
