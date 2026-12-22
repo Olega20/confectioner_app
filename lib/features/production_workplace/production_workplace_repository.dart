@@ -940,15 +940,13 @@ class ProductionWorkplaceRepository {
         itemId: itemId,
         nextStatus: syncStatus,
       );
-      final wasConfirmed = itemRows.isNotEmpty &&
-          itemRows.single['sync_status'] == 'synced';
-      final isWriteoff = itemRows.isNotEmpty &&
-          itemRows.single['item_type'] == 'writeoff';
+      // Keep immutable correlation UUIDs when editing confirmed work.
+      // The remote document's externalCode is the stable proof of ownership;
+      // rotating either UUID here makes the next sync mistake that document
+      // for an unrelated one and create a duplicate.
       await txn.update(
         'production_record_items',
         {
-          if (wasConfirmed && syncStatus == 'pending_update' && !isWriteoff)
-            'sync_uuid': _newSyncUuid(),
           'quantity': quantity,
           'quantity_unit': quantityUnit,
           'config_json': jsonEncode(config),
@@ -960,14 +958,6 @@ class ProductionWorkplaceRepository {
       );
       if (itemRows.isNotEmpty) {
         final recordId = itemRows.single['record_id'];
-        if (wasConfirmed && syncStatus == 'pending_update' && isWriteoff) {
-          await txn.update(
-            'production_records',
-            {'sync_uuid': _newSyncUuid()},
-            where: 'id = ?',
-            whereArgs: [recordId],
-          );
-        }
         final records = await txn.query(
           'production_records',
           columns: ['report_status'],
