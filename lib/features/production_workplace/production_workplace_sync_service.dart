@@ -1947,7 +1947,6 @@ class ProductionWorkplaceSyncService {
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
               status: 'synced',
-              clearDocumentLink: true,
             );
             await _clearSyncOperationJournal(recordId, [itemId]);
             sentCount++;
