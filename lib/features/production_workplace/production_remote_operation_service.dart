@@ -62,26 +62,31 @@ class ProductionRemoteOperationService {
       }
 
       if (operation['operation'] != 'sync_document') continue;
-      if (await _repository.getRecordById(recordId) != null) continue;
+      final record = await _repository.getRecordById(recordId);
+      final localItems = (record?['items'] as List? ?? const [])
+          .whereType<Map>()
+          .toList();
+      final localItemStillExists = localItems.any(
+        (item) => item['id'] == itemId,
+      );
+      if (localItemStillExists) continue;
 
-      // A local record may be deleted while a create request is still
-      // awaiting a definitive response. Retain its journal until a later
-      // read-only lookup proves whether MoySklad created the document.
+      // A row can be deleted while its parent calendar record remains. Recover
+      // orphaned journals by item identity, not only by parent-record absence.
+      // Never replay a remote mutation from this recovery path.
       final action = _text(operation['action']);
-      if (action == 'update') {
-        await _repository.clearRemoteOperationJournal(
-          recordId: recordId,
-          itemId: itemId,
-        );
-        continue;
-      }
-      if (action != 'create') continue;
+      if (action != 'create' && action != 'update') continue;
 
       final externalCode = _text(operation['external_code']);
       final itemType = _text(operation['item_type']);
       if (externalCode.isEmpty || itemType.isEmpty) continue;
       try {
-        final document = itemType == 'writeoff'
+        final documentId = _text(operation['document_id']);
+        final document = documentId.isNotEmpty
+            ? (itemType == 'writeoff'
+                  ? await _api.getLoss(documentId)
+                  : await _api.getProcessing(documentId))
+            : itemType == 'writeoff'
             ? await _api.findLossByExternalCode(externalCode)
             : await _api.findProcessingByExternalCode(externalCode);
         if (document == null ||
@@ -89,12 +94,33 @@ class ProductionRemoteOperationService {
             _documentId(document).isEmpty) {
           continue;
         }
+
+        // For write-offs, the externalCode alone is not sufficient proof:
+        // verify the exact assortment/quantity multiset from the durable
+        // payload snapshot before retiring the orphan journal.
+        if (itemType == 'writeoff') {
+          final payload = operation['payload_snapshot'];
+          final expectedPositions = payload is Map
+              ? (payload['positions'] as List? ?? const [])
+                    .whereType<Map>()
+                    .map((position) => Map<String, dynamic>.from(position))
+                    .toList()
+              : <Map<String, dynamic>>[];
+          if (expectedPositions.isEmpty ||
+              !_lossPositionsMatch(
+                await _api.getLossPositions(_documentId(document)),
+                expectedPositions,
+              )) {
+            continue;
+          }
+        }
+
         await _repository.clearRemoteOperationJournal(
           recordId: recordId,
           itemId: itemId,
         );
       } catch (error) {
-        debugPrint('Orphaned create confirmation is still pending: $error');
+        debugPrint('Orphaned remote operation confirmation is still pending: $error');
       }
     }
     return completed;
