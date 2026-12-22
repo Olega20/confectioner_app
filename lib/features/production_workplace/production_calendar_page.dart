@@ -292,24 +292,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
   Future<void> _deleteRecordLocally(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
-    if (recordId == null || _syncingRecordIds.contains(recordId)) return;
-    final items = (record['items'] as List? ?? const [])
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-    final hasLinkedDocuments = items.any(
-      (item) =>
-          (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
-    );
+    if (recordId == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Удалить запись?'),
-        content: Text(
-          hasLinkedDocuments
-              ? 'Запись и связанные данные будут удалены. '
-                    'Уже проведённые операции сначала будут отменены.'
-              : 'Запись и её локальные отчёты будут удалены из приложения.',
+        title: const Text('Удалить локальную запись?'),
+        content: const Text(
+          'Будут удалены запись календаря, её позиции и локальные отчёты. '
+          'Документы, уже созданные и подтверждённые в МойСклад, останутся там '
+          'без изменений. Удаление не отправляет запросы в МойСклад.',
         ),
         actions: [
           TextButton(
@@ -318,32 +309,26 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Удалить'),
+            child: const Text('Удалить локально'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _syncingRecordIds.add(recordId));
     try {
-      await _syncService.deleteRecordDocuments(recordId);
       await _repository.deleteRecordLocally(recordId);
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Запись и связанные документы удалены.')),
+        const SnackBar(content: Text('Локальная запись удалена. МойСклад не изменён.')),
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Не удалось полностью удалить запись. Локальная запись сохранена: $error',
-          ),
+          content: Text('Не удалось удалить локальную запись: $error'),
         ),
       );
-    } finally {
-      if (mounted) setState(() => _syncingRecordIds.remove(recordId));
     }
   }
 
