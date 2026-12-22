@@ -477,6 +477,9 @@ class ProductionWorkplaceSyncService {
     var heartbeatRunning = false;
 
     void ensureLeaseOwnership() {
+      if (_cancelRequested) {
+        throw StateError('Отправка остановлена по запросу пользователя.');
+      }
       if (lockLeaseLost) {
         throw StateError(
           'Блокировка синхронизации потеряна. Новые изменения в МойСклад остановлены.',
