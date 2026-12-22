@@ -497,33 +497,37 @@ class ProductionWorkplaceRepository {
 
   /// Removes a production entry and its local report history only.
   /// This intentionally does not delete documents already created in MoySklad.
+  /// Deletes only local calendar data. A confirmed MoySklad document is
+  /// independent from its source record and is never mutated by local cleanup.
+  /// This intentionally does not acquire or inspect sync leases: the user's
+  /// explicit confirmation is the boundary for deleting the local record.
   Future<void> deleteRecordLocally(int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
       final recordRows = await txn.query(
         'production_records',
-        columns: ['deletion_state'],
+        columns: ['id'],
         where: 'id = ?',
         whereArgs: [recordId],
         limit: 1,
       );
       if (recordRows.isEmpty) return;
-      await _assertRecordNotSyncing(txn, recordId);
-      final linkedItems = await txn.query(
+
+      final items = await txn.query(
         'production_record_items',
-        columns: ['moysklad_document_id'],
+        columns: ['id'],
         where: 'record_id = ?',
         whereArgs: [recordId],
       );
-      final hasRemoteLinks = linkedItems.any(
-        (item) =>
-            (item['moysklad_document_id']?.toString().trim() ?? '').isNotEmpty,
-      );
-      if (hasRemoteLinks &&
-          recordRows.single['deletion_state'] != 'remote_deleted') {
-        throw StateError(
-          'Нельзя удалить локальную запись до подтверждения удаления документов МойСклад.',
-        );
+      for (final item in items) {
+        final itemId = item['id'];
+        if (itemId is int) {
+          await txn.delete(
+            'app_settings',
+            where: 'setting_key = ?',
+            whereArgs: [remoteOperationJournalKey(recordId, itemId)],
+          );
+        }
       }
       await txn.delete(
         'production_reports',
