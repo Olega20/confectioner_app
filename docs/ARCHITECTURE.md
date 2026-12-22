@@ -148,3 +148,8 @@ the legacy key unchanged so recovery cannot lose an older remote document.
 - `file_picker` обновлён до 11.0.3 (исправление path traversal); вызовы переведены на статический API v11.
 - `flutter_secure_storage` обновлён до ветки 10.x. `migrateOnAlgorithmChange: true` включает переход со старого алгоритма v9; deprecated `encryptedSharedPreferences` удалён, поскольку в v10 он игнорируется и будет удалён в v11. Не обновлять сразу до v11: сначала выпустить и запустить приложение на v10, чтобы завершилась миграция существующего токена.
 - Lockfile пересобран из актуального pubspec и проверяется в CI с `--enforce-lockfile`.
+
+
+## First diagnostic-mode prototype
+
+A globally available diagnostic-mode affordance lets the user draw a rectangle over a problematic screen region. The first prototype exports two shareable files: a cropped PNG of only the selected app area and a compact `confectioner_diagnostic_v1` JSON report. The report includes selection coordinates, up to 80 intersecting Flutter widget runtime types and bounds, app/build metadata, and aggregate local sync counters. It deliberately excludes raw database contents, credentials, widget state values, and raw logs. `APP_VERSION` and `APP_GIT_COMMIT` are optional compile-time defines; the current defaults are the package version and `not_embedded`. Source file/line mapping, recent structured logs, active task/process details, and richer state adapters are later iterations, not claimed capabilities of this prototype. The Android/system share sheet is the user's explicit handoff point; there is no intermediate report preview.
