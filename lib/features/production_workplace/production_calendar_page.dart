@@ -228,9 +228,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       _error = null;
     });
     try {
-      // Legacy confirmed links are detached locally. The calendar never
-      // checks, updates, or deletes the corresponding MoySklad documents.
-      await _repository.detachConfirmedMoySkladDocuments();
       if (_pendingOnly) {
         _records = await _repository.getPendingRecords();
         _historyCursor = null;
