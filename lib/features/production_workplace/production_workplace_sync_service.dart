@@ -140,19 +140,16 @@ class ProductionWorkplaceSyncService {
   late final ProductionRemoteOperationService _remoteOperationService =
       ProductionRemoteOperationService(repository: _repository, api: _api);
 
+  /// Compatibility entry point: item deletion is local-only.
   Future<void> deleteRecordItemDocument({
     required int recordId,
     required Map<String, dynamic> item,
   }) async {
-    if (await _repository.isSyncEmergencyStopped()) {
-      throw StateError(
-        'Все отправки остановлены. Возобнови синхронизацию после проверки.',
-      );
+    final itemId = item['id'];
+    if (itemId is! int) {
+      throw const FormatException('Не удалось определить локальную позицию.');
     }
-    await _remoteOperationService.deleteRecordItemDocument(
-      recordId: recordId,
-      item: item,
-    );
+    await _repository.deleteRecordItemLocally(itemId, recordId);
   }
 
   Future<int> resumePendingRemoteOperations() async {
@@ -160,14 +157,9 @@ class ProductionWorkplaceSyncService {
     return _remoteOperationService.resumePendingRemoteOperations();
   }
 
-  Future<void> deleteRecordDocuments(int recordId) async {
-    if (await _repository.isSyncEmergencyStopped()) {
-      throw StateError(
-        'Все отправки остановлены. Возобнови синхронизацию после проверки.',
-      );
-    }
-    await _remoteOperationService.deleteRecordDocuments(recordId);
-  }
+  /// Compatibility entry point: deleting a calendar record never calls MoySklad.
+  Future<void> deleteRecordDocuments(int recordId) =>
+      _repository.deleteRecordLocally(recordId);
 
   bool _isDeletedDocument(Map<String, dynamic> document) =>
       document['isDeleted'] == true || document['deleted'] == true;
