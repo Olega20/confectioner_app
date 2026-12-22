@@ -164,7 +164,14 @@ void main() {
     final api = MoySkladApiClient(
       databaseHelper: helper,
       tokenReader: () async => 'test-token',
-      transport: ({required method, required uri, required headers, body}) async {
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
         requestCount++;
         return jsonResponse(200, '{"rows":[]}');
       },
@@ -304,9 +311,10 @@ void main() {
       completedItems.map((item) => item['sync_status']),
       everyElement('synced'),
     );
-    expect(completedItems.map((item) => item['moysklad_document_id']).toSet(), {
-      isNull
-    });
+    expect(
+      completedItems.map((item) => item['moysklad_document_id']),
+      everyElement(isNull),
+    );
   });
 
   test('blocks write-off sync when a saved item differs from its immutable snapshot', () async {
