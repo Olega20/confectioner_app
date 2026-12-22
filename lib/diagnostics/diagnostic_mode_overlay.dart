@@ -1,4 +1,7 @@
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -103,7 +106,8 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
         throw StateError('Не удалось получить изображение экрана.');
       }
       final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-      fullImage = await boundary.toImage(pixelRatio: pixelRatio);
+      final capturedFullImage = await boundary.toImage(pixelRatio: pixelRatio);
+      fullImage = capturedFullImage;
 
       final boundaryOrigin = boundary.localToGlobal(Offset.zero);
       final localRect = selectedGlobalRect.shift(-boundaryOrigin);
@@ -113,7 +117,12 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
         localRect.width * pixelRatio,
         localRect.height * pixelRatio,
       ).intersect(
-        Rect.fromLTWH(0, 0, fullImage.width.toDouble(), fullImage.height.toDouble()),
+        Rect.fromLTWH(
+          0,
+          0,
+          capturedFullImage.width.toDouble(),
+          capturedFullImage.height.toDouble(),
+        ),
       );
       if (sourceRect.width < 1 || sourceRect.height < 1) {
         throw StateError('Выделенная область не попала в изображение экрана.');
@@ -124,16 +133,19 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
       canvas.drawImageRect(
-        fullImage,
+        capturedFullImage,
         sourceRect,
         Rect.fromLTWH(0, 0, outputWidth.toDouble(), outputHeight.toDouble()),
         Paint(),
       );
-      croppedImage = await recorder.endRecording().toImage(
+      final capturedCroppedImage = await recorder.endRecording().toImage(
         outputWidth,
         outputHeight,
       );
-      final pngData = await croppedImage.toByteData(format: ui.ImageByteFormat.png);
+      croppedImage = capturedCroppedImage;
+      final pngData = await capturedCroppedImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
       if (pngData == null) throw StateError('Не удалось закодировать скриншот.');
       final screenshotBytes = pngData.buffer.asUint8List();
 
@@ -159,8 +171,8 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
           'width': _round(selectedGlobalRect.width),
           'height': _round(selectedGlobalRect.height),
           'device_pixel_ratio': pixelRatio,
-          'screenshot_width_px': croppedImage.width,
-          'screenshot_height_px': croppedImage.height,
+          'screenshot_width_px': capturedCroppedImage.width,
+          'screenshot_height_px': capturedCroppedImage.height,
         },
         'ui_tree': widgets,
         'application_state': {
