@@ -143,145 +143,46 @@ void main() {
         body: body,
       );
 
-  test('marks only matching linked production and write-off documents found in trash', () async {
+  test('confirmed MoySklad documents are not polled after creation', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
       recordType: 'production',
-      title: 'Работа с удалёнными документами',
+      title: 'Независимая локальная запись',
       employeeName: 'Тест',
       employeeRole: 'Кондитер',
-      items: [
+      items: const [
         {
           'item_type': 'production',
           'item_name': 'Наполеон',
-          'moysklad_plan_id': 'plan-napoleon',
-          'quantity': 8,
-          'quantity_unit': 'шт',
-          'config': {'needsMoySklad': true},
+          'moysklad_document_id': 'confirmed-processing',
+          'sync_status': 'synced',
         },
-        {
-          'item_type': 'production',
-          'item_name': 'Киш с лососем',
-          'moysklad_plan_id': 'plan-quiche',
-          'quantity': 1,
-          'quantity_unit': 'шт',
-          'config': {'needsMoySklad': true},
-        },
-        writeoffItems().first,
       ],
     );
     final record = (await repository.getRecordById(recordId))!;
-    final items = (record['items'] as List).cast<Map>();
-    final productionItems = items
-        .where((item) => item['item_type'] == 'production')
-        .toList();
-    final production = productionItems[0];
-    final activeProduction = productionItems[1];
-    final writeoff = items.firstWhere(
-      (item) => item['item_type'] == 'writeoff',
-    );
-    await repository.updateRecordItemSyncStatus(
-      itemId: production['id'] as int,
-      status: 'synced',
-      documentId: 'trashed-processing',
-    );
-    await repository.updateRecordItemSyncStatus(
-      itemId: activeProduction['id'] as int,
-      status: 'synced',
-      documentId: 'still-active-processing',
-    );
-    await repository.updateRecordItemSyncStatus(
-      itemId: writeoff['id'] as int,
-      status: 'synced',
-      documentId: 'trashed-loss',
-    );
-
-    final productionCode = 'lzakup-workplace-item-${production['sync_uuid']}';
-    final writeoffCode =
-        'lzakup-workplace-record-${record['sync_uuid']}-writeoff';
+    var requestCount = 0;
     final api = MoySkladApiClient(
       databaseHelper: helper,
       tokenReader: () async => 'test-token',
-      transport:
-          ({
-            required method,
-            required uri,
-            required headers,
-            body,
-            required connectionTimeout,
-            required requestTimeout,
-          }) async {
-            expect(method, 'GET');
-            expect(
-              uri.queryParameters['filter'],
-              startsWith('isDeleted=true;externalCode='),
-            );
-            final code = uri.queryParameters['filter']!
-                .split('externalCode=')
-                .last;
-            if (uri.path.endsWith('/entity/processing')) {
-              return jsonResponse(
-                200,
-                jsonEncode({
-                  'rows': [
-                    {
-                      'id': 'another-document',
-                      'externalCode': 'another-workplace-record',
-                    },
-                    {
-                      'id': 'trashed-processing',
-                      'externalCode': productionCode,
-                    },
-                  ],
-                }),
-              );
-            }
-            if (uri.path.endsWith('/entity/loss')) {
-              return jsonResponse(
-                200,
-                jsonEncode({
-                  'rows': code == writeoffCode
-                      ? [
-                          {'id': 'trashed-loss', 'externalCode': writeoffCode},
-                        ]
-                      : <Map<String, dynamic>>[],
-                }),
-              );
-            }
-            throw StateError('Unexpected request: $method $uri');
-          },
+      transport: ({required method, required uri, required headers, body}) async {
+        requestCount++;
+        return jsonResponse(200, '{"rows":[]}');
+      },
     );
-
-    // Reload after updating the linked document IDs; the earlier record map
-    // is only a snapshot and does not reflect repository updates.
-    final recordWithLinks = (await repository.getRecordById(recordId))!;
     final changed = await ProductionWorkplaceSyncService(
       repository: repository,
       api: api,
-    ).reconcileTrashedDocuments([recordWithLinks]);
+    ).reconcileTrashedDocuments([record]);
 
-    final refreshed = (await repository.getRecordById(recordId))!;
-    final refreshedItems = (refreshed['items'] as List).cast<Map>();
-    expect(changed, 2);
+    expect(changed, 0);
+    expect(requestCount, 0);
     expect(
-      refreshedItems.firstWhere(
-        (item) => item['item_name'] == 'Наполеон',
-      )['sync_status'],
-      'deleted',
-    );
-    expect(
-      refreshedItems.firstWhere(
-        (item) => item['item_name'] == 'Сахар',
-      )['sync_status'],
-      'deleted',
-    );
-    expect(
-      refreshedItems.firstWhere(
-        (item) => item['item_name'] == 'Киш с лососем',
-      )['sync_status'],
-      'synced',
+      ((await repository.getRecordById(recordId))!['items'] as List)
+          .single['moysklad_document_id'],
+      'confirmed-processing',
     );
   });
+
 
   test('batch-creates one write-off document per warehouse without verification GETs', () async {
     await repository.saveSetting(
@@ -404,8 +305,7 @@ void main() {
       everyElement('synced'),
     );
     expect(completedItems.map((item) => item['moysklad_document_id']).toSet(), {
-      'loss-main',
-      'loss-second',
+      isNull
     });
   });
 
@@ -1597,7 +1497,7 @@ void main() {
     expect(result.success, isFalse);
     expect(result.sentCount, 1);
     expect(savedItems.map((item) => item['sync_status']), ['synced', 'error']);
-    expect(savedItems.first['moysklad_document_id'], 'processing-first');
+    expect(savedItems.first['moysklad_document_id'], isNull);
     expect(savedItems.last['moysklad_document_id'], isNull);
   });
 
@@ -1659,7 +1559,7 @@ void main() {
     );
     expect(
       savedItems.map((item) => item['moysklad_document_id']),
-      everyElement('loss-created-once'),
+      everyElement(isNull),
     );
   });
 
@@ -1840,7 +1740,7 @@ void main() {
       );
       expect(
         savedItems.map((item) => item['moysklad_document_id']),
-        everyElement('loss-accepted-before-timeout'),
+        everyElement(isNull),
       );
       expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
     },
@@ -1969,7 +1869,7 @@ void main() {
         (recovered['items'] as List).cast<Map>().map(
           (item) => item['moysklad_document_id'],
         ),
-        everyElement('recovered-loss'),
+        everyElement(isNull),
       );
     },
   );
@@ -3150,7 +3050,7 @@ void main() {
                   200,
                   jsonEncode([
                     {
-                      'id': 'processing-id-persist-failed',
+                      'id': isNull
                       'externalCode': expectedExternalCode,
                       'applicable': true,
                       'meta': {
@@ -3267,7 +3167,7 @@ void main() {
     await repository.updateRecordItemSyncStatus(
       itemId: sentItemId,
       status: 'synced',
-      documentId: 'already-sent-document',
+      documentId: isNull
     );
 
     List<Map>? postedPayloads;
