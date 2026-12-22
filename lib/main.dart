@@ -77,11 +77,11 @@ class ConfectionerApp extends StatelessWidget {
         darkMode: themeController.darkMode ?? false,
         accentColor: themeController.accentColor,
       ),
-      home: ProductionWorkplacePage(themeController: themeController),
+      home: DiagnosticModeOverlay(
+        child: ProductionWorkplacePage(themeController: themeController),
+      ),
       builder: (context, child) => ApiConnectionIndicatorOverlay(
-        child: DiagnosticModeOverlay(
-          child: child ?? const SizedBox.shrink(),
-        ),
+        child: child ?? const SizedBox.shrink(),
       ),
     ),
   );
