@@ -5,6 +5,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:confectioner_app/data/database_helper.dart';
 import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
+import 'package:confectioner_app/features/production_workplace/production_remote_operation_service.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 
 void main() {
@@ -122,4 +123,70 @@ void main() {
     expect(item['moysklad_document_id'], 'correct-processing');
     expect(item['sync_status'], 'synced');
   });
+
+  test('recovers an orphaned item journal while its parent record still exists', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-11-12',
+      recordType: 'production',
+      title: 'Частично удалённая запись',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Удаляемая строка', 'quantity': 1},
+        {'item_type': 'manual', 'item_name': 'Оставшаяся строка', 'quantity': 1},
+      ],
+    );
+    final record = (await repository.getRecordById(recordId))!;
+    final items = (record['items'] as List).cast<Map>();
+    final orphanItemId = items.first['id'] as int;
+    const externalCode = 'lzakup-workplace-item-orphan-test';
+    await repository.saveRemoteOperationJournal(
+      recordId: recordId,
+      itemId: orphanItemId,
+      operation: const {
+        'operation': 'sync_document',
+        'action': 'create',
+        'phase': 'request_sent',
+        'item_type': 'production',
+        'external_code': externalCode,
+      },
+    );
+
+    await repository.deleteRecordItemLocally(orphanItemId, recordId);
+    expect(await repository.getRecordById(recordId), isNotNull);
+
+    var remoteMutations = 0;
+    final api = MoySkladApiClient(
+      databaseHelper: helper,
+      tokenReader: () async => 'test-token',
+      transport: ({
+        required method,
+        required uri,
+        required headers,
+        body,
+        required connectionTimeout,
+        required requestTimeout,
+      }) async {
+        if (method == 'GET' && uri.path == '/api/remap/1.2/entity/processing') {
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{"rows":[{"id":"orphan-processing","externalCode":"lzakup-workplace-item-orphan-test"}]}',
+          );
+        }
+        if (method != 'GET') remoteMutations++;
+        throw StateError('Unexpected recovery request: $method $uri');
+      },
+    );
+
+    await ProductionRemoteOperationService(
+      repository: repository,
+      api: api,
+    ).resumePendingRemoteOperations();
+
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+    expect(remoteMutations, 0);
+    expect(await repository.getRecordById(recordId), isNotNull);
+  });
+
 }
