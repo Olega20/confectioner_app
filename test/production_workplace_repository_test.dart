@@ -113,6 +113,38 @@ void main() {
     await repository.releaseGlobalSyncLock('active-cleanup-test');
   });
 
+  test('refuses bulk cleanup while a record-scoped sync lease is active', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-12-22',
+      recordType: 'production',
+      title: 'Активная блокировка записи',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {'item_type': 'production', 'item_name': 'Торт', 'quantity': 1},
+      ],
+    );
+    expect(
+      await repository.tryAcquireSyncLock(
+        recordId,
+        ownerToken: 'active-record-cleanup-test',
+        syncScope: 'production',
+      ),
+      isTrue,
+    );
+
+    await expectLater(
+      repository.clearAllLocalWorkRecords(),
+      throwsA(isA<StateError>()),
+    );
+    expect(await repository.getRecordById(recordId), isNotNull);
+    await repository.releaseSyncLock(
+      recordId,
+      'active-record-cleanup-test',
+      syncScope: 'production',
+    );
+  });
+
   test('blocks new work while a sync lease or unresolved journal exists', () async {
     expect(await repository.hasUnresolvedRemoteSync(), isFalse);
 
