@@ -164,7 +164,6 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         }
       }
       if (changed && mounted) setState(() => _records = visibleLatest);
-      unawaited(_checkTrashedDocuments(visibleLatest));
     } catch (_) {
       // Keep the current calendar if a local refresh fails.
     } finally {
