@@ -1663,7 +1663,11 @@ class ProductionWorkplaceSyncService {
                 groupedPayload['name'] = existingName;
               }
               groupedDocumentMutationAttempted = true;
-              ensureLease();
+              if (existing['applicable'] == true) {
+                ensureLeaseOwnership();
+              } else {
+                ensureLease();
+              }
               document = await _api.updateLoss(
                 documentId: linkedId,
                 payload: groupedPayload,
@@ -2005,7 +2009,11 @@ class ProductionWorkplaceSyncService {
           final existingName = _text(existing['name']);
           if (existingName.isNotEmpty) payload['name'] = existingName;
           documentMutationAttempted = true;
-          ensureLease();
+          if (existing['applicable'] == true) {
+            ensureLeaseOwnership();
+          } else {
+            ensureLease();
+          }
           document = itemType == 'writeoff'
               ? await _api.updateLoss(
                   documentId: linkedDocumentId,
