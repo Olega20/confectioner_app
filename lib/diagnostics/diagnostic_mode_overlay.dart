@@ -274,13 +274,11 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    return RepaintBoundary(
-      key: _captureKey,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          widget.child,
-          if (_selecting)
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(key: _captureKey, child: widget.child),
+        if (_selecting)
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -336,8 +334,7 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
                 child: Center(child: CircularProgressIndicator()),
               ),
             ),
-        ],
-      ),
+      ],
     );
   }
 }
