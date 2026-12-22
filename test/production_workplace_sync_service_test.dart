@@ -1593,7 +1593,7 @@ void main() {
       );
       expect(
         savedItems.map((item) => item['moysklad_document_id']),
-        everyElement(isNull),
+        everyElement('loss-accepted-before-timeout'),
       );
       expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
     },
@@ -1722,7 +1722,7 @@ void main() {
         (recovered['items'] as List).cast<Map>().map(
           (item) => item['moysklad_document_id'],
         ),
-        everyElement(isNull),
+        everyElement('recovered-loss'),
       );
     },
   );
@@ -2075,7 +2075,7 @@ void main() {
       expect(createRequests, 1);
       expect(recoverySearches, 1);
       expect(secondItem['sync_status'], 'synced');
-      expect(secondItem['moysklad_document_id'], isNull);
+      expect(secondItem['moysklad_document_id'], 'processing-id-persist-failed');
       expect(
         await guardedRepository.getPendingRemoteOperationJournals(),
         isEmpty,
@@ -2190,6 +2190,10 @@ void main() {
     expect(
       refreshedItems.firstWhere((item) => item['id'] == failedItemId)['sync_status'],
       'synced',
+    );
+    expect(
+      refreshedItems.firstWhere((item) => item['id'] == failedItemId)['moysklad_document_id'],
+      'retried-processing',
     );
   });
 
