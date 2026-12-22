@@ -430,19 +430,58 @@ class ProductionRemoteOperationService {
 
     final journals = await _repository.getPendingRemoteOperationJournals();
     for (final operation in journals) {
-      if (operation['invalid'] == true ||
-          operation['operation'] != 'delete_item_document') {
-        continue;
-      }
+      if (operation['invalid'] == true) continue;
       final recordId = operation['record_id'];
       final itemId = operation['item_id'];
       if (recordId is! int || itemId is! int) continue;
-      // The old journal represented a request to mutate MoySklad. That
-      // relationship is retired; discard the intent without replaying it.
-      await _repository.clearRemoteOperationJournal(
-        recordId: recordId,
-        itemId: itemId,
-      );
+
+      if (operation['operation'] == 'delete_item_document') {
+        // The old journal represented a request to mutate MoySklad. That
+        // relationship is retired; discard the intent without replaying it.
+        await _repository.clearRemoteOperationJournal(
+          recordId: recordId,
+          itemId: itemId,
+        );
+        continue;
+      }
+
+      if (operation['operation'] != 'sync_document') continue;
+      final record = await _repository.getRecordById(recordId);
+      if (record != null) continue;
+
+      // A user may delete a local record while its create request is still
+      // awaiting a definitive response. Keep that request's journal until a
+      // later startup check proves whether MoySklad created the document.
+      final action = _text(operation['action']);
+      if (action == 'update') {
+        await _repository.clearRemoteOperationJournal(
+          recordId: recordId,
+          itemId: itemId,
+        );
+        continue;
+      }
+      if (action != 'create') continue;
+      final externalCode = _text(operation['external_code']);
+      final itemType = _text(operation['item_type']);
+      if (externalCode.isEmpty || itemType.isEmpty) continue;
+      try {
+        final document = itemType == 'writeoff'
+            ? await _api.findLossByExternalCode(externalCode)
+            : await _api.findProcessingByExternalCode(externalCode);
+        if (document == null ||
+            _text(document['externalCode']) != externalCode ||
+            _documentId(document).isEmpty) {
+          continue;
+        }
+        // Existence is now confirmed. Do not retain a local-to-remote link
+        // and never mutate the independently created document.
+        await _repository.clearRemoteOperationJournal(
+          recordId: recordId,
+          itemId: itemId,
+        );
+      } catch (error) {
+        debugPrint('Orphaned create confirmation is still pending: $error');
+      }
     }
     return completed;
   }
