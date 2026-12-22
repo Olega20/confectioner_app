@@ -24,6 +24,94 @@ void main() {
     await helper.close();
   });
 
+  test('clears all local work without touching templates or unrelated settings', () async {
+    Future<int> createWork(String title) => repository.createRecord(
+      workDate: '2026-12-22',
+      recordType: 'production',
+      title: title,
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: [
+        {
+          'item_type': 'production',
+          'item_name': title,
+          'quantity': 1,
+          'quantity_unit': 'шт',
+        },
+      ],
+    );
+
+    final firstId = await createWork('Первая работа');
+    final secondId = await createWork('Вторая работа');
+    final first = (await repository.getRecordById(firstId))!;
+    final firstItem = (first['items'] as List).single as Map;
+    await repository.saveReport(
+      recordId: firstId,
+      channel: 'share',
+      recipient: '',
+      messageText: 'Локальный отчёт',
+    );
+    await repository.saveRemoteOperationJournal(
+      recordId: firstId,
+      itemId: firstItem['id'] as int,
+      operation: const {
+        'operation': 'sync_document',
+        'action': 'create',
+        'phase': 'request_sent',
+      },
+    );
+    final templateId = await repository.saveTemplate(
+      name: 'Шаблон остаётся',
+      templateType: 'production',
+      items: const [
+        {
+          'item_type': 'production',
+          'item_name': 'Наполеон',
+          'quantity_multiplier': 1,
+          'default_quantity': 1,
+          'quantity_unit': 'шт',
+        },
+      ],
+    );
+    await repository.saveSetting('unrelated_setting', 'keep-me');
+
+    final deletedCount = await repository.clearAllLocalWorkRecords();
+
+    expect(deletedCount, 2);
+    expect(await repository.getRecordsPage(), isEmpty);
+    expect(await repository.getPendingRemoteOperationJournals(), isEmpty);
+    expect(await repository.getTemplates(), hasLength(1));
+    expect((await repository.getTemplates()).single['id'], templateId);
+    expect(await repository.loadSetting('unrelated_setting'), 'keep-me');
+  });
+
+  test('refuses bulk local cleanup while a remote sync lease is active', () async {
+    final recordId = await repository.createRecord(
+      workDate: '2026-12-22',
+      recordType: 'production',
+      title: 'Не удалять во время отправки',
+      employeeName: 'Тест',
+      employeeRole: 'Кондитер',
+      items: const [
+        {
+          'item_type': 'production',
+          'item_name': 'Торт',
+          'quantity': 1,
+          'quantity_unit': 'шт',
+        },
+      ],
+    );
+    expect(await repository.tryAcquireGlobalSyncLock('active-cleanup-test'), isTrue);
+
+    await expectLater(
+      repository.clearAllLocalWorkRecords(),
+      throwsA(isA<StateError>()),
+    );
+    expect(await repository.getRecordById(recordId), isNotNull);
+
+    await repository.releaseGlobalSyncLock('active-cleanup-test');
+  });
+
   test('blocks new work while a sync lease or unresolved journal exists', () async {
     expect(await repository.hasUnresolvedRemoteSync(), isFalse);
 
