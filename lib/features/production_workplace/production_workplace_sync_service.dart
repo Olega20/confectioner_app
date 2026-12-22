@@ -547,7 +547,6 @@ class ProductionWorkplaceSyncService {
           retryable: true,
           queueStopped: true,
         );
-/*REPLACED*/
       }
     } finally {
       lockHeartbeat?.cancel();
