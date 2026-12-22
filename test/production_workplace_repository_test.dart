@@ -43,6 +43,7 @@ void main() {
 
     final firstId = await createWork('Первая работа');
     final secondId = await createWork('Вторая работа');
+    expect(await repository.getRecordById(secondId), isNotNull);
     final first = (await repository.getRecordById(firstId))!;
     final firstItem = (first['items'] as List).single as Map;
     await repository.saveReport(
