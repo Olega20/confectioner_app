@@ -567,6 +567,53 @@ class ProductionWorkplaceRepository {
     });
   }
 
+  /// Permanently clears all local calendar records, items and reports.
+  ///
+  /// This is intentionally local-only: no MoySklad API is called and remote
+  /// documents are never deleted. Record-scoped journals are removed so
+  /// orphaned local sync errors cannot block future work. Templates, settings,
+  /// API diagnostics and MoySklad credentials are preserved.
+  Future<int> clearAllLocalWorkRecords() async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final globalLocks = await txn.query(
+        'production_global_sync_lock',
+        columns: ['acquired_at'],
+        where: 'id = 1',
+        limit: 1,
+      );
+      if (globalLocks.isNotEmpty) {
+        final acquiredAt = DateTime.tryParse(
+          globalLocks.single['acquired_at']?.toString() ?? '',
+        );
+        final isActive = acquiredAt == null ||
+            DateTime.now().toUtc().difference(acquiredAt.toUtc()) <
+                const Duration(minutes: 2);
+        if (isActive) {
+          throw StateError(
+            'Нельзя очистить работы: сейчас выполняется синхронизация. '
+            'Дождитесь её завершения и повторите очистку.',
+          );
+        }
+      }
+
+      final count = Sqflite.firstIntValue(
+            await txn.rawQuery('SELECT COUNT(*) FROM production_records'),
+          ) ??
+          0;
+
+      // Child records, reports and per-record locks are removed by FK cascade.
+      await txn.delete('production_records');
+      await txn.delete(
+        'app_settings',
+        where: "setting_key GLOB 'production_remote_operation_*'",
+      );
+      // A stale global lease must not keep the now-empty local calendar locked.
+      await txn.delete('production_global_sync_lock', where: 'id = 1');
+      return count;
+    });
+  }
+
   /// Removes a single item from the local record without changing MoySklad.
   Future<void> deleteRecordItemLocally(int itemId, int recordId) async {
     final db = await _databaseHelper.database;
