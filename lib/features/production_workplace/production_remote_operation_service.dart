@@ -32,6 +32,40 @@ class ProductionRemoteOperationService {
     return '';
   }
 
+  String _metaHref(Object? value) {
+    if (value is! Map) return '';
+    final meta = value['meta'];
+    if (meta is! Map) return '';
+    return _text(meta['href']);
+  }
+
+  bool _matchesPayloadHeader(
+    Map<String, dynamic> document,
+    Map<String, dynamic> payload,
+  ) {
+    for (final field in const [
+      'organization',
+      'processingPlan',
+      'productsStore',
+      'materialsStore',
+      'store',
+    ]) {
+      if (!payload.containsKey(field)) continue;
+      final expectedHref = _metaHref(payload[field]);
+      final actualHref = _metaHref(document[field]);
+      if (expectedHref.isEmpty || actualHref != expectedHref) return false;
+    }
+    if (payload.containsKey('quantity')) {
+      final expected = (payload['quantity'] as num?)?.toDouble();
+      final actual = (document['quantity'] as num?)?.toDouble();
+      if (expected == null || actual == null ||
+          (actual - expected).abs() >= 0.000001) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   String _positionAssortmentHref(Map<String, dynamic> position) {
     final assortment = position['assortment'];
     if (assortment is! Map) return '';
@@ -125,24 +159,29 @@ class ProductionRemoteOperationService {
           continue;
         }
 
-        // For write-offs, the externalCode alone is not sufficient proof:
-        // verify the exact assortment/quantity multiset from the durable
-        // payload snapshot before retiring the orphan journal.
-        if (itemType == 'writeoff') {
-          final payload = operation['payload_snapshot'];
-          final expectedPositions = payload is Map
-              ? (payload['positions'] as List? ?? const [])
-                    .whereType<Map>()
-                    .map((position) => Map<String, dynamic>.from(position))
-                    .toList()
-              : <Map<String, dynamic>>[];
-          if (expectedPositions.isEmpty ||
-              !_lossPositionsMatch(
-                await _api.getLossPositions(_documentId(document)),
-                expectedPositions,
-              )) {
-            continue;
+        // externalCode proves correlation, while the payload snapshot proves
+        // that the remote document still represents the same business action.
+        final payloadSnapshot = operation['payload_snapshot'];
+        if (payloadSnapshot is Map) {
+          final payload = Map<String, dynamic>.from(payloadSnapshot);
+          if (!_matchesPayloadHeader(document, payload)) continue;
+          if (itemType == 'writeoff') {
+            final expectedPositions = (payload['positions'] as List? ?? const [])
+                .whereType<Map>()
+                .map((position) => Map<String, dynamic>.from(position))
+                .toList();
+            if (expectedPositions.isEmpty ||
+                !_lossPositionsMatch(
+                  await _api.getLossPositions(_documentId(document)),
+                  expectedPositions,
+                )) {
+              continue;
+            }
           }
+        } else if (itemType == 'writeoff') {
+          // Legacy write-off journals without a payload snapshot cannot prove
+          // the remote assortment/quantity mapping. Keep them for manual review.
+          continue;
         }
 
         await _repository.clearRemoteOperationJournal(
