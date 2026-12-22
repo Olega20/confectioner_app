@@ -228,9 +228,12 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
+    return Overlay(
+      initialEntries: [
+        OverlayEntry(
+          builder: (context) => Stack(
+            fit: StackFit.expand,
+            children: [
         widget.child,
         if (_selecting)
           Positioned.fill(
@@ -288,6 +291,9 @@ class _DiagnosticModeOverlayState extends State<DiagnosticModeOverlay> {
               child: Center(child: CircularProgressIndicator()),
             ),
           ),
+            ],
+          ),
+        ),
       ],
     );
   }
