@@ -133,7 +133,6 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         recordId: recordId,
         item: item,
       );
-      await _repository.deleteRecordItemLocally(item['id'] as int, recordId);
       _quantityControllers[index].dispose();
       if (!mounted) return;
       setState(() {
@@ -252,25 +251,8 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
 
     setState(() => _saving = true);
     final recordId = widget.record['id'] as int;
-    final editLockOwner =
-        'record-edit-$recordId-${DateTime.now().microsecondsSinceEpoch}';
-    var editLockAcquired = false;
     try {
-      editLockAcquired = await _repository.tryAcquireSyncLock(
-        recordId,
-        ownerToken: editLockOwner,
-        syncScope: 'all',
-      );
-      if (!editLockAcquired) {
-        throw StateError(
-          'Эта работа сейчас синхронизируется. Дождись завершения и повтори редактирование.',
-        );
-      }
-      await _repository.updateRecord(
-        recordId: recordId,
-        workDate: _dateKey(_workDate),
-        title: title,
-      );
+      final rows = <int, Map<String, dynamic>>{};
       var hasMoySkladItems = false;
       final defaultOrganizationId =
           (await _repository.loadSetting(
@@ -305,32 +287,15 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         }
         final needsMoySklad =
             config['needsMoySklad'] != false && item['item_type'] != 'manual';
-        final hasLinkedDocument =
-            (item['moysklad_document_id']?.toString() ?? '').isNotEmpty;
-        final status = !needsMoySklad
-            ? 'not_required'
-            : hasLinkedDocument
-            ? 'pending_update'
-            : 'local';
         if (needsMoySklad) hasMoySkladItems = true;
-        await _repository.updateRecordItem(
-          itemId: item['id'] as int,
-          quantity: quantities[index],
-          quantityUnit: item['quantity_unit']?.toString() ?? '',
-          config: config,
-          syncStatus: status,
-        );
+        rows[item['id'] as int] = {
+          'quantity': quantities[index],
+          'config_json': jsonEncode(config),
+          'sync_status': needsMoySklad ? 'local' : 'not_required',
+          'sync_error': null,
+        };
       }
-      await _repository.updateRecordSyncStatus(
-        recordId: recordId,
-        status: hasMoySkladItems ? 'pending' : 'not_required',
-      );
-      await _repository.releaseSyncLock(
-        recordId,
-        editLockOwner,
-        syncScope: 'all',
-      );
-      editLockAcquired = false;
+      await _repository.saveCalendarDraft(recordId, _dateKey(_workDate), title, rows);
 
       if (!mounted) return;
       if (hasMoySkladItems) {
@@ -375,15 +340,6 @@ class _ProductionRecordEditPageState extends State<ProductionRecordEditPage> {
         );
       }
     } finally {
-      if (editLockAcquired) {
-        try {
-          await _repository.releaseSyncLock(
-            recordId,
-            editLockOwner,
-            syncScope: 'all',
-          );
-        } catch (_) {}
-      }
       if (mounted) setState(() => _saving = false);
     }
   }

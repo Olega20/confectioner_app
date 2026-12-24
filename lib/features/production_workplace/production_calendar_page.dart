@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'production_workplace_repository.dart';
 import 'production_workplace_notifications.dart';
 import 'production_record_edit_page.dart';
+import 'production_calendar_document_dialog.dart';
 import 'production_calendar_week_strip.dart';
 import 'production_calendar_record_filter.dart';
 import 'production_calendar_status_presenter.dart';
@@ -43,7 +44,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   late final ProductionWorkplaceRepository _repository =
       widget.repository ?? ProductionWorkplaceRepository();
   late final ProductionWorkplaceSyncService _syncService =
-      widget.syncService ?? ProductionWorkplaceSyncService();
+      widget.syncService ?? ProductionWorkplaceSyncService(repository: _repository);
   late final ProductionReportHandoffService _reportHandoff =
       ProductionReportHandoffService(repository: _repository);
   DateTime _selectedDate = DateTime.now();
@@ -695,6 +696,37 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     }
   }
 
+  bool _remoteBusy = false;
+
+  Future<void> _remoteChange(Map<String, dynamic> record, bool delete) async {
+    if (_remoteBusy || !mounted) return;
+    setState(() => _remoteBusy = true);
+    String message;
+    try {
+      final review = await _syncService.calendarDocuments.prepare(record['id'] as int);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final confirmed = await confirmCalendarChange(context, review, delete: delete);
+      if (confirmed != true || !mounted) return;
+      message = await _syncService.changeCalendarDocuments(review, delete: delete);
+    } catch (error) {
+      message = error is FormatException ? error.message : error.toString();
+    } finally {
+      if (mounted) setState(() => _remoteBusy = false);
+    }
+    if (!mounted) return;
+    await _load();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('МойСклад'),
+        scrollable: true,
+        content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть'))],
+      ),
+    );
+  }
+
   Future<void> _showRecord(Map<String, dynamic> record) async {
     final recordId = record['id'] as int?;
     final reports = recordId == null
@@ -713,6 +745,10 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         decodeConfig: _decodeConfig,
         itemSyncText: _itemSyncText,
         itemSyncColor: _itemSyncColor,
+        onRemote: _remoteBusy || _hasActiveSync(record) ? null : (delete) {
+          Navigator.pop(dialogContext);
+          _remoteChange(record, delete);
+        },
         onDeleteReport: (reportId) async {
           if (recordId == null) return;
           await _repository.deleteReport(reportId, recordId);
@@ -780,6 +816,9 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     final deletedItems = filteredRecords.deletedItems;
     return Scaffold(
       appBar: AppBar(
+        bottom: _remoteBusy ? const PreferredSize(
+          preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(),
+        ) : null,
         title: Text(_pendingOnly ? 'Неотправленные задачи' : _listMode ? 'История работ' : 'Календарь цеха'),
         actions: [
           IconButton(
@@ -940,6 +979,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                           }),
                           onSync: () => _syncRecord(record),
                           onSendReport: () => _sendReport(record),
+                          onRemote: _remoteBusy ? null : (delete) => _remoteChange(record, delete),
                           onEdit: () async {
                             final changed = await Navigator.of(context)
                                 .push<bool>(

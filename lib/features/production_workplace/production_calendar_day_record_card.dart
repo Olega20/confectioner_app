@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'production_calendar_documents.dart';
+import 'production_calendar_document_dialog.dart';
 
 import 'production_calendar_quantity_format.dart';
 
@@ -15,10 +17,12 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
     required this.onToggleExpanded,
     required this.onSync,
     required this.onSendReport,
+    this.onRemote,
     required this.onEdit,
     required this.onDelete,
   });
 
+  final ValueChanged<bool>? onRemote;
   final Map<String, dynamic> record;
   final bool highlighted, expanded, syncing;
   final String statusText;
@@ -30,6 +34,11 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
 
   String _itemStatus(Map<String, dynamic> item) {
     switch (item['sync_status']?.toString()) {
+      case 'remote_deleted':
+        return 'Удалено из МС';
+      case 'remote_edit_check':
+      case 'remote_delete_check':
+        return 'Нужна сверка с МС';
       case 'synced':
         return 'Проведено в МойСклад';
       case 'error':
@@ -149,17 +158,20 @@ class ProductionCalendarDayRecordCard extends StatelessWidget {
                     icon: const Icon(Icons.send_outlined, size: 17),
                     label: const Text('Отчёт', style: TextStyle(fontSize: 12)),
                   ),
-                IconButton(
+                if (items.any(CalendarDocuments.hasHistory))
+                  CalendarDocumentMenu(onAction: syncing ? null : onRemote)
+                else
+                  IconButton(
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                  tooltip: 'Редактировать запись и документы МойСклад',
+                  tooltip: 'Изменить черновик',
                   onPressed: syncing ? null : onEdit,
                   icon: const Icon(Icons.edit_outlined),
                 ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                  tooltip: 'Удалить запись и связанные документы',
+                  tooltip: 'Удалить только из календаря',
                   onPressed: syncing ? null : onDelete,
                   icon: const Icon(Icons.delete_outline),
                 ),

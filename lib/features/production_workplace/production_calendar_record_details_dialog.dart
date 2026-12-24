@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'production_calendar_documents.dart';
+import 'production_calendar_document_dialog.dart';
 
 typedef CalendarQuantityFormatter = String Function(Object?, Object?);
 typedef CalendarConfigDecoder = Map<String, dynamic> Function(Object?);
@@ -16,12 +18,14 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
     required this.itemSyncText,
     required this.itemSyncColor,
     required this.onDeleteReport,
+    this.onRemote,
     required this.onEdit,
     required this.onRetryUnsent,
     required this.onRetryItem,
     super.key,
   });
 
+  final ValueChanged<bool>? onRemote;
   final Map<String, dynamic> record;
   final List<Map<String, dynamic>> reports;
   final String statusText;
@@ -59,7 +63,11 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
     final retryableItems = items.where(_canRetry).toList();
 
     return AlertDialog(
-      title: Text(record['title']?.toString() ?? 'Запись'),
+      title: Row(children: [
+        Expanded(child: Text(record['title']?.toString() ?? 'Запись')),
+        if (items.any(CalendarDocuments.hasHistory))
+          CalendarDocumentMenu(onAction: onRemote),
+      ]),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -143,7 +151,8 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('Закрыть'),
         ),
-        OutlinedButton.icon(
+        if (!items.any(CalendarDocuments.hasHistory))
+          OutlinedButton.icon(
           onPressed: onEdit,
           icon: const Icon(Icons.edit_outlined),
           label: const Text('Изменить'),

@@ -886,6 +886,33 @@ class ProductionWorkplaceRepository {
     await _assertRecordNotSyncing(executor, recordId);
   }
 
+  Future<void> saveCalendarDraft(int recordId, String workDate, String title,
+      Map<int, Map<String, dynamic>> rows) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      await _assertRecordEditable(txn, recordId);
+      final current = await txn.query('production_record_items',
+          where: 'record_id = ?', whereArgs: [recordId]);
+      if (current.length != rows.length || current.any((item) =>
+          !rows.containsKey(item['id']) ||
+          (item['moysklad_document_id'] ?? '') != '' ||
+          !const {'local', 'not_required'}.contains(item['sync_status']))) {
+        throw StateError('Запись уже отправлялась. Откройте её заново.');
+      }
+      for (final entry in rows.entries) {
+        await txn.update('production_record_items', entry.value,
+            where: 'id = ? AND record_id = ?', whereArgs: [entry.key, recordId]);
+      }
+      await txn.rawUpdate(
+        'UPDATE production_records SET work_date = ?, title = ?, updated_at = ?, '
+        "report_status = CASE WHEN report_status IN ('prepared','handoff_requested','confirmed_sent') "
+        "THEN 'not_sent' ELSE report_status END, sync_status = ? WHERE id = ?",
+        [workDate, title, _now(), rows.values.any((r) => r['sync_status'] == 'local')
+            ? 'local' : 'not_required', recordId],
+      );
+    });
+  }
+
   Future<void> updateRecord({
     required int recordId,
     required String workDate,
@@ -1145,6 +1172,36 @@ class ProductionWorkplaceRepository {
   /// Rebuilds the parent summary from all child queue states atomically.
   /// Production and write-off workers may finish concurrently; this prevents a
   /// stale summary from one queue overwriting the other queue's latest state.
+  /// Commit a whole remote document (including every grouped loss row)
+  /// under the same lease. This path cannot insert or detach documents.
+  Future<void> saveCalendarDocument({
+    required int recordId,
+    required String owner,
+    required String documentId,
+    required Map<int, Map<String, dynamic>> changes,
+  }) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      final lease = await txn.rawQuery(
+        'SELECT 1 FROM production_sync_locks r, production_global_sync_lock g '
+        "WHERE r.record_id = ? AND r.sync_scope = 'all' "
+        'AND r.owner_token = ? AND g.owner_token = ?',
+        [recordId, owner, owner],
+      );
+      if (lease.isEmpty) throw StateError('Блокировка потеряна.');
+      for (final entry in changes.entries) {
+        final count = await txn.update(
+          'production_record_items', entry.value,
+          where: 'record_id = ? AND id = ? AND moysklad_document_id = ?',
+          whereArgs: [recordId, entry.key, documentId],
+        );
+        if (count != 1) throw StateError('Изменилась связь с документом.');
+      }
+      await txn.update('production_records', {'updated_at': _now()},
+          where: 'id = ?', whereArgs: [recordId]);
+    });
+  }
+
   Future<void> refreshRecordSyncStatus(int recordId) async {
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {

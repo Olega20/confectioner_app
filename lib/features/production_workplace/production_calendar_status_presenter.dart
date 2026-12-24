@@ -8,6 +8,13 @@ class ProductionCalendarStatusPresenter {
     final items = (record['items'] as List? ?? const []);
     final hasDeletedOperations = record['has_deleted_operations'] == true ||
         items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
+    if (items.any((i) => i is Map && const {'remote_edit_check', 'remote_delete_check'}.contains(i['sync_status']))) {
+      return 'Нужна сверка с МС';
+    }
+    if (items.any((i) => i is Map && i['sync_status'] == 'remote_deleted')) {
+      return items.every((i) => i is Map && const {'remote_deleted', 'not_required'}.contains(i['sync_status']))
+          ? 'Удалено из МС' : 'Частично удалено из МС';
+    }
     if (hasDeletedOperations) return 'Не удалось завершить операцию';
     if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) {
       return 'Не отправлено';
@@ -38,6 +45,11 @@ class ProductionCalendarStatusPresenter {
 
   static String itemSyncText(Map<String, dynamic> item) {
     switch (item['sync_status']?.toString()) {
+      case 'remote_deleted':
+        return 'Удалено из МС';
+      case 'remote_edit_check':
+      case 'remote_delete_check':
+        return 'Нужна сверка с МС';
       case 'synced':
         return 'Готово';
       case 'error':

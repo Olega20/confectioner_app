@@ -8,6 +8,7 @@ import 'production_workplace_repository.dart';
 import 'production_item_sync_status.dart';
 import 'production_workplace_sync_payload_builder.dart';
 import 'production_remote_operation_service.dart';
+import 'production_calendar_documents.dart';
 import 'production_sync_error_catalog.dart';
 
 enum ProductionSyncScope {
@@ -383,6 +384,28 @@ class ProductionWorkplaceSyncService {
     selectedItemIds: {itemId},
   );
 
+  CalendarDocuments get calendarDocuments => CalendarDocuments(_repository, _api);
+
+  Future<String> changeCalendarDocuments(CalendarReview review, {required bool delete}) async {
+    if (_globalSyncInProgress) throw StateError('Дождитесь окончания отправки.');
+    _globalSyncInProgress = true;
+    _cancelRequested = false;
+    final completion = Completer<void>();
+    _activeSyncCompletion = completion;
+    final key = '${review.recordId}:all';
+    _activeQueueKeys.add(key);
+    try {
+      return await calendarDocuments.apply(review, delete: delete,
+          cancelled: () => _cancelRequested);
+    } finally {
+      _activeQueueKeys.remove(key);
+      _globalSyncInProgress = false;
+      _cancelRequested = false;
+      completion.complete();
+      _activeSyncCompletion = null;
+    }
+  }
+
   Future<ProductionSyncResult> _syncRecord(
     int recordId,
     ProductionSyncScope syncScope, {
@@ -664,11 +687,19 @@ class ProductionWorkplaceSyncService {
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
     final items = allItems.where((item) {
+      if (CalendarDocuments.protectedStatus(item['sync_status'])) return false;
       final itemId = item['id'] as int?;
       return syncScope.includesItemType(item['item_type']) &&
           (selectedItemIds == null ||
               (itemId != null && selectedItemIds.contains(itemId)));
     }).toList();
+    if (items.any((item) => item['sync_status'] == 'pending_update' &&
+        _text(item['moysklad_document_id']).isEmpty)) {
+      return const ProductionSyncResult(
+        success: false, message: 'Не указан ID изменяемого документа. Создание запрещено.',
+        sentCount: 0, skippedCount: 0, failedCount: 1,
+      );
+    }
     if (items.isEmpty) {
       return const ProductionSyncResult(
         success: true,
@@ -1899,8 +1930,8 @@ class ProductionWorkplaceSyncService {
         continue;
       }
 
-      var linkedDocumentId = _text(item['moysklad_document_id']);
-      var itemStatus = ProductionItemSyncStatus.fromStorage(
+      final linkedDocumentId = _text(item['moysklad_document_id']);
+      final itemStatus = ProductionItemSyncStatus.fromStorage(
         item['sync_status'],
       );
       if (linkedDocumentId.isEmpty &&
@@ -1932,18 +1963,9 @@ class ProductionWorkplaceSyncService {
           final linkedExternalCode = _text(linkedDocument['externalCode']);
           if (linkedExternalCode.isNotEmpty &&
               linkedExternalCode != externalCode) {
-            // Detach a provably foreign document without changing it remotely.
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: itemStatus == ProductionItemSyncStatus.synced
-                  ? 'local'
-                  : 'error',
-              clearDocumentLink: true,
+            throw const FormatException(
+              'Документ принадлежит другой работе. Изменение и создание запрещены.',
             );
-            linkedDocumentId = '';
-            itemStatus = itemStatus == ProductionItemSyncStatus.synced
-                ? ProductionItemSyncStatus.local
-                : ProductionItemSyncStatus.error;
           } else if (linkedExternalCode.isEmpty) {
             throw const FormatException(
               'Нельзя подтвердить принадлежность связанного документа: в МойСклад отсутствует externalCode. '

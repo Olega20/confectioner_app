@@ -79,6 +79,19 @@ mixin MoySkladProductionDocumentsMixin on MoySkladApiClientAccessMixin {
         .toList();
   }
 
+  Future<Map<String, dynamic>> readCalendarDocument(String id, {required bool loss}) {
+    final path = loss ? 'loss' : 'processing';
+    final expand = loss ? 'positions' : 'products,materials';
+    return _request('/entity/$path/$id?expand=$expand');
+  }
+
+  // Never unpost as a separate step. A refused DELETE must leave the
+  // document's stock effects intact.
+  Future<void> deleteCalendarDocument(String id, {required bool loss}) async {
+    final path = loss ? 'loss' : 'processing';
+    await _request('/entity/$path/$id', method: 'DELETE');
+  }
+
   Future<Map<String, dynamic>> getProcessing(String documentId) =>
       _request('/entity/processing/$documentId');
 

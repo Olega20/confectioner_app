@@ -143,6 +143,119 @@ void main() {
         body: body,
       );
 
+  group('calendar document commands', () {
+    const id = '12345678-1234-1234-1234-123456789abc';
+    late int recordId;
+    late Map<String, dynamic> document;
+    late ProductionWorkplaceSyncService service;
+    final calls = <String>[];
+    var loseResponse = false;
+    var rejectDelete = false;
+
+    setUp(() async {
+      calls.clear();
+      loseResponse = rejectDelete = false;
+      recordId = await repository.createRecord(
+        workDate: '2026-12-24', title: 'Списание', employeeName: 'А',
+        employeeRole: '', recordType: 'writeoff', syncStatus: 'synced',
+        items: [for (final item in writeoffItems())
+          {...item, 'moysklad_document_id': id, 'sync_status': 'synced'}],
+      );
+      final record = (await repository.getRecordById(recordId))!;
+      document = {
+        'id': id, 'meta': {'type': 'loss'}, 'updated': 'v1', 'applicable': true,
+        'externalCode': 'lzakup-workplace-record-${record["sync_uuid"]}-writeoff',
+        'positions': {
+          'meta': {'size': 2},
+          'rows': [for (final item in writeoffItems().reversed) {
+            'id': item['moysklad_plan_id'], 'quantity': item['quantity'],
+            'assortment': {'meta': item['config']['sourceMeta']},
+          }],
+        },
+      };
+      service = ProductionWorkplaceSyncService(repository: repository,
+        api: MoySkladApiClient(databaseHelper: helper, tokenReader: () async => 'token',
+          transport: ({required method, required uri, required headers, body,
+              required connectionTimeout, required requestTimeout}) async {
+            calls.add(method);
+            if (!uri.path.endsWith('/loss/$id')) return jsonResponse(400, '{}');
+            if (method == 'PUT') {
+              final patch = jsonDecode(body as String);
+              document['positions']['rows'] = patch['positions'];
+              document['description'] = patch['description'];
+            }
+            if (method == 'DELETE' && !rejectDelete) document['isDeleted'] = true;
+            if (method != 'GET' && loseResponse) throw TimeoutException('lost reply');
+            return jsonResponse(200, jsonEncode(document));
+          }),
+      );
+    });
+
+    test('one PUT for grouped loss, confirmed even after lost response', () async {
+      final review = await service.calendarDocuments.prepare(recordId);
+      final doc = review.documents.single;
+      final key = doc.items.first['id'] as int;
+      expect(doc.quantities[key], 2);
+      doc.quantities[key] = 4;
+      doc.description = 'Проверка';
+      loseResponse = true;
+      final result = await service.changeCalendarDocuments(review, delete: false);
+      expect(result, contains('Сверено'));
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+      final item = (await repository.getRecordById(recordId))!['items'][0];
+      expect(item['quantity'], 4);
+      expect(item['moysklad_document_id'], id);
+      expect(item['sync_status'], 'synced');
+    });
+
+    test('deleted group remains local and cannot be sent again', () async {
+      final review = await service.calendarDocuments.prepare(recordId);
+      loseResponse = true;
+      await service.changeCalendarDocuments(review, delete: true);
+      expect(calls, ['GET', 'GET', 'DELETE', 'GET']);
+      final record = (await repository.getRecordById(recordId))!;
+      expect(record['items'], hasLength(2));
+      expect(record['items'][0]['sync_status'], 'remote_deleted');
+      expect(await repository.getPendingItemCount(), 0);
+      calls.clear();
+      await service.syncRecord(recordId);
+      await service.deleteRecordDocuments(recordId);
+      expect(calls, isEmpty);
+      expect(await repository.getRecordById(recordId), isNull);
+    });
+
+    test('refused delete stays visible for manual verification without replay', () async {
+      rejectDelete = true;
+      final review = await service.calendarDocuments.prepare(recordId);
+      await service.changeCalendarDocuments(review, delete: true);
+      final record = (await repository.getRecordById(recordId))!;
+      expect(record['items'][0]['sync_status'], 'remote_delete_check');
+      await service.syncRecord(recordId);
+      expect(calls, ['GET', 'GET', 'DELETE', 'GET']);
+    });
+
+    test('mismatched code blocks all mutations', () async {
+      document['externalCode'] = 'another-record';
+      await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+      expect(calls, ['GET']);
+    });
+
+    test('concurrent modification blocks deletion and releases locks', () async {
+      final review = await service.calendarDocuments.prepare(recordId);
+      document['updated'] = 'v2';
+      final result = await service.changeCalendarDocuments(review, delete: true);
+      expect(result, contains('изменились'));
+      expect(calls, ['GET', 'GET']);
+      await repository.deleteRecordLocally(recordId);
+    });
+
+    test('stale draft cannot replace a confirmed record', () async {
+      await expectLater(repository.saveCalendarDraft(recordId, '2026-12-24', 'X', {}),
+          throwsStateError);
+      expect(calls, isEmpty);
+    });
+  });
+
   test('confirmed MoySklad documents are not polled after creation', () async {
     final recordId = await repository.createRecord(
       workDate: '2026-11-10',
