@@ -163,7 +163,8 @@ class ProductionWorkplaceSyncService {
       _repository.deleteRecordLocally(recordId);
 
   bool _isDeletedDocument(Map<String, dynamic> document) =>
-      document['isDeleted'] == true || document['deleted'] == true;
+      document['isDeleted'] == true || document['deleted'] == true ||
+      DateTime.tryParse(_text(document['deleted'])) != null;
 
   bool _isAmbiguousCreateFailure(Object error) {
     if (error is FormatException) return true;
@@ -184,15 +185,84 @@ class ProductionWorkplaceSyncService {
         : _api.findProcessingByExternalCode(externalCode);
   }
 
-  Future<bool> _hasPendingCreateJournal({
+  // The order of a collection response is not a document identity.
+  List<Map<String, dynamic>> _matchBatch(
+    List<Map<String, dynamic>> entries,
+    List<Map<String, dynamic>> rows,
+  ) {
+    final byCode = <String, Map<String, dynamic>>{};
+    final ambiguous = <String>{};
+    final ids = <String>{};
+    final repeatedIds = <String>{};
+    final requested = <String>{};
+    for (final entry in entries) {
+      final code = _text(entry['externalCode']);
+      if (code.isEmpty || !requested.add(code)) ambiguous.add(code);
+    }
+    for (final row in rows) {
+      final code = _text(row['externalCode']);
+      final id = _documentId(row);
+      if (id.isNotEmpty && !ids.add(id)) repeatedIds.add(id);
+      if (byCode.containsKey(code)) ambiguous.add(code);
+      byCode[code] = row;
+    }
+    final matched = <Map<String, dynamic>>[];
+    for (final entry in entries) {
+      final code = _text(entry['externalCode']);
+      final row = byCode[code];
+      final payload = entry['payload'] as Map;
+      if (row == null || ambiguous.contains(code) ||
+          repeatedIds.contains(_documentId(row)) ||
+          _isDeletedDocument(row) || !_consistentDocument(row, payload)) {
+        matched.add(<String, dynamic>{});
+      } else {
+        matched.add(row);
+      }
+    }
+    // A single anonymous rejection is attributable only by elimination.
+    // Unknown results retain their journals so a retry cannot issue a blind POST.
+    final missing = matched.indexWhere((row) => row.isEmpty);
+    final rejection = byCode[''];
+    if (missing >= 0 && rows.length == entries.length &&
+        matched.where((row) => row.isEmpty).length == 1 &&
+        rejection != null && _documentId(rejection).isEmpty &&
+        rejection['errors'] is List && (rejection['errors'] as List).isNotEmpty) {
+      matched[missing] = rejection;
+    }
+    return matched;
+  }
+
+  bool _consistentDocument(Map<String, dynamic> row, Map payload) {
+    final type = payload.containsKey('processingPlan') ? 'processing' : 'loss';
+    final meta = row['meta'];
+    if (meta is Map && meta['type'] != null && meta['type'] != type) return false;
+    final href = _documentHref(row)?.split('?').first;
+    if (href != null && !href.endsWith('/$type/${_documentId(row)}')) return false;
+    for (final key in ['processingPlan', 'organization', 'productsStore', 'materialsStore', 'store']) {
+      if (!row.containsKey(key) || !payload.containsKey(key)) continue;
+      final ref = row[key];
+      if (ref is! Map || ref['meta'] is! Map ||
+          _text(ref['meta']['href']).split('?').first != payload[key]['meta']['href']) {
+        return false;
+      }
+    }
+    if (payload.containsKey('quantity') && row.containsKey('quantity')) {
+      final quantity = row['quantity'];
+      if (quantity is! num || !quantity.isFinite ||
+          (quantity - (payload['quantity'] as num)).abs() > 0.000001) return false;
+    }
+    return true;
+  }
+
+  bool _hasPendingCreateJournal({
+    required List<Map<String, dynamic>> journals,
     required int recordId,
     required Iterable<int> itemIds,
     required String itemType,
     required String externalCode,
-  }) async {
+  }) {
     final ids = itemIds.toSet();
     if (ids.isEmpty) return false;
-    final journals = await _repository.getPendingRemoteOperationJournals();
     return journals.any(
       (operation) =>
           operation['invalid'] != true &&
@@ -212,6 +282,7 @@ class ProductionWorkplaceSyncService {
       status == ProductionItemSyncStatus.pendingCheck;
 
   Future<Map<String, dynamic>?> _recoverPendingCreateIfNeeded({
+    required List<Map<String, dynamic>> journals,
     required int recordId,
     required Iterable<int> itemIds,
     required String itemType,
@@ -220,7 +291,8 @@ class ProductionWorkplaceSyncService {
     required Iterable<ProductionItemSyncStatus> previousStatuses,
   }) async {
     final ids = itemIds.toList(growable: false);
-    final hasJournal = await _hasPendingCreateJournal(
+    final hasJournal = _hasPendingCreateJournal(
+      journals: journals,
       recordId: recordId,
       itemIds: ids,
       itemType: itemType,
@@ -233,7 +305,8 @@ class ProductionWorkplaceSyncService {
       itemType: itemType,
       externalCode: externalCode,
     );
-    if (document == null || _text(document['externalCode']) != externalCode) {
+    if (document == null || _text(document['externalCode']) != externalCode ||
+        _isDeletedDocument(document) || !_consistentDocument(document, payload)) {
       throw const FormatException(
         'Результат предыдущего запроса ещё не подтверждён. Повторное создание заблокировано.',
       );
@@ -881,6 +954,7 @@ class ProductionWorkplaceSyncService {
         final itemId = entry['itemId'] as int;
         try {
           final recovered = await _recoverPendingCreateIfNeeded(
+              journals: pendingOperations,
             recordId: recordId,
             itemIds: [itemId],
             itemType: _text(item['item_type']),
@@ -968,15 +1042,14 @@ class ProductionWorkplaceSyncService {
         final createdEntries = <Map<String, dynamic>>[
           ...recoveredProductionEntries,
         ];
+        final matched = _matchBatch(productionBatchEntries, batchRows);
         var batchHadCreateFailure =
             batchRows.length != productionBatchEntries.length;
         for (var index = 0; index < productionBatchEntries.length; index++) {
           final entry = productionBatchEntries[index];
           final item = entry['item'] as Map<String, dynamic>;
           final itemId = entry['itemId'] as int;
-          final row = index < batchRows.length
-              ? batchRows[index]
-              : <String, dynamic>{};
+          final row = matched[index];
           final rowErrors = row['errors'];
           if (rowErrors is List && rowErrors.isNotEmpty) {
             batchHadCreateFailure = true;
@@ -1002,7 +1075,7 @@ class ProductionWorkplaceSyncService {
           if (documentId.isEmpty) {
             batchHadCreateFailure = true;
             failedCount++;
-            const errorText = 'МойСклад не вернул ID созданного документа.';
+            const errorText = 'Не удалось однозначно связать ответ МойСклад с работой. Нужна сверка.';
             errors.add('${_text(item['item_name'])}: $errorText');
             await _repository.updateRecordItemSyncStatus(
               itemId: itemId,
@@ -1248,6 +1321,7 @@ class ProductionWorkplaceSyncService {
               .cast<Map<String, dynamic>>();
           try {
             final recovered = await _recoverPendingCreateIfNeeded(
+              journals: pendingOperations,
               recordId: recordId,
               itemIds: itemIds,
               itemType: 'writeoff',
@@ -1345,14 +1419,13 @@ class ProductionWorkplaceSyncService {
           final createdEntries = <Map<String, dynamic>>[
             ...recoveredWriteoffEntries,
           ];
+          final matched = _matchBatch(writeoffBatchEntries, batchRows);
           var batchHadCreateFailure =
               batchRows.length != writeoffBatchEntries.length;
           for (var index = 0; index < writeoffBatchEntries.length; index++) {
             final entry = writeoffBatchEntries[index];
             final itemIds = entry['itemIds'] as Set<int>;
-            final row = index < batchRows.length
-                ? batchRows[index]
-                : <String, dynamic>{};
+            final row = matched[index];
             final rowErrors = row['errors'];
             if (rowErrors is List && rowErrors.isNotEmpty) {
               batchHadCreateFailure = true;
@@ -1380,7 +1453,7 @@ class ProductionWorkplaceSyncService {
             if (documentId.isEmpty) {
               batchHadCreateFailure = true;
               failedCount++;
-              const errorText = 'МойСклад не вернул ID документа списания.';
+              const errorText = 'Не удалось однозначно связать ответ МойСклад со списанием. Нужна сверка.';
               errors.add('Списание: $errorText');
               for (final itemId in itemIds) {
                 await _repository.updateRecordItemSyncStatus(
@@ -1677,7 +1750,9 @@ class ProductionWorkplaceSyncService {
                 statusCode: 404,
               );
             }
-            if (_text(existing['externalCode']) != groupedExternalCode) {
+            if (_documentId(existing) != linkedId ||
+                _text(existing['externalCode']) != groupedExternalCode ||
+                !_consistentDocument(existing, groupedPayload)) {
               throw const FormatException(
                 'Связанный документ списания не подтверждает принадлежность этой работе. '
                 'Изменение и проведение заблокированы.',
@@ -1749,7 +1824,8 @@ class ProductionWorkplaceSyncService {
                 'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
               );
             }
-            final pendingCreateJournal = await _hasPendingCreateJournal(
+            final pendingCreateJournal = _hasPendingCreateJournal(
+            journals: pendingOperations,
               recordId: recordId,
               itemIds: writeoffIds,
               itemType: 'writeoff',
@@ -1769,18 +1845,11 @@ class ProductionWorkplaceSyncService {
                 );
               }
               final recoveredId = _documentId(document);
-              if (recoveredId.isEmpty) {
+              if (recoveredId.isEmpty || _isDeletedDocument(document) ||
+                  _text(document['externalCode']) != groupedExternalCode ||
+                  !_consistentDocument(document, groupedPayload)) {
                 throw const FormatException(
                   'Найденное списание не содержит ID. Повторное создание заблокировано.',
-                );
-              }
-              groupedResolvedDocumentId = recoveredId;
-              for (final itemId in writeoffIds) {
-                await _repository.updateRecordItemSyncStatus(
-                  itemId: itemId,
-                  status: 'pending_check',
-                  documentId: recoveredId,
-                  documentHref: _documentHref(document),
                 );
               }
               if (!_lossPositionsMatch(
@@ -1811,25 +1880,14 @@ class ProductionWorkplaceSyncService {
               groupedCreateAttempted = true;
               ensureLease();
               final created = await _api.createLoss(groupedPayload);
-              final createdId = _documentId(created);
-              if (createdId.isEmpty) {
-                throw const FormatException(
-                  'МойСклад принял запрос без ID документа. Результат будет восстановлен отдельно.',
-                );
-              }
-              groupedResolvedDocumentId = createdId;
-              // Persist the ID from the successful create response before
-              // the separate posting action. A manual retry will reuse this ID.
-              for (final itemId in writeoffIds) {
-                await _repository.updateRecordItemSyncStatus(
-                  itemId: itemId,
-                  status: 'sending',
-                  documentId: createdId,
-                  documentHref: _documentHref(created),
-                );
-              }
               document = created;
             }
+          }
+          if (_isDeletedDocument(document) ||
+              _text(document['externalCode']) != groupedExternalCode ||
+              !_consistentDocument(document, groupedPayload) ||
+              (linkedId.isNotEmpty && _documentId(document) != linkedId)) {
+            throw const FormatException('Ответ МойСклад не соответствует списанию. Нужна сверка.');
           }
           var documentId = _documentId(document);
           if (documentId.isEmpty) {
@@ -1966,8 +2024,9 @@ class ProductionWorkplaceSyncService {
       try {
         // A previously stored document ID is not proof of ownership. Validate
         // its immutable correlation key before either skipping or mutating it.
+        Map<String, dynamic>? linkedDocument;
         if (linkedDocumentId.isNotEmpty) {
-          final linkedDocument = itemType == 'writeoff'
+          linkedDocument = itemType == 'writeoff'
               ? await _api.getLoss(linkedDocumentId)
               : await _api.getProcessing(linkedDocumentId);
           if (_isDeletedDocument(linkedDocument)) {
@@ -1977,8 +2036,8 @@ class ProductionWorkplaceSyncService {
             );
           }
           final linkedExternalCode = _text(linkedDocument['externalCode']);
-          if (linkedExternalCode.isNotEmpty &&
-              linkedExternalCode != externalCode) {
+          if (_documentId(linkedDocument) != linkedDocumentId ||
+              (linkedExternalCode.isNotEmpty && linkedExternalCode != externalCode)) {
             throw const FormatException(
               'Документ принадлежит другой работе. Изменение и создание запрещены.',
             );
@@ -2013,14 +2072,11 @@ class ProductionWorkplaceSyncService {
             itemId: itemId,
             status: 'sending',
           );
-          final existing = itemType == 'writeoff'
-              ? await _api.getLoss(linkedDocumentId)
-              : await _api.getProcessing(linkedDocumentId);
-          if (_isDeletedDocument(existing)) {
-            throw const MoySkladApiException(
-              'Документ находится в корзине МойСклад.',
-              statusCode: 404,
-            );
+          final existing = linkedDocument!;
+          if (!_consistentDocument(existing, {
+            if (payload.containsKey('processingPlan')) 'processingPlan': payload['processingPlan'],
+          })) {
+            throw const FormatException('Техкарта или тип документа не совпадает. Изменение запрещено.');
           }
           if (itemStatus == ProductionItemSyncStatus.pending &&
               existing['applicable'] == true) {
@@ -2080,7 +2136,8 @@ class ProductionWorkplaceSyncService {
               'Работа ранее отмечена как удалённая в МойСклад. Новый документ автоматически не создаётся.',
             );
           }
-          final pendingCreateJournal = await _hasPendingCreateJournal(
+          final pendingCreateJournal = _hasPendingCreateJournal(
+            journals: pendingOperations,
             recordId: recordId,
             itemIds: [itemId],
             itemType: itemType,
@@ -2115,23 +2172,15 @@ class ProductionWorkplaceSyncService {
             final created = itemType == 'writeoff'
                 ? await _api.createLoss(payload)
                 : await _api.createProcessing(payload);
-            final createdId = _documentId(created);
-            if (createdId.isEmpty) {
-              throw const FormatException(
-                'МойСклад принял запрос без ID документа. Результат будет восстановлен отдельно.',
-              );
-            }
-            resolvedDocumentId = createdId;
-            await _repository.updateRecordItemSyncStatus(
-              itemId: itemId,
-              status: 'sending',
-              documentId: createdId,
-              documentHref: _documentHref(created),
-            );
             document = created;
           }
         }
 
+        if ((linkedDocumentId.isNotEmpty && _documentId(document) != linkedDocumentId) ||
+            _text(document['externalCode']) != externalCode ||
+            _isDeletedDocument(document) || !_consistentDocument(document, payload)) {
+          throw const FormatException('Ответ МойСклад не соответствует работе. Нужна сверка.');
+        }
         var documentId = _documentId(document);
         if (documentId.isEmpty) {
           throw const FormatException(

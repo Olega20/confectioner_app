@@ -474,7 +474,7 @@ void main() {
                   },
                 });
               }
-              return jsonResponse(200, jsonEncode(rows));
+              return jsonResponse(200, jsonEncode(rows.reversed.toList()));
             }
             if (method == 'GET') {
               documentReads++;
@@ -1408,6 +1408,7 @@ void main() {
                 jsonEncode([
                   {
                     'id': 'processing-$requestNumber',
+                    'externalCode': (jsonDecode(body as String) as List).single['externalCode'],
                     'applicable': true,
                     'meta': {
                       'href':
@@ -1460,6 +1461,78 @@ void main() {
     expect(requests, 2);
     expect(maxActiveRequests, 1);
   });
+
+  for (final scenario in ['reversed', 'missing', 'duplicate code', 'duplicate id',
+      'wrong plan', 'wrong quantity', 'foreign', 'no code']) {
+    test('bind cookie and tube by identity: $scenario', () async {
+      final recordId = await repository.createRecord(
+        workDate: '2026-12-24',
+        recordType: 'production',
+        title: 'Выпечка',
+        employeeName: 'Тест',
+        employeeRole: 'Кондитер',
+        items: [
+          for (final cookie in [true, false])
+            {
+              'item_type': 'production',
+              'item_name': cookie ? 'Печенье шоколадное' : 'Трубочки',
+              'moysklad_plan_id': cookie ? 'cookie' : 'tube',
+              'quantity': cookie ? 210 : 1220,
+              'quantity_unit': 'шт',
+              'config': {
+                'needsMoySklad': true,
+                'organizationId': 'org',
+                'productsStoreId': 'products',
+                'materialsStoreId': 'materials',
+              },
+            },
+        ],
+      );
+      final calls = <String>[];
+      final api = MoySkladApiClient(
+        databaseHelper: helper,
+        tokenReader: () async => 'test-token',
+        transport: ({
+          required method, required uri, required headers, body,
+          required connectionTimeout, required requestTimeout,
+        }) async {
+          calls.add(method);
+          if (method == 'GET') return jsonResponse(200, '{"rows":[]}');
+          final sent = (jsonDecode(body as String) as List).cast<Map>();
+          final cookie = <String, dynamic>{
+            ...sent.first, 'id': 'cookie-id', 'applicable': true,
+          };
+          final tube = <String, dynamic>{
+            ...sent.last, 'id': 'tube-id', 'applicable': true,
+          };
+          if (scenario == 'duplicate code') cookie['externalCode'] = tube['externalCode'];
+          if (scenario == 'duplicate id') cookie['id'] = tube['id'];
+          if (scenario == 'wrong plan') cookie['processingPlan'] = tube['processingPlan'];
+          if (scenario == 'wrong quantity') cookie['quantity'] = 1220;
+          if (scenario == 'foreign') cookie['externalCode'] = 'other';
+          if (scenario == 'no code') cookie.remove('externalCode');
+          return jsonResponse(200, jsonEncode([tube, if (scenario != 'missing') cookie]));
+        },
+      );
+      final service = ProductionWorkplaceSyncService(
+        repository: repository, api: api, wait: (_) async {},
+      );
+      final result = await service.syncProductionRecord(recordId);
+      final saved = (await repository.getRecordById(recordId))!;
+      final items = (saved['items'] as List).cast<Map>();
+      expect(calls, ['POST']);
+      expect(items.first['quantity'], 210);
+      expect(items.last['quantity'], 1220);
+      expect(result.success, scenario == 'reversed');
+      expect(items.first['moysklad_document_id'], scenario == 'reversed' ? 'cookie-id' : null);
+      expect(items.last['moysklad_document_id'], scenario.startsWith('duplicate') ? null : 'tube-id');
+      if (scenario != 'reversed') {
+        expect(await repository.getPendingRemoteOperationJournals(), isNotEmpty);
+        await service.syncProductionRecord(recordId);
+        expect(calls.where((method) => method == 'POST'), hasLength(1));
+      }
+    });
+  }
 
   test('sends multiple production works in one request and stores partial results per item', () async {
     final config = {
