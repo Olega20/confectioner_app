@@ -10,6 +10,18 @@ import 'package:confectioner_app/features/production_workplace/production_calend
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 
+class _DelayedCalendarRepository extends ProductionWorkplaceRepository {
+  _DelayedCalendarRepository({required super.databaseHelper});
+
+  final firstDay = Completer<List<Map<String, dynamic>>>();
+
+  @override
+  Future<List<Map<String, dynamic>>> getRecordsForDate(String workDate) {
+    if (workDate == '2026-11-11') return firstDay.future;
+    return super.getRecordsForDate(workDate);
+  }
+}
+
 void main() {
   late DatabaseHelper helper;
   late ProductionWorkplaceRepository repository;
@@ -115,6 +127,24 @@ void main() {
       await pumpUntilCalendarUpdates(tester, expectedText: expectedTitle);
     });
   }
+
+  testWidgets('a late day query cannot replace the selected day', (tester) async {
+    final delayed = _DelayedCalendarRepository(databaseHelper: helper);
+    await tester.runAsync(() => addRecord('2026-11-10', 'Актуальный день'));
+    await tester.pumpWidget(MaterialApp(
+      home: ProductionCalendarPage(
+        initialDate: DateTime(2026, 11, 11),
+        repository: delayed,
+      ),
+    ));
+    await tester.tap(find.text('10').first);
+    await pumpUntilCalendarUpdates(tester, expectedText: 'Актуальный день');
+    delayed.firstDay.complete([]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Актуальный день'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'selected date filters calendar records while history shows all dates',

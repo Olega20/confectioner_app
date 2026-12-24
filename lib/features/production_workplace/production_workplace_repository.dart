@@ -168,6 +168,12 @@ class ProductionWorkplaceRepository {
         whereArgs: [recordId],
       );
       if (items.isEmpty) return;
+      // Modern records already have all keys. Avoid a query per item while
+      // holding a write transaction on the common path.
+      if ((record['sync_uuid']?.toString().trim() ?? '').isNotEmpty &&
+          items.every((i) => (i['sync_uuid']?.toString().trim() ?? '').isNotEmpty)) {
+        return;
+      }
       final allDefinitelyUnsent = items.every((item) {
         final status = item['sync_status']?.toString() ?? 'local';
         final documentId =

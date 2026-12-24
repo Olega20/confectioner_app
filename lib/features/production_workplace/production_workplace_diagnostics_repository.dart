@@ -110,12 +110,16 @@ class ProductionWorkplaceDiagnosticsRepository {
     for (final row in rows) {
       try {
         final decoded = jsonDecode(row['setting_value']?.toString() ?? '');
-        if (decoded is Map) {
-          operations.add({
-            ...Map<String, dynamic>.from(decoded),
-            'journal_key': row['setting_key'],
-          });
+        if (decoded is! Map ||
+            decoded['record_id'] is! int || decoded['item_id'] is! int ||
+            remoteOperationJournalKey(decoded['record_id'] as int, decoded['item_id'] as int) !=
+                row['setting_key']) {
+          throw const FormatException('Invalid journal identity');
         }
+        operations.add({
+          ...Map<String, dynamic>.from(decoded),
+          'journal_key': row['setting_key'],
+        });
       } on FormatException {
         // Keep malformed journal rows visible for manual diagnosis.
         operations.add({'journal_key': row['setting_key'], 'invalid': true});

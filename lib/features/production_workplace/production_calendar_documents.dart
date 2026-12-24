@@ -162,7 +162,8 @@ class CalendarDocument {
     final key = item['id'];
     var quantity = quantities[key]!;
     if (loss && config['_writeoffSnapshot'] is Map) {
-      config['_writeoffSnapshot']['quantity'] = _positions[key]!['quantity'];
+      config['_writeoffSnapshot']['quantity'] =
+          _positive(quantity * _positive(config['piecesPerWhole'] ?? 1));
     }
     final values = <String, dynamic>{'sync_status': 'synced', 'sync_error': null};
     if (item['item_type'] == 'processing') {

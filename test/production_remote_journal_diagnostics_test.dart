@@ -56,9 +56,13 @@ void main() {
         '{not-json',
       );
 
+      await repository.saveSetting('production_remote_operation_4_5', '[]');
+      await repository.saveSetting('production_remote_operation_6_7',
+          '{"record_id":6,"item_id":8}');
       final journals = await repository.getPendingRemoteOperationJournals();
 
-      expect(journals, hasLength(2));
+      expect(journals, hasLength(4));
+      expect(journals.where((row) => row['invalid'] == true), hasLength(3));
       expect(journals.any((row) => row['record_id'] == recordId), isTrue);
       expect(journals.any((row) => row['invalid'] == true), isTrue);
       expect(journals.every((row) => row['journal_key'] != null), isTrue);

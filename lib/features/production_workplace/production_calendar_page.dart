@@ -49,6 +49,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       ProductionReportHandoffService(repository: _repository);
   DateTime _selectedDate = DateTime.now();
   bool _loading = true;
+  int _loadGeneration = 0;
   bool _calendarExpanded = false;
   bool _listMode = false;
   bool _pendingOnly = false;
@@ -73,7 +74,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     super.initState();
     _selectedDate = widget.initialDate ?? DateTime.now();
     _load().then((_) {
-      if (widget.sendDayReportOnOpen && mounted) {
+      if (widget.sendDayReportOnOpen && mounted && _loadGeneration == 1 && _error == null) {
         unawaited(_sendDayReport());
       }
     });
@@ -120,6 +121,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       // continue the throttled quantity reconciliation in the background.
       return;
     }
+    final generation = _loadGeneration;
     _statusRefreshInProgress = true;
     try {
       final activeRecordIds = _records
@@ -130,6 +132,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       final latest = _listMode
           ? await _repository.getRecordsByIds(activeRecordIds)
           : await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      if (!mounted || generation != _loadGeneration) return;
       final visibleLatest = _listMode
           ? _records.map((record) {
               final refreshed = latest.where(
@@ -190,10 +193,11 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   Future<void> _loadMoreHistory() async {
-    if (!mounted || !_listMode || _historyLoadingMore || !_historyHasMore) {
+    if (!mounted || _loading || !_listMode || _historyLoadingMore || !_historyHasMore) {
       return;
     }
-    _historyLoadingMore = true;
+    final generation = _loadGeneration;
+    setState(() => _historyLoadingMore = true);
     try {
       final cursor = _historyCursor;
       if (cursor == null) return;
@@ -203,7 +207,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         id: cursor['id'] as int,
         limit: _historyPageSize,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       final existingIds = _records.map((record) => record['id']).toSet();
       final additions = page
           .where((record) => !existingIds.contains(record['id']))
@@ -213,69 +217,61 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
         if (page.isNotEmpty) _historyCursor = page.last;
         _historyHasMore = page.length == _historyPageSize;
       });
-      if (page.isNotEmpty) {
-      }
     } catch (_) {
       // Preserve already loaded history; pull-to-refresh can retry.
     } finally {
-      _historyLoadingMore = false;
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _historyLoadingMore = false);
+      }
     }
   }
 
   Future<void> _load() async {
     if (!mounted) return;
+    final generation = ++_loadGeneration;
+    final history = _listMode && !_pendingOnly;
     setState(() {
       _loading = true;
+      _historyLoadingMore = false;
       _error = null;
     });
     try {
-      if (_pendingOnly) {
-        _records = await _repository.getPendingRecords();
-        _historyCursor = null;
-        _historyHasMore = false;
-      } else if (_listMode) {
-        final firstPage = await _repository.getRecordsPage(
-          offset: 0,
-          limit: _historyPageSize,
-        );
-        _records = firstPage;
-        _historyCursor = firstPage.isEmpty ? null : firstPage.last;
-        _historyHasMore = firstPage.length == _historyPageSize;
-      } else {
-        _historyCursor = null;
-        _historyHasMore = false;
-        _records = await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      final rows = _pendingOnly
+          ? await _repository.getPendingRecords()
+          : history
+              ? await _repository.getRecordsPage(offset: 0, limit: _historyPageSize)
+              : await _repository.getRecordsForDate(_dateKey(_selectedDate));
+      if (!mounted || generation != _loadGeneration) return;
+      final records = rows.toList();
+      final targetId = widget.initialRecordId;
+      if (!_initialRecordOpened && targetId != null) {
+        final index = records.indexWhere((row) => row['id'] == targetId);
+        if (index >= 0) {
+          _initialRecordOpened = true;
+          _expandedRecordIds.add(targetId);
+          records.insert(0, records.removeAt(index));
+          _highlightedRecordId = targetId;
+        }
+      }
+      setState(() {
+        _records = records;
+        _historyCursor = history && rows.isNotEmpty ? rows.last : null;
+        _historyHasMore = history && rows.length == _historyPageSize;
+        _loading = false;
+      });
+      if (!_remoteRecoveryStarted) {
+        _remoteRecoveryStarted = true;
+        unawaited(_resumePendingRemoteOperations());
       }
     } catch (error) {
-      _error = error.toString();
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-        final targetId = widget.initialRecordId;
-        if (!_initialRecordOpened && targetId != null) {
-          Map<String, dynamic>? targetRecord;
-          for (final record in _records) {
-            if (record['id'] == targetId) {
-              targetRecord = record;
-              break;
-            }
-          }
-          targetRecord ??= await _repository.getRecordById(targetId);
-          if (targetRecord != null) {
-            _initialRecordOpened = true;
-            _expandedRecordIds.add(targetId);
-            _records.removeWhere((record) => record['id'] == targetId);
-            _records.insert(0, targetRecord);
-            if (mounted) setState(() => _highlightedRecordId = targetId);
-          }
-        }
-        // Quantity reconciliation starts only after cached records are on
-        // screen. It is deliberately independent from the initial load.
-        if (!_remoteRecoveryStarted) {
-          _remoteRecoveryStarted = true;
-          unawaited(_resumePendingRemoteOperations());
-        }
-      }
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() {
+        _records = [];
+        _historyCursor = null;
+        _historyHasMore = false;
+        _error = error.toString();
+        _loading = false;
+      });
     }
   }
 
@@ -367,6 +363,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
   }
 
   Future<void> _sendDayReport() async {
+    final generation = _loadGeneration;
     final records = _records
         .where((record) => record['record_type'] != 'writeoff')
         .map(
@@ -382,7 +379,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     if (records.isEmpty || _sendingDayReport) return;
 
     final message = await _dayReportText(records);
-    if (!mounted) return;
+    if (!mounted || generation != _loadGeneration || _sendingDayReport) return;
     final preview = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -550,15 +547,16 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
 
     setState(() => _syncingRecordIds.addAll(recordIds));
     var remaining = 0;
-    final summary = await const ProductionCalendarSyncCoordinator().syncRecords(
-      recordIds: recordIds,
-      syncRecord: _syncService.syncRecord,
-      onRecordFinished: (recordId) {
-        if (mounted) {
-          setState(() => _syncingRecordIds.remove(recordId));
-        }
-      },
-    );
+    late final ProductionCalendarSyncSummary summary;
+    try {
+      summary = await const ProductionCalendarSyncCoordinator().syncRecords(
+        recordIds: recordIds,
+        syncRecord: _syncService.syncRecord,
+      );
+    } finally {
+      // A failure stops the loop before the remaining callbacks can run.
+      if (mounted) setState(() => _syncingRecordIds.removeAll(recordIds));
+    }
 
     try {
       await ProductionWorkplaceNotifications.instance
@@ -638,6 +636,15 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
     _runSyncInBackground(recordId, itemId: itemId);
   }
 
+  Future<void> _refreshNotification({required bool alert}) async {
+    try {
+      await ProductionWorkplaceNotifications.instance
+          .refreshPendingNotification(alert: alert);
+    } catch (_) {
+      // A notification failure must not turn a successful send into a retry.
+    }
+  }
+
   Future<void> _runSyncInBackground(
     int recordId, {
     int? itemId,
@@ -649,8 +656,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
-      await ProductionWorkplaceNotifications.instance
-          .refreshPendingNotification(alert: !result.success);
+      await _refreshNotification(alert: !result.success);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -667,8 +673,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
       if (!mounted) return;
       setState(() => _syncingRecordIds.remove(recordId));
       await _load();
-      await ProductionWorkplaceNotifications.instance
-          .refreshPendingNotification(alert: true);
+      await _refreshNotification(alert: true);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

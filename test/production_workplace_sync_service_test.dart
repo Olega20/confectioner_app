@@ -212,6 +212,25 @@ void main() {
       expect(item['sync_status'], 'synced');
     });
 
+    test('a confirmed edit updates the stored write-off snapshot', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', title: 'Списание', employeeName: 'А',
+        employeeRole: '', recordType: 'writeoff', syncStatus: 'synced',
+        items: [for (final item in snapshotWriteoffItems())
+          {...item, 'moysklad_document_id': id, 'sync_status': 'synced'}],
+      );
+      document['externalCode'] = await writeoffExternalCode(work);
+      final review = await service.calendarDocuments.prepare(work);
+      final doc = review.documents.single;
+      doc.quantities[doc.items.first['id'] as int] = 4;
+      expect(await service.changeCalendarDocuments(review, delete: false), contains('Сверено'));
+      final item = (await repository.getRecordById(work))!['items'][0];
+      final config = jsonDecode(item['config_json'] as String);
+      expect(config['_writeoffSnapshot']['quantity'], 4);
+      expect(item['quantity'], 4);
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+    });
+
     test('deleted group remains local and cannot be sent again', () async {
       final review = await service.calendarDocuments.prepare(recordId);
       loseResponse = true;
@@ -724,6 +743,7 @@ void main() {
                 200,
                 jsonEncode({
                   'id': 'processing-independent',
+                  'externalCode': (jsonDecode(body as String) as List).single['externalCode'],
                   'applicable': true,
                   'meta': {
                     'href': 'https://api.moysklad.ru/api/remap/1.2/entity/processing/processing-independent',
@@ -820,6 +840,7 @@ void main() {
                 200,
                 jsonEncode({
                   'id': 'loss-independent',
+                  'externalCode': (jsonDecode(body as String) as List).single['externalCode'],
                   'applicable': true,
                   'meta': {
                     'href': 'https://api.moysklad.ru/api/remap/1.2/entity/loss/loss-independent',

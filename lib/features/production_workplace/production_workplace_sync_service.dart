@@ -226,7 +226,10 @@ class ProductionWorkplaceSyncService {
     if (missing >= 0 && rows.length == entries.length &&
         matched.where((row) => row.isEmpty).length == 1 &&
         rejection != null && _documentId(rejection).isEmpty &&
-        rejection['errors'] is List && (rejection['errors'] as List).isNotEmpty) {
+        rejection['errors'] is List && (rejection['errors'] as List).isNotEmpty &&
+        (rejection['errors'] as List).every((e) => e is Map &&
+            _text(e['error']).isNotEmpty &&
+            e['error'] != 'Некорректный элемент ответа МойСклад.')) {
       matched[missing] = rejection;
     }
     return matched;
@@ -954,7 +957,7 @@ class ProductionWorkplaceSyncService {
         final itemId = entry['itemId'] as int;
         try {
           final recovered = await _recoverPendingCreateIfNeeded(
-              journals: pendingOperations,
+            journals: pendingOperations,
             recordId: recordId,
             itemIds: [itemId],
             itemType: _text(item['item_type']),
@@ -1321,7 +1324,7 @@ class ProductionWorkplaceSyncService {
               .cast<Map<String, dynamic>>();
           try {
             final recovered = await _recoverPendingCreateIfNeeded(
-              journals: pendingOperations,
+                journals: pendingOperations,
               recordId: recordId,
               itemIds: itemIds,
               itemType: 'writeoff',
@@ -1825,7 +1828,7 @@ class ProductionWorkplaceSyncService {
               );
             }
             final pendingCreateJournal = _hasPendingCreateJournal(
-            journals: pendingOperations,
+              journals: pendingOperations,
               recordId: recordId,
               itemIds: writeoffIds,
               itemType: 'writeoff',

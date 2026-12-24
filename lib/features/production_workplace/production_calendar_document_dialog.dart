@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'production_calendar_documents.dart';
+import 'production_calendar_quantity_format.dart';
 
 class CalendarDocumentMenu extends StatelessWidget {
   const CalendarDocumentMenu({super.key, required this.onAction});
@@ -44,6 +45,13 @@ Future<bool?> confirmCalendarChange(BuildContext context, CalendarReview review,
                 if (delete || doc.removed)
                   Text('${item["item_name"]} · ${doc.quantities[item["id"]] ?? item["quantity"]}')
                 else ...[
+                  if (item['item_type'] != 'processing' && item['quantity'] is num &&
+                      ((item['quantity'] as num) - doc.quantities[item['id']]!).abs() > 0.000001)
+                    Text(
+                      'В календаре ${ProductionCalendarQuantityFormat.formatQuantity(item["quantity"], item["quantity_unit"])}. '
+                      'В поле указано количество из МойСклад.',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
                   if (item['item_type'] == 'processing')
                     const Text('Количество операций. Сырьё и выходы изменятся пропорционально.'),
                   TextFormField(
