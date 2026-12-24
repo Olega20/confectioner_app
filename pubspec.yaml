@@ -1,9 +1,8 @@
-name: confectioner_app
-description: "Самостоятельное рабочее место кондитера и сотрудника цеха."
+﻿name: confectioner_app
+description: "РЎР°РјРѕСЃС‚РѕСЏС‚РµР»СЊРЅРѕРµ СЂР°Р±РѕС‡РµРµ РјРµСЃС‚Рѕ РєРѕРЅРґРёС‚РµСЂР° Рё СЃРѕС‚СЂСѓРґРЅРёРєР° С†РµС…Р°."
 publish_to: 'none'
 
-version: 1.1.3+6
-
+version: 1.1.3+7
 environment:
   sdk: ^3.13.5
 
