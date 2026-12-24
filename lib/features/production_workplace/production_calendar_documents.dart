@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../moysklad/moysklad_api_client.dart';
 import 'production_workplace_repository.dart';
+import 'production_item_sync_status.dart';
 
 typedef _Row = Map<String, dynamic>;
 
@@ -25,8 +26,8 @@ class CalendarReview {
 class CalendarDocument {
   CalendarDocument._(this.items, this.data, this.loss, this.id, this.code)
       : description = data['description']?.toString() ?? '';
-  final List<_Row> items;
-  final _Row data;
+  final List<Map<String, dynamic>> items;
+  final Map<String, dynamic> data;
   final bool loss;
   final String id;
   final String code;
@@ -40,7 +41,7 @@ class CalendarDocument {
     id, code, data['updated'], data['applicable'], data['moment'],
     data['description'], data['quantity'], removed,
     for (final key in ['positions', 'products', 'materials'])
-      if (data[key] != null)
+      if (!removed && data[key] != null)
         for (final row in _rows(key))
           [row['id'], _href(row['assortment']), row['quantity']],
   ]);
@@ -58,6 +59,10 @@ class CalendarDocument {
 
   void _readQuantities() {
     if (removed) return;
+    if (!loss) {
+      _rows('products');
+      _rows('materials');
+    }
     final positions = loss ? _rows('positions').toList() : <_Row>[];
     for (final item in items) {
       final config = _config(item);
@@ -127,7 +132,9 @@ class CalendarDocument {
   bool _matches(CalendarDocument actual, _Row patch) {
     if (actual.removed || actual.code != code ||
         actual.data['applicable'] != data['applicable'] ||
-        actual.description != description) return false;
+        actual.description != description) {
+      return false;
+    }
     for (final key in quantities.keys) {
       if ((actual.quantities[key]! - quantities[key]!).abs() > 0.000001) return false;
     }
@@ -155,7 +162,12 @@ class CalendarDocument {
     }
     final values = <String, dynamic>{'sync_status': 'synced', 'sync_error': null};
     if (item['item_type'] == 'processing') {
-      final old = config['_calendarScale'] ?? _original[key];
+      final materials = config['materials'];
+      final plan = materials is List && materials.isNotEmpty
+          ? materials.first['planQuantity'] : null;
+      final input = config['processingMaterialQuantity'] ?? config['sourceQuantity'];
+      final old = config['_calendarScale'] ??
+          (plan != null && input != null ? _positive(input) / _positive(plan) : _original[key]);
       final factor = quantity / _positive(old);
       quantity = _positive(item['quantity']) * factor;
       for (final field in ['sourceQuantity', 'processingMaterialQuantity']) {
@@ -179,7 +191,7 @@ class CalendarDocuments {
   final MoySkladApiClient api;
 
   static bool protectedStatus(Object? status) =>
-      const {'remote_deleted', 'remote_delete_check', 'remote_edit_check'}.contains(status);
+      ProductionItemSyncStatus.fromStorage(status).calendarOnly;
   static bool hasHistory(Map item) =>
       _text(item['moysklad_document_id']).isNotEmpty ||
       !const {'local', 'not_required'}.contains(item['sync_status']);

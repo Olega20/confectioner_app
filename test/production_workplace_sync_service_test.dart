@@ -216,6 +216,8 @@ void main() {
       final record = (await repository.getRecordById(recordId))!;
       expect(record['items'], hasLength(2));
       expect(record['items'][0]['sync_status'], 'remote_deleted');
+      await expectLater(repository.updateRecordItemSyncStatus(
+          itemId: record['items'][0]['id'] as int, status: 'local'), throwsStateError);
       expect(await repository.getPendingItemCount(), 0);
       calls.clear();
       await service.syncRecord(recordId);
@@ -247,6 +249,65 @@ void main() {
       expect(result, contains('изменились'));
       expect(calls, ['GET', 'GET']);
       await repository.deleteRecordLocally(recordId);
+    });
+
+    test('processing edits scale existing rows without inserting a document', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', recordType: 'production', title: 'Выпечка',
+        employeeName: 'А', employeeRole: '', syncStatus: 'synced',
+        items: [
+          {'item_type': 'production', 'quantity': 1, 'item_name': 'Пироги',
+           'moysklad_plan_id': 'plan', 'moysklad_document_id': id,
+           'sync_status': 'synced', 'config': {'piecesPerWhole': 2}},
+        ],
+      );
+      final item = (await repository.getRecordById(work))!['items'][0];
+      final data = <String, dynamic>{
+        'id': id, 'meta': {'type': 'processing'}, 'updated': 'v1',
+        'externalCode': 'lzakup-workplace-item-${item["sync_uuid"]}',
+        'processingPlan': {'meta': {'href': 'https://api.moysklad.ru/entity/processingplan/plan'}},
+        'quantity': 2, 'applicable': true,
+        for (final field in ['products', 'materials'])
+          field: {
+            'meta': {'size': 1},
+            'rows': [
+              {'id': field, 'quantity': 3,
+               'assortment': {'meta': {'href': 'https://api.moysklad.ru/entity/product/$field'}}},
+            ],
+          },
+      };
+      final production = ProductionWorkplaceSyncService(repository: repository,
+        api: MoySkladApiClient(databaseHelper: helper, tokenReader: () async => 'token',
+          transport: ({required method, required uri, required headers, body,
+              required connectionTimeout, required requestTimeout}) async {
+            calls.add(method);
+            if (!uri.path.endsWith('/processing/$id')) return jsonResponse(400, '{}');
+            if (method == 'PUT') {
+              final patch = jsonDecode(body as String);
+              data['quantity'] = patch['quantity'];
+              for (final field in ['products', 'materials']) {
+                data[field]['rows'] = patch[field];
+              }
+            }
+            return jsonResponse(200, jsonEncode(data));
+          }),
+      );
+      final review = await production.calendarDocuments.prepare(work);
+      review.documents.single.quantities[item['id'] as int] = 2;
+      expect(await production.changeCalendarDocuments(review, delete: false), contains('Сверено'));
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+      expect(data['quantity'], 4);
+      expect(data['materials']['rows'][0]['quantity'], 6);
+      expect(data['products']['rows'][0]['quantity'], 6);
+      final saved = (await repository.getRecordById(work))!['items'][0];
+      expect(saved['quantity'], 2);
+      expect(saved['moysklad_document_id'], id);
+    });
+
+    test('partial or ambiguous position sets fail before writing', () async {
+      document['positions']['meta']['size'] = 3;
+      await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+      expect(calls, ['GET']);
     });
 
     test('stale draft cannot replace a confirmed record', () async {

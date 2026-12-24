@@ -13,6 +13,9 @@ enum ProductionItemSyncStatus {
   notRequired('not_required'),
   error('error'),
   deleted('deleted'),
+  remoteDeleted('remote_deleted'),
+  remoteDeleteCheck('remote_delete_check'),
+  remoteEditCheck('remote_edit_check'),
   unknown('');
 
   const ProductionItemSyncStatus(this.storageValue);
@@ -30,6 +33,9 @@ enum ProductionItemSyncStatus {
   /// Legacy transient labels are no longer used for recovery or automatic
   /// replay. A request result is recorded immediately as synced or error.
   bool get isInFlight => false;
+
+  bool get calendarOnly =>
+      this == remoteDeleted || this == remoteDeleteCheck || this == remoteEditCheck;
 
   bool get needsSync =>
       this == local ||
@@ -59,7 +65,9 @@ enum ProductionItemSyncStatus {
   ///
   /// Unknown values are deliberately permissive so records remain recoverable.
   bool canTransitionTo(ProductionItemSyncStatus next) {
-    if (this == next || this == unknown) return true;
+    if (this == next) return true;
+    if (calendarOnly || next.calendarOnly) return false;
+    if (this == unknown) return true;
     return switch (this) {
       local => true,
       pending => next != unknown,
@@ -104,6 +112,7 @@ enum ProductionItemSyncStatus {
         next == deleted ||
         next == notRequired,
       deleted => next == local || next == pending || next == pendingCheck,
+      remoteDeleted || remoteDeleteCheck || remoteEditCheck => false,
       unknown => true,
     };
   }

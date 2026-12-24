@@ -687,12 +687,28 @@ class ProductionWorkplaceSyncService {
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
     final items = allItems.where((item) {
-      if (CalendarDocuments.protectedStatus(item['sync_status'])) return false;
+      if (CalendarDocuments.protectedStatus(item['sync_status']) ||
+          item['sync_status'] == 'synced') {
+        return false;
+      }
       final itemId = item['id'] as int?;
       return syncScope.includesItemType(item['item_type']) &&
           (selectedItemIds == null ||
               (itemId != null && selectedItemIds.contains(itemId)));
     }).toList();
+    final selectedIds = items.map((item) => item['id']).toSet();
+    final selectedLossIds = items
+        .where((item) => item['item_type'] == 'writeoff')
+        .map((item) => _text(item['moysklad_document_id']))
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (allItems.any((item) => !selectedIds.contains(item['id']) &&
+        selectedLossIds.contains(_text(item['moysklad_document_id'])))) {
+      return const ProductionSyncResult(
+        success: false, message: 'Нельзя перезаписать списание частью позиций.',
+        sentCount: 0, skippedCount: 0, failedCount: 1,
+      );
+    }
     if (items.any((item) => item['sync_status'] == 'pending_update' &&
         _text(item['moysklad_document_id']).isEmpty)) {
       return const ProductionSyncResult(
