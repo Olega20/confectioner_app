@@ -87,7 +87,7 @@ void main() {
       final saved = (await repository.getRecordById(recordId))!;
       final item = (saved['items'] as List).single as Map;
       expect(item['moysklad_document_id'], 'foreign-processing');
-    expect(item['sync_status'], status == 'synced' ? 'synced' : 'error');
+      expect(item['sync_status'], status == 'synced' ? 'synced' : 'error');
     });
   }
 

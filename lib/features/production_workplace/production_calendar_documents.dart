@@ -35,7 +35,11 @@ class CalendarDocument {
   final quantities = <int, double>{};
   final _original = <int, double>{};
   final _positions = <int, _Row>{};
-  bool get removed => data['isDeleted'] == true || data['deleted'] == true;
+  static bool _inTrash(_Row row) =>
+      row['isDeleted'] == true || row['deleted'] == true ||
+      DateTime.tryParse(_text(row['deleted'])) != null;
+
+  bool get removed => _inTrash(data);
   String get label => '${loss ? "Списание" : "Техоперация"} №${data["name"] ?? id}';
   String get _version => jsonEncode([
     id, code, data['updated'], data['applicable'], data['moment'],
@@ -233,7 +237,8 @@ class CalendarDocuments {
     return CalendarReview._(id, _version(record), documents);
   }
 
-  Future<CalendarDocument> _read(_Row record, String id, List<_Row> items) async {
+  Future<CalendarDocument> _read(_Row record, String id, List<_Row> items,
+      {String? acknowledgedDelete}) async {
     final loss = items.first['item_type'] == 'writeoff';
     if (items.any((i) => (i['item_type'] == 'writeoff') != loss)) {
       throw const FormatException('Типы документов не совпадают.');
@@ -256,11 +261,16 @@ class CalendarDocuments {
       data = await api.readCalendarDocument(id, loss: loss);
     } on MoySkladApiException catch (error) {
       if (error.statusCode != 404) rethrow;
+      // A 404 alone proves nothing. A successful DELETE on the verified ID
+      // followed by a 404 also covers accounts with no trash access.
+      if (acknowledgedDelete != null && codes.contains(acknowledgedDelete)) {
+        return CalendarDocument._(items, {'isDeleted': true}, loss, id, acknowledgedDelete);
+      }
       final trashed = <_Row>[];
       for (final code in codes) {
         final rows = loss ? await api.findTrashedLossByExternalCode(code)
             : await api.findTrashedProcessingByExternalCode(code);
-        trashed.addAll(rows.where((row) => row['id'] == id && row['isDeleted'] == true));
+        trashed.addAll(rows.where((row) => row['id'] == id && CalendarDocument._inTrash(row)));
       }
       if (trashed.length != 1) {
         throw const FormatException('Документ не найден. Удаление не подтверждено.');
@@ -339,7 +349,8 @@ class CalendarDocuments {
               failure = error;
             }
             // Read back even after a timeout. Never replay a mutation.
-            final actual = await _read(record, doc.id, doc.items);
+            final actual = await _read(record, doc.id, doc.items,
+                acknowledgedDelete: delete && failure == null ? doc.code : null);
             if (delete ? !actual.removed || actual.code != doc.code : !doc._matches(actual, patch)) {
               throw FormatException(failure?.toString() ??
                   'Результат не подтверждён. Повторите сверку через меню МС.');

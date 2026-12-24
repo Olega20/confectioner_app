@@ -151,10 +151,11 @@ void main() {
     final calls = <String>[];
     var loseResponse = false;
     var rejectDelete = false;
+    var missingAfterDelete = false;
 
     setUp(() async {
       calls.clear();
-      loseResponse = rejectDelete = false;
+      loseResponse = rejectDelete = missingAfterDelete = false;
       recordId = await repository.createRecord(
         workDate: '2026-12-24', title: 'Списание', employeeName: 'А',
         employeeRole: '', recordType: 'writeoff', syncStatus: 'synced',
@@ -179,6 +180,9 @@ void main() {
               required connectionTimeout, required requestTimeout}) async {
             calls.add(method);
             if (!uri.path.endsWith('/loss/$id')) return jsonResponse(400, '{}');
+            if (method == 'GET' && missingAfterDelete && document['isDeleted'] == true) {
+              return jsonResponse(404, '{}');
+            }
             if (method == 'PUT') {
               final patch = jsonDecode(body as String);
               document['positions']['rows'] = patch['positions'];
@@ -224,6 +228,24 @@ void main() {
       await service.deleteRecordDocuments(recordId);
       expect(calls, isEmpty);
       expect(await repository.getRecordById(recordId), isNull);
+    });
+
+    test('acknowledged deletion and subsequent 404 finish without a second write', () async {
+      missingAfterDelete = true;
+      final review = await service.calendarDocuments.prepare(recordId);
+      await service.changeCalendarDocuments(review, delete: true);
+      expect(calls, ['GET', 'GET', 'DELETE', 'GET']);
+      final record = (await repository.getRecordById(recordId))!;
+      expect(record['items'][0]['sync_status'], 'remote_deleted');
+    });
+
+    test('lost DELETE response and 404 alone never confirm removal', () async {
+      missingAfterDelete = loseResponse = true;
+      final review = await service.calendarDocuments.prepare(recordId);
+      await service.changeCalendarDocuments(review, delete: true);
+      expect(calls.where((method) => method != 'GET'), ['DELETE']);
+      final record = (await repository.getRecordById(recordId))!;
+      expect(record['items'][0]['sync_status'], 'remote_delete_check');
     });
 
     test('refused delete stays visible for manual verification without replay', () async {
