@@ -147,6 +147,9 @@ class ProductionSettingsDefaultsSection extends StatelessWidget {
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
                   initialValue: channel,
+                  isExpanded: true,
+                  isDense: false,
+                  itemHeight: null,
                   decoration: const InputDecoration(
                     labelText: 'Как передавать отчёт',
                     border: OutlineInputBorder(),

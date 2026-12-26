@@ -614,73 +614,162 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
-  testWidgets('actual workplace and diagnostics settings sections', (
-    tester,
-  ) async {
-    _configure(tester, 320, 568);
-    await tester.pumpWidget(
-      _app(
-        ProductionWorkplacePage(themeController: AppThemeController()),
-        1.6,
-        true,
-      ),
-    );
-    await _until(tester, find.text('Рабочие разделы'));
-    await _capture(tester, 'actual_workplace');
-    _layoutOk(tester);
-    await tester.pumpWidget(
-      _app(
-        ProductionRemoteJournalDiagnosticsPage(
-          repository: ProductionWorkplaceRepository(),
-        ),
-        1.6,
-        true,
-      ),
-    );
-    await _until(tester, find.text('Ручная отправка разрешена'));
-    await _capture(tester, 'actual_diagnostics');
-    _layoutOk(tester);
-    await tester.pumpWidget(
-      _app(
-        Scaffold(
-          body: ListView(
-            children: [
-              ProductionSettingsAppearanceSection(
-                themeController: AppThemeController(),
-              ),
-            ],
+  for (final (width, height, scale, dark) in [
+    (320.0, 568.0, 1.6, true),
+    (360.0, 800.0, 1.0, false),
+  ]) {
+    testWidgets(
+      'actual workplace and diagnostics settings sections: ${width.toInt()}/$scale',
+      (tester) async {
+        _configure(tester, width, height);
+        await tester.pumpWidget(
+          _app(
+            ProductionWorkplacePage(themeController: AppThemeController()),
+            scale,
+            dark,
           ),
-        ),
-        1.6,
-        true,
-      ),
+        );
+        await _until(tester, find.text('Рабочие разделы'));
+        await _capture(
+          tester,
+          width == 320 ? 'actual_workplace' : 'actual_workplace_normal',
+        );
+        _layoutOk(tester);
+        await tester.pumpWidget(
+          _app(
+            ProductionRemoteJournalDiagnosticsPage(
+              repository: ProductionWorkplaceRepository(),
+            ),
+            scale,
+            dark,
+          ),
+        );
+        await _until(tester, find.text('Ручная отправка разрешена'));
+        await _capture(
+          tester,
+          width == 320 ? 'actual_diagnostics' : 'actual_diagnostics_normal',
+        );
+        _layoutOk(tester);
+        await tester.pumpWidget(
+          _app(
+            Scaffold(
+              body: ListView(
+                children: [
+                  ProductionSettingsAppearanceSection(
+                    themeController: AppThemeController(),
+                  ),
+                ],
+              ),
+            ),
+            scale,
+            dark,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _capture(
+          tester,
+          width == 320 ? 'actual_appearance' : 'actual_appearance_normal',
+        );
+        _layoutOk(tester);
+        final settingsTheme = AppThemeController();
+        final settingsRepo = ProductionWorkplaceRepository();
+        final initialAccent = await tester.runAsync(
+          () => settingsRepo
+              .loadSetting('app_accent_color')
+              .timeout(const Duration(seconds: 5)),
+        );
+        await tester.pumpWidget(
+          _app(
+            ProductionWorkplaceSettingsPage(
+              themeController: settingsTheme,
+              developerMode: true,
+            ),
+            scale,
+            dark,
+          ),
+        );
+        await _until(tester, find.byType(ListView));
+        await _capture(
+          tester,
+          width == 320 ? 'actual_settings' : 'actual_settings_normal',
+        );
+        _layoutOk(tester);
+        final backup = find.text('Создать резервную копию базы');
+        // A center-of-viewport drag can hit the interactive color wheel and write
+        // SQLite preferences instead of scrolling. This audit should only inspect
+        // the settings layout, so move the actual outer scroll position without
+        // dispatching an unrelated pointer gesture to controls on its way.
+        final position = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: find.byType(ListView).first,
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        Future<void> reveal(Finder target) async {
+          position.jumpTo(position.minScrollExtent);
+          await tester.pump();
+          for (var i = 0; i < 80 && target.evaluate().isEmpty; i++) {
+            final next = (position.pixels + 200)
+                .clamp(position.minScrollExtent, position.maxScrollExtent)
+                .toDouble();
+            if (next == position.pixels) break;
+            position.jumpTo(next);
+            await tester.pump();
+          }
+          expect(target, findsOneWidget);
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          expect(target.hitTestable(), findsOneWidget);
+        }
+
+        final channel = find.widgetWithText(
+          DropdownButtonFormField<String>,
+          'Как передавать отчёт',
+        );
+        await reveal(channel);
+        await _capture(
+          tester,
+          width == 320
+              ? 'actual_settings_channel'
+              : 'actual_settings_channel_normal',
+        );
+        expect(find.text('Системное меню «Поделиться»'), findsOneWidget);
+        await tester.tap(channel);
+        await tester.pumpAndSettle();
+        expect(find.text('Telegram').hitTestable(), findsOneWidget);
+        expect(find.text('SMS').hitTestable(), findsOneWidget);
+        _layoutOk(tester);
+        // Inspect the menu without changing the saved report channel.
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+        await reveal(backup);
+        await _capture(
+          tester,
+          width == 320
+              ? 'actual_settings_backup'
+              : 'actual_settings_backup_normal',
+        );
+        final savedAccent = await tester.runAsync(
+          () => settingsRepo
+              .loadSetting('app_accent_color')
+              .timeout(const Duration(seconds: 5)),
+        );
+        expect(
+          savedAccent,
+          initialAccent,
+          reason: 'Inspecting settings must not change the stored accent color',
+        );
+        expect(settingsTheme.accentColor, isNull);
+        _layoutOk(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+        settingsTheme.dispose();
+      },
     );
-    await tester.pumpAndSettle();
-    await _capture(tester, 'actual_appearance');
-    _layoutOk(tester);
-    await tester.pumpWidget(
-      _app(
-        ProductionWorkplaceSettingsPage(
-          themeController: AppThemeController(),
-          developerMode: true,
-        ),
-        1.6,
-        true,
-      ),
-    );
-    await _until(tester, find.byType(ListView));
-    await _capture(tester, 'actual_settings');
-    _layoutOk(tester);
-    final backup = find.text('Создать резервную копию базы');
-    await tester.scrollUntilVisible(
-      backup,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await _capture(tester, 'actual_settings_backup');
-    _layoutOk(tester);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  }
 
   testWidgets('actual cached catalog lists keep actions accessible', (
     tester,
