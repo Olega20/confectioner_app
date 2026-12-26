@@ -8,6 +8,7 @@ import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_repository.dart';
 import 'package:confectioner_app/features/production_workplace/production_entry_save_coordinator.dart';
 import 'package:confectioner_app/features/production_workplace/production_item_sync_status.dart';
+import 'package:confectioner_app/features/production_workplace/production_calendar_status_presenter.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_service.dart';
 import 'package:confectioner_app/features/production_workplace/production_workplace_sync_payload_builder.dart';
 
@@ -152,10 +153,33 @@ void main() {
     var loseResponse = false;
     var rejectDelete = false;
     var missingAfterDelete = false;
+    var replacePositionIds = false;
+    var dropReasonAfterPut = false;
+    var changeReasonAfterPut = false;
+    var mismatchAfterPut = false;
+    var foreignAfterPut = false;
+    var foreignIdAfterPut = false;
+    var changedStoreAfterPut = false;
+    var changedOrgAfterPut = false;
+    var changedDateAfterPut = false;
+    var changedUnitAfterPut = false;
+    var forbiddenReadBack = false;
+    var inspectMarkerBeforePut = false;
+    var staleReadsAfterPut = 0;
+    var timeoutsAfterPut = 0;
+    Map<String, dynamic>? beforePut;
 
     setUp(() async {
       calls.clear();
       loseResponse = rejectDelete = missingAfterDelete = false;
+      replacePositionIds = mismatchAfterPut = foreignAfterPut = false;
+      dropReasonAfterPut = changeReasonAfterPut = false;
+      foreignIdAfterPut = changedStoreAfterPut = forbiddenReadBack = false;
+      changedOrgAfterPut = changedDateAfterPut = false;
+      changedUnitAfterPut = false;
+      inspectMarkerBeforePut = false;
+      staleReadsAfterPut = timeoutsAfterPut = 0;
+      beforePut = null;
       recordId = await repository.createRecord(
         workDate: '2026-12-24', title: 'Списание', employeeName: 'А',
         employeeRole: '', recordType: 'writeoff', syncStatus: 'synced',
@@ -165,12 +189,19 @@ void main() {
       final record = (await repository.getRecordById(recordId))!;
       document = {
         'id': id, 'meta': {'type': 'loss'}, 'updated': 'v1', 'applicable': true,
+        'moment': '2026-12-24 10:00:00',
+        'organization': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/organization-main'}},
+        'store': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/store-main'}},
         'externalCode': 'lzakup-workplace-record-${record["sync_uuid"]}-writeoff',
         'positions': {
           'meta': {'size': 2},
           'rows': [for (final item in writeoffItems().reversed) {
             'id': item['moysklad_plan_id'], 'quantity': item['quantity'],
-            'assortment': {'meta': item['config']['sourceMeta']},
+            'reason': 'source-${item["moysklad_plan_id"]}',
+            'assortment': {
+              'meta': item['config']['sourceMeta'],
+              'uom': {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/uom/kg'}},
+            },
           }],
         },
       };
@@ -180,17 +211,81 @@ void main() {
               required connectionTimeout, required requestTimeout}) async {
             calls.add(method);
             if (!uri.path.endsWith('/loss/$id')) return jsonResponse(400, '{}');
+            // A plain expand=positions exposes only the assortment reference.
+            // Simulate the documented expand behavior instead of providing
+            // units even when the real request cannot read them.
+            Map<String, dynamic> getView(Map<String, dynamic> value) {
+              final copy = jsonDecode(jsonEncode(value)) as Map<String, dynamic>;
+              final expand = uri.queryParameters['expand']?.split(',') ?? const <String>[];
+              if (!expand.contains('positions.assortment.uom')) {
+                for (final row in copy['positions']['rows']) {
+                  row['assortment'].remove('uom');
+                }
+              }
+              return copy;
+            }
             if (method == 'GET' && missingAfterDelete && document['isDeleted'] == true) {
               return jsonResponse(404, '{}');
             }
+            if (method == 'GET' && beforePut != null) {
+              if (forbiddenReadBack) return jsonResponse(403, '{"errors":[{"error":"forbidden"}]}');
+              if (timeoutsAfterPut > 0) {
+                timeoutsAfterPut--;
+                throw TimeoutException('read timeout');
+              }
+              if (staleReadsAfterPut > 0) {
+                staleReadsAfterPut--;
+                return jsonResponse(200, jsonEncode(getView(beforePut!)));
+              }
+              if (foreignAfterPut) {
+                return jsonResponse(200, jsonEncode(getView({...document, 'externalCode': 'another-work'})));
+              }
+              if (foreignIdAfterPut) {
+                return jsonResponse(200, jsonEncode(getView({...document, 'id': '87654321-4321-4321-4321-cba987654321'})));
+              }
+            }
             if (method == 'PUT') {
-              final patch = jsonDecode(body as String);
-              document['positions']['rows'] = patch['positions'];
-              document['description'] = patch['description'];
+              if (inspectMarkerBeforePut) {
+                final savedBeforeRequest = (await repository.getRecordById(recordId))!;
+                final contexts = <String>{};
+                for (final item in savedBeforeRequest['items']) {
+                  expect(item['sync_status'], 'remote_edit_check');
+                  final config = jsonDecode(item['config_json'] as String);
+                  expect(config['_calendarPendingEditContext'], isA<String>());
+                  contexts.add(config['_calendarPendingEditContext'] as String);
+                }
+                expect(contexts.single, isNotEmpty);
+                expect(savedBeforeRequest['items'][0]['quantity'], 2);
+              }
+              beforePut = jsonDecode(jsonEncode(document));
+              final patch = jsonDecode(body as String) as Map<String, dynamic>;
+              if (patch.containsKey('positions')) {
+                document['positions']['rows'] = patch['positions'];
+                for (var index = 0; index < document['positions']['rows'].length; index++) {
+                  final row = document['positions']['rows'][index];
+                  // The expanded unit is a property of the referenced assortment.
+                  row['assortment']['uom'] = {
+                    'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/uom/${changedUnitAfterPut && index == 0 ? "pieces" : "kg"}'},
+                  };
+                  if (replacePositionIds) row['id'] = 'replacement-$index-${calls.length}';
+                  if (index == 0 && dropReasonAfterPut) row.remove('reason');
+                  if (index == 0 && changeReasonAfterPut) row['reason'] = 'foreign reason';
+                  if (mismatchAfterPut && index == 0) row['quantity'] = 999;
+                }
+              }
+              if (patch.containsKey('description')) document['description'] = patch['description'];
+              if (changedStoreAfterPut) {
+                document['store'] = {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/other'}};
+              }
+              if (changedOrgAfterPut) {
+                document['organization'] = {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/organization/other'}};
+              }
+              if (changedDateAfterPut) document['moment'] = '2026-12-25 10:00:00';
+              document['updated'] = 'v${calls.length}';
             }
             if (method == 'DELETE' && !rejectDelete) document['isDeleted'] = true;
             if (method != 'GET' && loseResponse) throw TimeoutException('lost reply');
-            return jsonResponse(200, jsonEncode(document));
+            return jsonResponse(200, jsonEncode(method == 'GET' ? getView(document) : document));
           }),
       );
     });
@@ -210,6 +305,310 @@ void main() {
       expect(item['quantity'], 4);
       expect(item['moysklad_document_id'], id);
       expect(item['sync_status'], 'synced');
+    });
+
+    Future<Map<String, dynamic>> editLossToFour() async {
+      final review = await service.calendarDocuments.prepare(recordId);
+      final doc = review.documents.single;
+      doc.quantities[doc.items.first['id'] as int] = 4;
+      await service.changeCalendarDocuments(review, delete: false);
+      return (await repository.getRecordById(recordId))!;
+    }
+
+    test('calendar edit accepts replaced position IDs only when all values match', () async {
+      replacePositionIds = true;
+      final record = await editLossToFour();
+      final item = record['items'][0];
+      expect(item['quantity'], 4);
+      expect(item['moysklad_document_id'], id);
+      expect(item['sync_status'], 'synced');
+      expect(jsonDecode(item['config_json'] as String).containsKey('_calendarPendingEditContext'), isFalse);
+      expect(record['sync_status'], 'synced');
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+    });
+
+    test('loss edit preserves every position reason after IDs are regenerated', () async {
+      replacePositionIds = true;
+      final record = await editLossToFour();
+      final rows = (document['positions']['rows'] as List);
+      expect(rows.map((row) => row['reason']).toSet(), {
+        'source-product-sugar', 'source-product-flour',
+      });
+      expect(record['items'][0]['quantity'], 4);
+      expect(record['items'][0]['sync_status'], 'synced');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    for (final drop in [false, true]) {
+      test('loss edit cannot reconcile a replaced position with missing or changed reason (drop: $drop)', () async {
+        replacePositionIds = true;
+        dropReasonAfterPut = drop;
+        changeReasonAfterPut = !drop;
+        final record = await editLossToFour();
+        expect(record['items'][0]['quantity'], 2);
+        expect(record['items'][0]['sync_status'], 'remote_edit_check');
+        await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+        expect(calls.where((method) => method != 'GET'), ['PUT']);
+      });
+    }
+
+    test('legacy loss positions without reason remain editable', () async {
+      for (final row in document['positions']['rows']) {
+        row.remove('reason');
+      }
+      replacePositionIds = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 4);
+      expect(record['items'][0]['sync_status'], 'synced');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('calendar edit reads an eventually consistent response instead of reporting failure', () async {
+      staleReadsAfterPut = 1;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 4);
+      expect(record['items'][0]['sync_status'], 'synced');
+      expect(record['sync_status'], 'synced');
+      final calendar = (await repository.getRecordsForDate('2026-12-24')).single;
+      expect(calendar['items'][0]['quantity'], 4);
+      expect(ProductionCalendarStatusPresenter.statusText(calendar), 'Готово');
+      expect(calls, ['GET', 'GET', 'PUT', 'GET', 'GET']);
+    });
+
+    test('calendar edit reconciles a lost PUT response with initially stale GET', () async {
+      loseResponse = true;
+      staleReadsAfterPut = 1;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 4);
+      expect(record['items'][0]['sync_status'], 'synced');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    for (final lostPutResponse in [false, true]) {
+      test('persistent stale GET keeps the original link and no replay (lost PUT: $lostPutResponse)', () async {
+        loseResponse = lostPutResponse;
+        staleReadsAfterPut = 20;
+        final review = await service.calendarDocuments.prepare(recordId);
+        final doc = review.documents.single;
+        doc.quantities[doc.items.first['id'] as int] = 4;
+        final result = await service.changeCalendarDocuments(review, delete: false);
+        expect(result, isNot(contains('Сверено')));
+        expect(result, contains('Изменение могло сохраниться в МС'));
+        final record = (await repository.getRecordById(recordId))!;
+        expect(record['items'][0]['quantity'], 2);
+        expect(record['items'][0]['moysklad_document_id'], id);
+        expect(record['items'][0]['sync_status'], 'remote_edit_check');
+        expect(record['items'][0]['sync_error'], isNotEmpty);
+        expect(calls, ['GET', 'GET', 'PUT', 'GET', 'GET', 'GET']);
+        await repository.getRecordsForDate('2026-12-24');
+        await service.reconcileTrashedDocuments([record]);
+        await service.syncRecord(recordId);
+        expect(calls, ['GET', 'GET', 'PUT', 'GET', 'GET', 'GET']);
+      });
+    }
+
+    test('transient read-back timeout does not falsely fail a committed edit', () async {
+      timeoutsAfterPut = 1;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 4);
+      expect(record['items'][0]['sync_status'], 'synced');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('permanently forbidden read-back retains check state without replay', () async {
+      forbiddenReadBack = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 2);
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      expect(record['items'][0]['sync_error'], isNotEmpty);
+      final calendar = (await repository.getRecordsForDate('2026-12-24')).single;
+      expect(ProductionCalendarStatusPresenter.statusText(calendar), 'Нужна сверка с МС');
+      expect(await repository.getPendingItemCount(), 0);
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+      await service.syncRecord(recordId);
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('explicit review can reconcile a completed edit after read access returns without replay', () async {
+      forbiddenReadBack = true;
+      inspectMarkerBeforePut = true;
+      final uncertain = await editLossToFour();
+      expect(uncertain['items'][0]['sync_status'], 'remote_edit_check');
+      final pendingConfig = jsonDecode(uncertain['items'][0]['config_json'] as String);
+      expect(pendingConfig['_calendarPendingEditContext'], isA<String>().having((v) => v.isNotEmpty, 'nonempty', isTrue));
+      expect(pendingConfig['productsStoreId'], 'store-main');
+      forbiddenReadBack = false;
+      final reopened = ProductionWorkplaceSyncService(
+        repository: repository, api: service.calendarDocuments.api);
+      final review = await reopened.calendarDocuments.prepare(recordId);
+      expect(review.documents.single.quantities.values, contains(4));
+      await reopened.changeCalendarDocuments(review, delete: false);
+      final reconciled = (await repository.getRecordById(recordId))!;
+      expect(reconciled['items'][0]['quantity'], 4);
+      expect(reconciled['items'][0]['sync_status'], 'synced');
+      expect(reconciled['items'][0]['sync_error'], isNull);
+      final config = jsonDecode(reconciled['items'][0]['config_json'] as String);
+      expect(config.containsKey('_calendarPendingEditContext'), isFalse);
+      expect(config['productsStoreId'], 'store-main');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('confirmed delete clears durable edit context without touching old quantities', () async {
+      forbiddenReadBack = true;
+      final uncertain = await editLossToFour();
+      final pendingConfig = jsonDecode(uncertain['items'][0]['config_json'] as String);
+      expect(pendingConfig['_calendarPendingEditContext'], isA<String>());
+      forbiddenReadBack = false;
+      final review = await service.calendarDocuments.prepare(recordId);
+      await service.changeCalendarDocuments(review, delete: true);
+      final deleted = (await repository.getRecordById(recordId))!;
+      expect(deleted['items'][0]['sync_status'], 'remote_deleted');
+      expect(deleted['items'][0]['quantity'], 2);
+      final config = jsonDecode(deleted['items'][0]['config_json'] as String);
+      expect(config.containsKey('_calendarPendingEditContext'), isFalse);
+      expect(config['productsStoreId'], 'store-main');
+      expect(calls.where((method) => method != 'GET'), ['PUT', 'DELETE']);
+    });
+
+    test('wrong quantity remains unconfirmed even with replaced position IDs', () async {
+      replacePositionIds = mismatchAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 2);
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+      expect(calls.length, lessThanOrEqualTo(6));
+    });
+
+    test('foreign external code after PUT cannot verify or trigger another mutation', () async {
+      foreignAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 2);
+      expect(record['items'][0]['moysklad_document_id'], id);
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+    });
+
+    test('foreign document ID after PUT cannot verify or trigger another mutation', () async {
+      foreignIdAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 2);
+      expect(record['items'][0]['moysklad_document_id'], id);
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+    });
+
+    test('unexpected warehouse change prevents success even when quantities match', () async {
+      changedStoreAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 2);
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('foreign saved warehouse blocks subsequent review of an unconfirmed edit', () async {
+      changedStoreAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+      final unchanged = (await repository.getRecordById(recordId))!;
+      expect(unchanged['items'][0]['quantity'], 2);
+      expect(unchanged['items'][0]['sync_status'], 'remote_edit_check');
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('foreign local work date prevents subsequent reconciliation', () async {
+      changedDateAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('stored snapshot organization prevents reconciliation with a different organization', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', title: 'Snapshot', employeeName: 'Test',
+        employeeRole: '', recordType: 'writeoff', syncStatus: 'synced',
+        items: [for (final item in snapshotWriteoffItems())
+          {...item, 'moysklad_document_id': id, 'sync_status': 'synced'}],
+      );
+      document['externalCode'] = await writeoffExternalCode(work);
+      changedOrgAfterPut = true;
+      final review = await service.calendarDocuments.prepare(work);
+      review.documents.single.quantities[review.documents.single.items.first['id'] as int] = 4;
+      await service.changeCalendarDocuments(review, delete: false);
+      final record = (await repository.getRecordById(work))!;
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      await expectLater(service.calendarDocuments.prepare(work), throwsFormatException);
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('wrong warehouse before edit blocks any mutation', () async {
+      document['store'] = {'meta': {'href': 'https://api.moysklad.ru/api/remap/1.2/entity/store/other'}};
+      await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+      expect(calls, ['GET']);
+    });
+
+    test('wrong work date before edit blocks any mutation', () async {
+      document['moment'] = '2026-12-25 10:00:00';
+      await expectLater(service.calendarDocuments.prepare(recordId), throwsFormatException);
+      expect(calls, ['GET']);
+    });
+
+    test('unit change on an otherwise matching position cannot verify or reconcile later', () async {
+      changedUnitAfterPut = true;
+      final record = await editLossToFour();
+      expect(record['items'][0]['quantity'], 2);
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      final reopened = ProductionWorkplaceSyncService(
+        repository: repository, api: service.calendarDocuments.api);
+      await expectLater(reopened.calendarDocuments.prepare(recordId), throwsFormatException);
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('legacy record retains pre-edit context for later safe reconciliation', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', title: 'Legacy', employeeName: 'Test',
+        employeeRole: '', recordType: 'writeoff', syncStatus: 'synced',
+        items: [
+          for (final item in writeoffItems()) {
+            ...item, 'moysklad_document_id': id, 'sync_status': 'synced',
+            'config': {
+              ...item['config'] as Map,
+            }..remove('productsStoreId'),
+          },
+        ],
+      );
+      final initial = (await repository.getRecordById(work))!;
+      document['externalCode'] = 'lzakup-workplace-record-${initial["sync_uuid"]}-writeoff';
+      changedStoreAfterPut = true;
+      final review = await service.calendarDocuments.prepare(work);
+      review.documents.single.quantities[review.documents.single.items.first['id'] as int] = 4;
+      await service.changeCalendarDocuments(review, delete: false);
+      final record = (await repository.getRecordById(work))!;
+      expect(record['items'][0]['sync_status'], 'remote_edit_check');
+      final config = jsonDecode(record['items'][0]['config_json'] as String);
+      expect(config.containsKey('productsStoreId'), isFalse);
+      expect(config['_calendarPendingEditContext'], isA<String>().having((v) => v.isNotEmpty, 'nonempty', isTrue));
+      final reopened = ProductionWorkplaceSyncService(
+        repository: repository, api: service.calendarDocuments.api);
+      await expectLater(reopened.calendarDocuments.prepare(work), throwsFormatException);
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+    });
+
+    test('a subsequent edit uses current confirmed quantities and new row IDs', () async {
+      replacePositionIds = true;
+      final first = await editLossToFour();
+      expect(first['items'][0]['quantity'], 4);
+      final review = await service.calendarDocuments.prepare(recordId);
+      final doc = review.documents.single;
+      expect(doc.quantities[doc.items.first['id'] as int], 4);
+      doc.quantities[doc.items.first['id'] as int] = 6;
+      await service.changeCalendarDocuments(review, delete: false);
+      final record = (await repository.getRecordById(recordId))!;
+      expect(record['items'][0]['quantity'], 6);
+      expect(record['items'][0]['sync_status'], 'synced');
+      expect(record['items'][0]['moysklad_document_id'], id);
+      expect(calls.where((method) => method != 'GET'), ['PUT', 'PUT']);
     });
 
     test('a confirmed edit updates the stored write-off snapshot', () async {
@@ -307,7 +706,7 @@ void main() {
         'id': id, 'meta': {'type': 'processing'}, 'updated': 'v1',
         'externalCode': 'lzakup-workplace-item-${item["sync_uuid"]}',
         'processingPlan': {'meta': {'href': 'https://api.moysklad.ru/entity/processingplan/plan'}},
-        'quantity': 2, 'applicable': true,
+        'quantity': 2, 'applicable': true, 'moment': '2026-12-24 10:00:00',
         for (final field in ['products', 'materials'])
           field: {
             'meta': {'size': 1},
@@ -343,6 +742,185 @@ void main() {
       final saved = (await repository.getRecordById(work))!['items'][0];
       expect(saved['quantity'], 2);
       expect(saved['moysklad_document_id'], id);
+    });
+
+    test('processing edits verify regenerated rows and duplicate assortments as a multiset', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', recordType: 'production', title: 'Выпечка',
+        employeeName: 'А', employeeRole: '', syncStatus: 'synced',
+        items: [
+          {'item_type': 'production', 'quantity': 1, 'item_name': 'Пироги',
+           'moysklad_plan_id': 'plan', 'moysklad_document_id': id,
+           'sync_status': 'synced', 'config': {'piecesPerWhole': 2}},
+        ],
+      );
+      final item = (await repository.getRecordById(work))!['items'][0];
+      final data = <String, dynamic>{
+        'id': id, 'meta': {'type': 'processing'}, 'updated': 'v1',
+        'externalCode': 'lzakup-workplace-item-${item["sync_uuid"]}',
+        'processingPlan': {'meta': {'href': 'https://api.moysklad.ru/entity/processingplan/plan'}},
+        'quantity': 2, 'applicable': true, 'moment': '2026-12-24 10:00:00',
+        for (final field in ['products', 'materials'])
+          field: {
+            'meta': {'size': field == 'materials' ? 2 : 1},
+            'rows': [
+              {'id': field, 'quantity': 3,
+               'assortment': {'meta': {'href': 'https://api.moysklad.ru/entity/product/$field'}}},
+              if (field == 'materials')
+                {'id': 'second-material', 'quantity': 7,
+                 'assortment': {'meta': {'href': 'https://api.moysklad.ru/entity/product/$field'}}},
+
+            ],
+          },
+      };
+      final production = ProductionWorkplaceSyncService(repository: repository,
+        api: MoySkladApiClient(databaseHelper: helper, tokenReader: () async => 'token',
+          transport: ({required method, required uri, required headers, body,
+              required connectionTimeout, required requestTimeout}) async {
+            calls.add(method);
+            if (!uri.path.endsWith('/processing/$id')) return jsonResponse(400, '{}');
+            if (method == 'PUT') {
+              final patch = jsonDecode(body as String);
+              data['quantity'] = patch['quantity'];
+              for (final field in ['products', 'materials']) {
+                data[field]['rows'] = [
+                  for (final (index, row) in (patch[field] as List).indexed)
+                    {...row, 'id': 'regenerated-$field-$index'},
+                ];
+              }
+            }
+            return jsonResponse(200, jsonEncode(data));
+          }),
+      );
+      final review = await production.calendarDocuments.prepare(work);
+      review.documents.single.quantities[item['id'] as int] = 2;
+      expect(await production.changeCalendarDocuments(review, delete: false), contains('Сверено'));
+      expect(calls, ['GET', 'GET', 'PUT', 'GET']);
+      expect(data['quantity'], 4);
+      expect(data['materials']['rows'][0]['quantity'], 6);
+      expect(data['materials']['rows'][1]['quantity'], 14);
+      expect(data['products']['rows'][0]['quantity'], 6);
+      final saved = (await repository.getRecordById(work))!['items'][0];
+      expect(saved['quantity'], 2);
+      expect(saved['moysklad_document_id'], id);
+    });
+
+    test('processing refuses a duplicate quantity substituted for a different position', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', recordType: 'production', title: 'Выпечка',
+        employeeName: 'А', employeeRole: '', syncStatus: 'synced',
+        items: [
+          {'item_type': 'production', 'quantity': 1, 'item_name': 'Пироги',
+           'moysklad_plan_id': 'plan', 'moysklad_document_id': id,
+           'sync_status': 'synced', 'config': {'piecesPerWhole': 2}},
+        ],
+      );
+      final item = (await repository.getRecordById(work))!['items'][0];
+      final data = <String, dynamic>{
+        'id': id, 'meta': {'type': 'processing'}, 'updated': 'v1',
+        'externalCode': 'lzakup-workplace-item-${item["sync_uuid"]}',
+        'processingPlan': {'meta': {'href': 'https://api.moysklad.ru/entity/processingplan/plan'}},
+        'quantity': 2, 'applicable': true, 'moment': '2026-12-24 10:00:00',
+        for (final field in ['products', 'materials'])
+          field: {
+            'meta': {'size': field == 'materials' ? 2 : 1},
+            'rows': [
+              {'id': field, 'quantity': 3,
+               'assortment': {'meta': {'href': 'https://api.moysklad.ru/entity/product/$field'}}},
+              if (field == 'materials')
+                {'id': 'second-material', 'quantity': 7,
+                 'assortment': {'meta': {'href': 'https://api.moysklad.ru/entity/product/$field'}}},
+
+            ],
+          },
+      };
+      final production = ProductionWorkplaceSyncService(repository: repository,
+        api: MoySkladApiClient(databaseHelper: helper, tokenReader: () async => 'token',
+          transport: ({required method, required uri, required headers, body,
+              required connectionTimeout, required requestTimeout}) async {
+            calls.add(method);
+            if (!uri.path.endsWith('/processing/$id')) return jsonResponse(400, '{}');
+            if (method == 'PUT') {
+              final patch = jsonDecode(body as String);
+              data['quantity'] = patch['quantity'];
+              for (final field in ['products', 'materials']) {
+                data[field]['rows'] = [
+                  for (final (index, row) in (patch[field] as List).indexed)
+                    {
+                      ...row,
+                      'id': 'regenerated-$field-$index',
+                      if (field == 'materials' && index == 1) 'quantity': 6,
+                    },
+                ];
+              }
+            }
+            return jsonResponse(200, jsonEncode(data));
+          }),
+      );
+      final review = await production.calendarDocuments.prepare(work);
+      review.documents.single.quantities[item['id'] as int] = 2;
+      await production.changeCalendarDocuments(review, delete: false);
+      expect(calls.where((method) => method != 'GET'), ['PUT']);
+      expect(data['quantity'], 4);
+      expect(data['materials']['rows'][0]['quantity'], 6);
+      expect(data['materials']['rows'][1]['quantity'], 6);
+      expect(data['products']['rows'][0]['quantity'], 6);
+      final saved = (await repository.getRecordById(work))!['items'][0];
+      expect(saved['quantity'], 1);
+      expect(saved['sync_status'], 'remote_edit_check');
+      expect(saved['moysklad_document_id'], id);
+    });
+
+    test('processing review rejects either foreign warehouse or organization from saved config', () async {
+      final work = await repository.createRecord(
+        workDate: '2026-12-24', recordType: 'production', title: 'Known references',
+        employeeName: 'Test', employeeRole: '', syncStatus: 'synced',
+        items: [
+          {'item_type': 'production', 'quantity': 1, 'item_name': 'Product',
+           'moysklad_plan_id': 'plan', 'moysklad_document_id': id,
+           'sync_status': 'synced', 'config': {
+             'piecesPerWhole': 1, 'organizationId': 'org',
+             'productsStoreId': 'finished', 'materialsStoreId': 'raw',
+           }},
+        ],
+      );
+      final item = (await repository.getRecordById(work))!['items'][0];
+      Map<String, dynamic> ref(String type, String key) => {
+        'meta': {'type': type, 'href': 'https://api.moysklad.ru/api/remap/1.2/entity/$type/$key'},
+      };
+      final remote = <String, dynamic>{
+        'id': id, 'meta': {'type': 'processing'}, 'updated': 'v1',
+        'externalCode': 'lzakup-workplace-item-${item["sync_uuid"]}',
+        'processingPlan': ref('processingplan', 'plan'),
+        'organization': ref('organization', 'org'),
+        'productsStore': ref('store', 'finished'),
+        'materialsStore': ref('store', 'raw'),
+        'quantity': 1, 'applicable': true, 'moment': '2026-12-24 10:00:00.000',
+        for (final field in ['products', 'materials'])
+          field: {
+            'meta': {'size': 1},
+            'rows': [{'id': field, 'quantity': 3, 'assortment': ref('product', field)}],
+          },
+      };
+      final production = ProductionWorkplaceSyncService(repository: repository,
+        api: MoySkladApiClient(databaseHelper: helper, tokenReader: () async => 'token',
+          transport: ({required method, required uri, required headers, body,
+              required connectionTimeout, required requestTimeout}) async {
+            calls.add(method);
+            expect(uri.path.endsWith('/processing/$id'), isTrue);
+            return jsonResponse(200, jsonEncode(remote));
+          }),
+      );
+      await production.calendarDocuments.prepare(work);
+      for (final (field, type) in [
+        ('productsStore', 'store'), ('materialsStore', 'store'), ('organization', 'organization'),
+      ]) {
+        final previous = remote[field];
+        remote[field] = ref(type, 'foreign');
+        await expectLater(production.calendarDocuments.prepare(work), throwsFormatException);
+        remote[field] = previous;
+      }
+      expect(calls, ['GET', 'GET', 'GET', 'GET']);
     });
 
     test('partial or ambiguous position sets fail before writing', () async {

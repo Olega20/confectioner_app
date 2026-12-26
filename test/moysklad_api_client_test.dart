@@ -50,6 +50,38 @@ void main() {
       expect(capturedUri?.queryParameters['limit'], '1');
     });
 
+    test('calendar reads request nested assortment units within three expand levels', () async {
+      final requests = <Uri>[];
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-only',
+        transport: ({required method, required uri, required headers, body,
+            required connectionTimeout, required requestTimeout}) async {
+          expect(method, 'GET');
+          requests.add(uri);
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{}',
+          );
+        },
+      );
+      const id = '12345678-1234-1234-1234-123456789abc';
+      await api.readCalendarDocument(id, loss: true);
+      await api.readCalendarDocument(id, loss: false);
+      expect(requests.map((uri) => uri.path), [
+        '/api/remap/1.2/entity/loss/$id',
+        '/api/remap/1.2/entity/processing/$id',
+      ]);
+      expect(requests[0].queryParameters['expand']?.split(','),
+          contains('positions.assortment.uom'));
+      expect(requests[1].queryParameters['expand']?.split(','),
+          containsAll(['products.assortment.uom', 'materials.assortment.uom']));
+      for (final request in requests) {
+        expect(request.queryParameters['expand']!.split(',').every(
+          (path) => path.split('.').length <= 3), isTrue);
+      }
+    });
+
     test('converts Android secure-storage decryption failures into a safe recovery message', () async {
       final api = MoySkladApiClient(
         tokenReader: () async => throw PlatformException(

@@ -81,7 +81,11 @@ mixin MoySkladProductionDocumentsMixin on MoySkladApiClientAccessMixin {
 
   Future<Map<String, dynamic>> readCalendarDocument(String id, {required bool loss}) {
     final path = loss ? 'loss' : 'processing';
-    final expand = loss ? 'positions' : 'products,materials';
+    // Remap supports expand chains up to depth 3. Units live on the
+    // referenced assortment; fetch them in the same single-document GET.
+    final expand = loss
+        ? 'positions.assortment.uom'
+        : 'products.assortment.uom,materials.assortment.uom';
     return _request('/entity/$path/$id?expand=$expand');
   }
 
