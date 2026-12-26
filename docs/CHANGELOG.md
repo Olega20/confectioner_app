@@ -1,5 +1,12 @@
 # CHANGELOG.md — журнал изменений Confectioner
 
+## 2026-12-26 - Stock report hotfix
+
+- Request the full current warehouse stock once with explicit zero lines and recalculating rows; never paginate that endpoint. Reject malformed, duplicate or wrong-warehouse rows.
+- Favorite tech cards display confirmed positive, negative and zero quantities. Missing and recalculating balances remain unknown; perform up to three delayed read-only retries (2, 4, 8 seconds). Ignore old unverified cached labels and labels from a different warehouse.
+- This change does not create, repost or resubmit production documents.
+
+
 ## 2026-12-26 — визуальная доступность рабочего места
 
 - Окно «Редактировать в МС»: отдельные карточки документов, полные названия работ над полями, интервалы между полями, заметное расхождение календаря с МС и фиксированные действия подтверждения/отмены. Правила отправки и проверки количества в этой правке не менялись.

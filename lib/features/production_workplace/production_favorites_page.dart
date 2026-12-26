@@ -15,7 +15,9 @@ import 'production_workplace_repository.dart';
 /// Production cards are the primary workflow. Named lists are optional saved
 /// groups built from cards selected by a long press.
 class ProductionFavoritesPage extends StatefulWidget {
-  const ProductionFavoritesPage({super.key});
+  const ProductionFavoritesPage({super.key, this.api});
+
+  final MoySkladApiClient? api;
 
   @override
   State<ProductionFavoritesPage> createState() => _ProductionFavoritesPageState();
@@ -26,7 +28,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   static const _favoriteCacheKey = 'production_workplace_favorite_plan_cache';
   static const _defaultsKey = 'production_workplace_plan_defaults';
 
-  final MoySkladApiClient _api = MoySkladApiClient();
+  late final MoySkladApiClient _api = widget.api ?? MoySkladApiClient();
   final ProductionWorkplaceRepository _repository =
       ProductionWorkplaceRepository();
   final TextEditingController _searchController = TextEditingController();
@@ -54,6 +56,9 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   bool _favoritesExpanded = false;
   bool _loading = true;
   bool _refreshingFavorites = false;
+  bool _refreshAgain = false;
+  Timer? _stockRetryTimer;
+  int _stockRetryCount = 0;
   bool _searching = false;
   int _searchRequest = 0;
   Timer? _searchDebounce;
@@ -89,6 +94,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
 
   @override
   void dispose() {
+    _stockRetryTimer?.cancel();
     _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
@@ -104,6 +110,8 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
   }
 
   Future<void> _load() async {
+    _stockRetryTimer?.cancel();
+    _stockRetryCount = 0;
     setState(() {
       _loading = true;
       _error = null;
@@ -161,7 +169,10 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
           .toList();
       _favoriteStockLabels = {
         for (final id in _favoriteIds)
-          if (_favoritePlanCache[id]?['stockLabels'] is List)
+          if (_favoritePlanCache[id]?['stockLabelsVersion'] == 2 &&
+              _favoritePlanCache[id]?['stockStoreId'] ==
+                  _configFor({'id': id})['productsStoreId'] &&
+              _favoritePlanCache[id]?['stockLabels'] is List)
             id: (_favoritePlanCache[id]!['stockLabels'] as List)
                 .map((value) => value.toString())
                 .toList(),
@@ -189,14 +200,24 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     await _repository.saveSetting(_favoriteCacheKey, jsonEncode(_favoritePlanCache));
   }
 
-  Future<void> _refreshFavorites() async {
-    if (_refreshingFavorites || _favoriteIds.isEmpty) return;
+  Future<void> _refreshFavorites({bool refreshPlans = true}) async {
+    if (_favoriteIds.isEmpty || !mounted) return;
+    if (_refreshingFavorites) {
+      _refreshAgain = true;
+      return;
+    }
+    _stockRetryTimer?.cancel();
     _refreshingFavorites = true;
+    var pending = false;
     final refreshedIds = <String>{};
     if (mounted) setState(() => _syncMessage = 'Обновляем избранные техкарты…');
     try {
       final ids = _favoriteIds.toList();
       for (final id in ids) {
+        if (!refreshPlans) {
+          refreshedIds.add(id);
+          continue;
+        }
         try {
           final plan = await _api.getProcessingPlan(id);
           if (plan['archived'] != true && _favoriteIds.contains(id)) {
@@ -219,7 +240,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
           .map((plan) => Map<String, dynamic>.from(plan))
           .toList();
       await _saveFavoritePlanCache();
-      await _loadFavoriteStocks();
+      pending = await _loadFavoriteStocks();
       if (mounted) {
         setState(() => _syncMessage = null);
       }
@@ -233,8 +254,20 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       if (mounted) {
         setState(() {});
       }
-      if (_favoriteIds.any((id) => !refreshedIds.contains(id))) {
-        _refreshFavorites();
+      final refreshAgain = _refreshAgain ||
+          _favoriteIds.any((id) => !refreshedIds.contains(id));
+      _refreshAgain = false;
+      if (refreshAgain && mounted) {
+        unawaited(_refreshFavorites());
+      } else if (pending && mounted && _stockRetryCount < 3) {
+        // Recalculation after a posted report can take several seconds.
+        // Retry only reads, not production documents or their submission.
+        final seconds = 2 << _stockRetryCount++;
+        _stockRetryTimer = Timer(Duration(seconds: seconds), () {
+          if (mounted) unawaited(_refreshFavorites(refreshPlans: false));
+        });
+      } else if (!pending) {
+        _stockRetryCount = 0;
       }
     }
   }
@@ -319,7 +352,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     return formatted;
   }
 
-  Future<void> _loadFavoriteStocks() async {
+  Future<bool> _loadFavoriteStocks() async {
     final favorites = _plans
         .where((plan) => _favoriteIds.contains(_id(plan)))
         .toList();
@@ -362,35 +395,32 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       }
     }));
 
-    final stockByStore = <String, Map<String, double>>{};
+    final stockByStore = <String, Map<String, double?>>{};
     final failedStores = <String>{};
     await Future.wait(storeIds.map((storeId) async {
       try {
         final rows = await _api.getStockByStoreCurrent(storeId);
-        final stockByProduct = <String, double>{};
-        for (final row in rows) {
-          final productId = row['assortmentId']?.toString() ?? '';
-          if (productId.isEmpty) continue;
-          final rawStock = row['stock'];
-          final quantity = rawStock is num
-              ? rawStock.toDouble()
-              : double.tryParse(rawStock?.toString() ?? '');
-          if (quantity != null && quantity.isFinite) {
-            stockByProduct[productId] =
-                (stockByProduct[productId] ?? 0) + quantity;
-          }
-        }
+        final stockByProduct = <String, double?>{
+          for (final row in rows)
+            row['assortmentId'] as String: (row['stock'] as num?)?.toDouble(),
+        };
         stockByStore[storeId] = stockByProduct;
       } catch (_) {
         failedStores.add(storeId);
       }
     }));
 
+    var pending = false;
     final labels = <String, List<String>>{};
     for (final plan in favorites) {
       final planId = _id(plan);
       final outputs = outputsByPlan[planId] ?? <Map<String, dynamic>>[];
       final storeId = storeByPlan[planId] ?? '';
+      if (!_favoriteIds.contains(planId)) continue;
+      if (_configFor(plan)['productsStoreId'] != storeId) {
+        _refreshAgain = true;
+        continue;
+      }
       if (outputs.isEmpty) {
         labels[planId] = ['Не удалось определить готовую продукцию'];
       } else if (storeId.isEmpty) {
@@ -398,12 +428,22 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       } else if (failedStores.contains(storeId)) {
         labels[planId] = ['Не удалось загрузить остаток из МойСклад'];
       } else {
-        final stock = stockByStore[storeId] ?? <String, double>{};
+        final stock = stockByStore[storeId] ?? <String, double?>{};
         labels[planId] = outputs.map((output) {
           final productId = output['id']?.toString() ?? '';
           final productName = output['name']?.toString() ?? 'Готовая продукция';
           final unit = output['unit']?.toString() ?? 'шт';
-          final quantity = stock[productId] ?? 0;
+          // Only an explicit numeric zero is a confirmed balance.
+          if (!stock.containsKey(productId)) {
+            pending = true;
+            return '$productName: нет данных об остатке';
+          }
+          // A null value means MoySklad is recalculating, not zero.
+          if (stock[productId] == null) {
+            pending = true;
+            return '$productName: остаток пересчитывается';
+          }
+          final quantity = stock[productId]!;
           return '$productName: ${_formatStockQuantity(quantity)} $unit';
         }).toList();
       }
@@ -414,9 +454,12 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
       _favoritePlanCache[entry.key] = {
         ...previous,
         'stockLabels': entry.value,
+        'stockLabelsVersion': 2,
+        'stockStoreId': storeByPlan[entry.key],
       };
     }
     await _saveFavoritePlanCache();
+    return pending;
   }
   List<Map<String, dynamic>> _filter(Iterable<Map<String, dynamic>> source) {
     final query = _search.toLowerCase();
@@ -500,7 +543,7 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
     if (updated == null || !mounted) return;
     _planDefaults[id] = updated;
     await _repository.saveSetting(_defaultsKey, jsonEncode(_planDefaults));
-    if (_favoriteIds.contains(id)) await _loadFavoriteStocks();
+    if (_favoriteIds.contains(id)) await _refreshFavorites();
     if (mounted) setState(() {});
   }
 

@@ -1,5 +1,12 @@
 # План тестирования
 
+## 2026-12-26 - Stock report regression
+
+- Transport: 1000 rows in one response; no offset/limit, withRecalculate=true and include=zeroLines; reject missing response rows and malformed results.
+- Real favorites widget with synthetic transport: recalculation is not zero, automatically returns to a confirmed numeric quantity, manual refresh shows negative and explicit zero, then a missing row is unknown. Use a temporary database and never send production documents.
+- On the actual employee Android device: compare a favorite card's selected warehouse and product balance with MoySklad before and after a confirmed report, without duplicating any production document.
+
+
 ## Визуальный аудит 26.12.2026
 
 - `test/rmk_responsive_visual_test.dart`: ширина 320/360/412dp, обе темы и масштаб текста 100%/160%. Проверяются фактические команды календаря, форма изменения документа, валидация, клавиатура и калькулятор, настройки позиции, реальные маршруты производства/переработки/списаний и сохранённые каталоги. SQLite создаётся во временной папке; токен отсутствует, рабочий аккаунт МС не используется.

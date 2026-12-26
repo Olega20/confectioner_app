@@ -504,6 +504,10 @@ class MoySkladApiClient
           (path.startsWith('/report/stock/bystore/current') ||
               path.startsWith('/report/stock/byslot/current') ||
               path.startsWith('/context/companysettings/pricetype'))) {
+        if (path.startsWith('/report/stock/bystore/current') &&
+            decoded.any((row) => row is! Map)) {
+          throw const MoySkladApiException('Invalid stock report row');
+        }
         return <String, dynamic>{
           'rows': decoded
               .whereType<Map>()
@@ -812,11 +816,39 @@ class MoySkladApiClient
   Future<List<Map<String, dynamic>>> getStoreSlots(String storeId) =>
       _getRows('/entity/store/$storeId/slots', cacheOffline: true);
 
-  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) =>
-      _getRows(
-        '/report/stock/bystore/current?stockType=stock&filter=storeId=$storeId',
-        pageSize: 1000,
-      );
+  /// The current stock report is a complete array, not a paginated entity
+  /// collection. Expose null while the server is recalculating a balance.
+  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) async {
+    final path = '/report/stock/bystore/current?stockType=stock'
+        '&withRecalculate=true&include=zeroLines'
+        '&filter=storeId=$storeId';
+    final response = await _request(path);
+    final rawRows = response['rows'];
+    if (rawRows is! List) {
+      throw const MoySkladApiException('Invalid current stock report');
+    }
+    final rows = <Map<String, dynamic>>[];
+    final seen = <(String, String)>{};
+    for (final raw in rawRows) {
+      if (raw is! Map) {
+        throw const MoySkladApiException('Invalid stock report row');
+      }
+      final row = Map<String, dynamic>.from(raw);
+      final product = row['assortmentId'];
+      final store = row['storeId'];
+      final value = row['stock'];
+      if (product is! String || product.isEmpty ||
+          store is! String || store.isEmpty ||
+          store != storeId ||
+          !row.containsKey('stock') ||
+          (value != null && (value is! num || !value.isFinite)) ||
+          !seen.add((product, store))) {
+        throw const MoySkladApiException('Invalid or incomplete stock report');
+      }
+      rows.add(row);
+    }
+    return rows;
+  }
 
   Future<List<Map<String, dynamic>>> getStockBySlotCurrent(String storeId) =>
       _getRows(

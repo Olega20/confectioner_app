@@ -1,5 +1,11 @@
 # Состояние проекта
 
+## 2026-12-26 - Current finished-product balances
+
+- Favorite tech cards read physical stock from the selected output warehouse. An absent row, recalculation, or invalid response is not a confirmed zero. Bounded retry only reads balances. Cached labels from older versions are not trusted as current.
+- Official API contract: https://github.com/moysklad/api-remap-1.2-doc/blob/master/md/reports/_report_stock.md (current warehouse report is unpaginated and supports withRecalculate/zeroLines). Real Android verification still required.
+
+
 ## Сверка редактирования из календаря (26.12.2026)
 
 - Команда «Редактировать в МС» изменяет только проверенный существующий документ одним PUT, затем считывает подтверждение. При устаревшем GET либо временной ошибке чтения разрешено максимум три попытки проверки; транспортные правила HTTP остаются прежними.

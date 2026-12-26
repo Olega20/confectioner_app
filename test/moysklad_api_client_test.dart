@@ -9,6 +9,55 @@ import 'package:confectioner_app/features/moysklad/moysklad_api_client.dart';
 
 void main() {
   group('MoySkladApiClient transport boundary', () {
+    test('current stock report is fetched once and preserves recalculating rows', () async {
+      final requests = <Uri>[];
+      final rows = List.generate(1000, (i) => {
+        'assortmentId': 'product-$i',
+        'storeId': 'store-one',
+        'stock': i == 0 ? null : i,
+      });
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-only',
+        transport: ({required method, required uri, required headers, body,
+            required connectionTimeout, required requestTimeout}) async {
+          requests.add(uri);
+          expect(method, 'GET');
+          return MoySkladTransportResponse(
+            statusCode: 200,
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode(requests.length == 1 ? rows : []),
+          );
+        },
+      );
+      final result = await api.getStockByStoreCurrent('store-one');
+      expect(requests, hasLength(1));
+      expect(requests.single.queryParameters, {
+        'stockType': 'stock',
+        'filter': 'storeId=store-one',
+        'withRecalculate': 'true',
+        'include': 'zeroLines',
+      });
+      expect(result, hasLength(1000));
+      expect(result.first, containsPair('stock', null));
+      expect(result.last['stock'], 999);
+    });
+
+    test('unexpected stock response cannot be interpreted as zero', () async {
+      final api = MoySkladApiClient(
+        tokenReader: () async => 'test-only',
+        transport: ({required method, required uri, required headers, body,
+            required connectionTimeout, required requestTimeout}) async {
+          return const MoySkladTransportResponse(
+            statusCode: 200,
+            headers: {'content-type': 'application/json'},
+            body: '{}',
+          );
+        },
+      );
+      await expectLater(api.getStockByStoreCurrent('store-one'),
+          throwsA(isA<MoySkladApiException>()));
+    });
+
     test('sends a lightweight authenticated API probe', () async {
       var requestCount = 0;
       Map<String, String>? capturedHeaders;
