@@ -66,7 +66,11 @@ class ProductionSettingsAppearanceSection extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 8),
-                                Row(
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
                                   children: [
                                     CircleAvatar(
                                       radius: 13,
@@ -74,7 +78,6 @@ class ProductionSettingsAppearanceSection extends StatelessWidget {
                                     ),
                                     const SizedBox(width: 10),
                                     Text('#${accent.toARGB32().toRadixString(16).substring(2).toUpperCase()}'),
-                                    const Spacer(),
                                     TextButton(
                                       onPressed: controller.resetAccentColor,
                                       child: const Text('Сбросить'),

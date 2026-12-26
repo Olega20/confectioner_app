@@ -936,7 +936,7 @@ class _ProductionCalendarPageState extends State<ProductionCalendarPage> {
                 : RefreshIndicator(
                     onRefresh: _load,
                     child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                       itemCount:
                           activeRecords.length +
                           (deletedItems.isEmpty ? 0 : deletedItems.length + 1),

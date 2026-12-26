@@ -452,8 +452,6 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                             child: ListTile(
                               title: Text(
                                 product['name']?.toString() ?? 'Без названия',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                               ),
                               subtitle: Text(
                                 '${price == null ? 'Цена не задана' : _money(price)} за $unit'
@@ -507,10 +505,13 @@ class _ProductionTakeProductPageState extends State<ProductionTakeProductPage> {
                           ),
                           child: Column(
                             children: [
-                              Row(
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 4,
                                 children: [
                                   Text('Позиций: ${_selected.length}'),
-                                  const Spacer(),
                                   Text(
                                     'Итого: ${_money(_total)}',
                                     style: Theme.of(context).textTheme.titleMedium

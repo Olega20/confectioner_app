@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 class ProductionTemplateErrorState extends StatelessWidget {
-  const ProductionTemplateErrorState({super.key, required this.message, required this.onRetry});
+  const ProductionTemplateErrorState({
+    super.key,
+    required this.message,
+    required this.onRetry,
+  });
 
   final String message;
   final VoidCallback onRetry;
@@ -9,7 +13,7 @@ class ProductionTemplateErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -43,14 +47,18 @@ class ProductionTemplateEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 54, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 14),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 8),
             Text(subtitle, textAlign: TextAlign.center),
             const SizedBox(height: 16),

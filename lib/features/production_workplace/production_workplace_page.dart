@@ -36,9 +36,9 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
   bool _showWriteoff = true;
 
   String get _employeeName => [
-        _firstName.trim(),
-        _lastName.trim(),
-      ].where((part) => part.isNotEmpty).join(' ');
+    _firstName.trim(),
+    _lastName.trim(),
+  ].where((part) => part.isNotEmpty).join(' ');
 
   @override
   void initState() {
@@ -55,9 +55,12 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
         'production_menu_show_take_product',
         'production_menu_show_writeoff',
       ]);
-      _showProductionLists = menuSettings['production_menu_show_lists'] != 'false';
-      _showProcessing = menuSettings['production_menu_show_processing'] != 'false';
-      _showTakeProduct = menuSettings['production_menu_show_take_product'] != 'false';
+      _showProductionLists =
+          menuSettings['production_menu_show_lists'] != 'false';
+      _showProcessing =
+          menuSettings['production_menu_show_processing'] != 'false';
+      _showTakeProduct =
+          menuSettings['production_menu_show_take_product'] != 'false';
       _showWriteoff = menuSettings['production_menu_show_writeoff'] != 'false';
       _firstName = profile['firstName'] as String? ?? '';
       _lastName = profile['lastName'] as String? ?? '';
@@ -176,17 +179,17 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
     lastNameController.dispose();
   }
 
-  Future<void> _openTemplates({required String type, required String title}) async {
+  Future<void> _openTemplates({
+    required String type,
+    required String title,
+  }) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => switch (type) {
           'processing' => const ProductionProcessingPage(),
           'production' => const ProductionFavoritesPage(),
           'writeoff' => const ProductionWriteoffPage(),
-          _ => ProductionTemplatesPage(
-              templateType: type,
-              title: title,
-            ),
+          _ => ProductionTemplatesPage(templateType: type, title: title),
         },
       ),
     );
@@ -248,16 +251,16 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
               children: [
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(18),
+                    padding: const EdgeInsets.all(12),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         CircleAvatar(
-                          radius: 26,
+                          radius: 22,
                           backgroundColor: colors.primaryContainer,
                           child: Icon(
                             Icons.badge_outlined,
@@ -265,23 +268,19 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                             size: 28,
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 profileComplete ? name : 'Профиль не заполнен',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
+                                style: Theme.of(context).textTheme.titleLarge
                                     ?.copyWith(fontWeight: FontWeight.w800),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                profileComplete
-                                    ? _role
-                                    : 'Укажите имя, фамилию и должность сотрудника',
+                                profileComplete ? _role : 'Укажите имя, фамилию и должность сотрудника',
                                 style: Theme.of(context).textTheme.bodyMedium
                                     ?.copyWith(color: colors.onSurfaceVariant),
                               ),
@@ -289,7 +288,10 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                               if (_developerMode)
                                 OutlinedButton.icon(
                                   onPressed: _editProfile,
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 18,
+                                  ),
                                   label: Text(
                                     profileComplete
                                         ? 'Изменить профиль'
@@ -303,12 +305,11 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
                 Text(
                   'Рабочие разделы',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 10),
                 Card(
@@ -316,35 +317,47 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                     children: [
                       if (_showProductionLists)
                         ListTile(
-                          leading: const Icon(Icons.playlist_add_check_outlined),
+                          leading: const Icon(
+                            Icons.playlist_add_check_outlined,
+                          ),
                           title: const Text('Списки производства'),
-                          subtitle: const Text('Избранные техкарты и необязательные списки'),
+                          subtitle: const Text(
+                            'Избранные техкарты и необязательные списки',
+                          ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => _openTemplates(
                             type: 'production',
                             title: 'Мои техкарты и подборки',
                           ),
                         ),
-                      if (_showProductionLists && (_showProcessing || _showWriteoff || _showTakeProduct))
+                      if (_showProductionLists &&
+                          (_showProcessing ||
+                              _showWriteoff ||
+                              _showTakeProduct))
                         const Divider(height: 1),
                       if (_showProcessing)
                         ListTile(
                           leading: const Icon(Icons.sync_alt_outlined),
                           title: const Text('Переработка'),
-                          subtitle: const Text('Выбери техкарту и сразу запусти технологическую операцию'),
+                          subtitle: const Text(
+                            'Выбери техкарту и сразу запусти технологическую операцию',
+                          ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => _openTemplates(
                             type: 'processing',
                             title: 'Шаблоны переработки',
                           ),
                         ),
-                      if (_showProcessing && (_showWriteoff || _showTakeProduct))
+                      if (_showProcessing &&
+                          (_showWriteoff || _showTakeProduct))
                         const Divider(height: 1),
                       if (_showWriteoff)
                         ListTile(
                           leading: const Icon(Icons.remove_circle_outline),
                           title: const Text('Списания'),
-                          subtitle: const Text('Выбор товаров, одиночное списание и необязательные списки'),
+                          subtitle: const Text(
+                            'Выбор товаров, одиночное списание и необязательные списки',
+                          ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => _openTemplates(
                             type: 'writeoff',
@@ -357,7 +370,9 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                         ListTile(
                           leading: const Icon(Icons.shopping_bag_outlined),
                           title: const Text('Взял товар'),
-                          subtitle: const Text('Зафиксировать получение товара'),
+                          subtitle: const Text(
+                            'Зафиксировать получение товара',
+                          ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => Navigator.of(context).push<void>(
                             MaterialPageRoute<void>(
@@ -365,12 +380,17 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                             ),
                           ),
                         ),
-                      if (_showProductionLists || _showProcessing || _showWriteoff || _showTakeProduct)
+                      if (_showProductionLists ||
+                          _showProcessing ||
+                          _showWriteoff ||
+                          _showTakeProduct)
                         const Divider(height: 1),
                       ListTile(
                         leading: const Icon(Icons.calendar_month_outlined),
                         title: const Text('Календарь и история'),
-                        subtitle: const Text('Посмотреть и при необходимости исправить записи'),
+                        subtitle: const Text(
+                          'Посмотреть и при необходимости исправить записи',
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: _openCalendar,
                       ),
@@ -378,18 +398,18 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                       ListTile(
                         leading: const Icon(Icons.send_outlined),
                         title: const Text('Отправить работы за день'),
-                        subtitle: const Text('Сформировать и передать общий отчёт за день'),
+                        subtitle: const Text(
+                          'Сформировать и передать общий отчёт за день',
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: _openDayReport,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-
+                const SizedBox(height: 12),
               ],
             ),
     );
   }
 }
-

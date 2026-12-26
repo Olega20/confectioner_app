@@ -9,12 +9,14 @@ class QuantityKeyboard extends StatefulWidget {
     required this.controller,
     required this.onChanged,
     this.enabled = true,
-    this.height = 276,
+    this.onModeChanged,
+    this.height = 204,
   });
 
   final TextEditingController controller;
   final VoidCallback onChanged;
   final bool enabled;
+  final ValueChanged<bool>? onModeChanged;
   final double height;
 
   @override
@@ -42,16 +44,19 @@ class _QuantityKeyboardState extends State<QuantityKeyboard> {
         final rounded = double.parse(result.toStringAsFixed(8));
         final output = rounded == rounded.roundToDouble()
             ? rounded.toInt().toString()
-            : rounded.toString().replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+            : rounded
+                  .toString()
+                  .replaceFirst(RegExp(r'0+$'), '')
+                  .replaceFirst(RegExp(r'\.$'), '');
         _write(output);
       } on FormatException {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Проверь математическое выражение.')),
         );
       } on UnsupportedError {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Нельзя делить на ноль.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Нельзя делить на ноль.')));
       }
       return;
     }
@@ -76,85 +81,76 @@ class _QuantityKeyboardState extends State<QuantityKeyboard> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final keys = _calculatorMode
-        ? const ['C', '(', ')', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '⌫', '0', ',', '=']
+        ? const [
+            'C',
+            '(',
+            ')',
+            '÷',
+            '7',
+            '8',
+            '9',
+            '×',
+            '4',
+            '5',
+            '6',
+            '−',
+            '1',
+            '2',
+            '3',
+            '+',
+            '⌫',
+            '0',
+            ',',
+            '=',
+          ]
         : const ['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', '⌫'];
-
+    final compact = MediaQuery.sizeOf(context).width < 355;
     return SizedBox(
-      height: widget.height,
+      height: _calculatorMode ? 236 : widget.height,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              height: 36,
-              child: Row(
-                children: [
-                  Icon(
-                    _calculatorMode ? Icons.calculate_rounded : Icons.dialpad_rounded,
-                    size: 18,
-                    color: colors.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _calculatorMode ? 'Калькулятор' : 'Цифровая клавиатура',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _calculatorMode
-                        ? 'Обычная клавиатура'
-                        : 'Открыть калькулятор',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: widget.enabled
-                        ? () => setState(() => _calculatorMode = !_calculatorMode)
-                        : null,
-                    icon: Icon(
-                      _calculatorMode
-                          ? Icons.keyboard_alt_outlined
-                          : Icons.calculate_outlined,
-                    ),
-                  ),
-                ],
+              width: 48,
+              height: 48,
+              child: IconButton(
+                tooltip: _calculatorMode
+                    ? 'Обычная клавиатура'
+                    : 'Открыть калькулятор',
+                visualDensity: VisualDensity.standard,
+                onPressed: widget.enabled
+                    ? () {
+                        setState(() => _calculatorMode = !_calculatorMode);
+                        widget.onModeChanged?.call(_calculatorMode);
+                      }
+                    : null,
+                icon: Icon(
+                  _calculatorMode
+                      ? Icons.keyboard_alt_outlined
+                      : Icons.calculate_outlined,
+                  color: colors.primary,
+                ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(width: 4),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final columns = _calculatorMode ? 4 : 3;
                   final rows = (keys.length / columns).ceil();
-                  const spacing = 6.0;
-                  final cellWidth =
-                      (constraints.maxWidth - spacing * (columns - 1)) / columns;
+                  const spacing = 4.0;
                   final cellHeight =
                       (constraints.maxHeight - spacing * (rows - 1)) / rows;
-                  final aspectRatio = cellWidth / cellHeight;
                   return GridView.count(
                     physics: const NeverScrollableScrollPhysics(),
                     padding: EdgeInsets.zero,
                     crossAxisCount: columns,
-                    childAspectRatio: aspectRatio,
+                    mainAxisExtent: cellHeight,
                     mainAxisSpacing: spacing,
                     crossAxisSpacing: spacing,
-                    children: [
-                      for (final key in keys)
-                        FilledButton.tonal(
-                          onPressed: widget.enabled ? () => _press(key) : null,
-                          style: FilledButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Text(
-                            key,
-                            style: TextStyle(
-                              fontSize: key.length > 1 ? 18 : 22,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                    ],
+                    children: [for (final key in keys) _keyButton(key, colors)],
                   );
                 },
               ),
@@ -164,11 +160,58 @@ class _QuantityKeyboardState extends State<QuantityKeyboard> {
       ),
     );
   }
+
+  Widget _keyButton(String key, ColorScheme colors) {
+    final button = FilledButton.tonal(
+      onPressed: widget.enabled ? () => _press(key) : null,
+      style: FilledButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      child: key == '⌫'
+          ? const Icon(
+              Icons.backspace_outlined,
+              size: 22,
+              semanticLabel: 'Удалить символ',
+            )
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                key,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+    );
+    final tooltip = switch (key) {
+      '⌫' => 'Удалить символ',
+      'C' => 'Очистить',
+      '=' => 'Вычислить',
+      _ => null,
+    };
+    return tooltip == null
+        ? button
+        : Tooltip(
+            message: tooltip,
+            excludeFromSemantics: key == '⌫',
+            child: button,
+          );
+  }
 }
 
 class _ExpressionParser {
   _ExpressionParser(String source)
-      : _source = source.replaceAll(',', '.').replaceAll('×', '*').replaceAll('÷', '/').replaceAll('−', '-').replaceAll(' ', '');
+    : _source = source
+          .replaceAll(',', '.')
+          .replaceAll('×', '*')
+          .replaceAll('÷', '/')
+          .replaceAll('−', '-')
+          .replaceAll(' ', '');
 
   final String _source;
   int _index = 0;
@@ -199,7 +242,9 @@ class _ExpressionParser {
       if (operator != '*' && operator != '/') break;
       _index++;
       final right = _factor();
-      if (operator == '/' && right == 0) throw UnsupportedError('division by zero');
+      if (operator == '/' && right == 0) {
+        throw UnsupportedError('division by zero');
+      }
       value = operator == '*' ? value * right : value / right;
     }
     return value;

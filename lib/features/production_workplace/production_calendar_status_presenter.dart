@@ -6,22 +6,48 @@ class ProductionCalendarStatusPresenter {
 
   static String statusText(Map<String, dynamic> record) {
     final items = (record['items'] as List? ?? const []);
-    final hasDeletedOperations = record['has_deleted_operations'] == true ||
-        items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
-    if (items.any((i) => i is Map && const {'remote_edit_check', 'remote_delete_check'}.contains(i['sync_status']))) {
+    final hasDeletedOperations =
+        record['has_deleted_operations'] == true ||
+        items.any(
+          (item) => item is Map && item['sync_status']?.toString() == 'deleted',
+        );
+    if (items.any(
+      (i) =>
+          i is Map &&
+          const {
+            'remote_edit_check',
+            'remote_delete_check',
+          }.contains(i['sync_status']),
+    )) {
       return 'Нужна сверка с МС';
     }
     if (items.any((i) => i is Map && i['sync_status'] == 'remote_deleted')) {
-      return items.every((i) => i is Map && const {'remote_deleted', 'not_required'}.contains(i['sync_status']))
-          ? 'Удалено из МС' : 'Частично удалено из МС';
+      return items.every(
+            (i) =>
+                i is Map &&
+                const {
+                  'remote_deleted',
+                  'not_required',
+                }.contains(i['sync_status']),
+          )
+          ? 'Удалено из МС'
+          : 'Частично удалено из МС';
     }
     if (hasDeletedOperations) return 'Не удалось завершить операцию';
-    if (items.any((item) => item is Map && item['sync_status']?.toString() == 'pending_check')) {
+    if (items.any(
+      (item) =>
+          item is Map && item['sync_status']?.toString() == 'pending_check',
+    )) {
       return 'Не отправлено';
     }
-    if (items.any((item) =>
-        item is Map &&
-        const {'checking', 'sending'}.contains(item['sync_status']?.toString()))) {
+    if (items.any(
+      (item) =>
+          item is Map &&
+          const {
+            'checking',
+            'sending',
+          }.contains(item['sync_status']?.toString()),
+    )) {
       return 'Отправляем';
     }
 
@@ -72,11 +98,25 @@ class ProductionCalendarStatusPresenter {
     }
   }
 
+  // Avoid a green success state when individual documents still require verification.
+  static Color _reviewColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFFFFD54F)
+      : const Color(0xFF8A5500);
+
+  static Color _successColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFF81C784)
+      : const Color(0xFF1B5E20);
+
   static Color itemSyncColor(BuildContext context, Map<String, dynamic> item) {
     final colors = Theme.of(context).colorScheme;
     switch (item['sync_status']?.toString()) {
       case 'synced':
-        return colors.primary;
+        return _successColor(context);
+      case 'remote_edit_check':
+      case 'remote_delete_check':
+        return _reviewColor(context);
       case 'error':
       case 'deleted':
       case 'pending_check':
@@ -96,8 +136,21 @@ class ProductionCalendarStatusPresenter {
   }) {
     final colors = Theme.of(context).colorScheme;
     final items = (record['items'] as List? ?? const []);
-    final hasDeletedOperations = record['has_deleted_operations'] == true ||
-        items.any((item) => item is Map && item['sync_status']?.toString() == 'deleted');
+    if (items.any(
+      (i) =>
+          i is Map &&
+          const {
+            'remote_edit_check',
+            'remote_delete_check',
+          }.contains(i['sync_status']),
+    )) {
+      return _reviewColor(context);
+    }
+    final hasDeletedOperations =
+        record['has_deleted_operations'] == true ||
+        items.any(
+          (item) => item is Map && item['sync_status']?.toString() == 'deleted',
+        );
     if (hasDeletedOperations) return colors.error;
     switch (record['sync_status']?.toString()) {
       case 'error':
@@ -108,7 +161,7 @@ class ProductionCalendarStatusPresenter {
       case 'checking':
         return colors.tertiary;
       case 'synced':
-        return Colors.green;
+        return _successColor(context);
       default:
         return colors.primary;
     }

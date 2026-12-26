@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
+import 'production_catalog_trailing_actions.dart';
 import 'production_template_editor_page.dart';
 import 'production_card_defaults.dart';
 import 'production_workplace_repository.dart';
@@ -714,23 +715,11 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
             'Код: ${product['code']}',
           'Ед. изм.: ${_unit(product)}',
         ].join(' • ')),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Настройки организации и склада',
-              onPressed: () => _editProductDefaults(product),
-              icon: const Icon(Icons.tune),
-            ),
-            IconButton(
-              tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
-              onPressed: () => _toggleFavorite(product),
-              icon: Icon(
-                favorite ? Icons.star : Icons.star_border,
-                color: favorite ? Theme.of(context).colorScheme.primary : null,
-              ),
-            ),
-          ],
+        trailing: ProductionCatalogTrailingActions(
+          favorite: favorite,
+          configurationLabel: 'Настройки организации и склада',
+          onConfigure: () => _editProductDefaults(product),
+          onToggleFavorite: () => _toggleFavorite(product),
         ),
         onLongPress: () => _toggleProduct(product),
         onTap: _selected.isNotEmpty
@@ -922,10 +911,10 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Выбранные товары — нажми на товар, чтобы списать его отдельно'),
+                              Tooltip(message: 'Нажми на выбранный товар для одиночного списания', child: Text('Выбрано: ${_selected.length}')),
                               const SizedBox(height: 4),
                               SizedBox(
-                                height: 42,
+                                height: 48,
                                 child: ListView(
                                   scrollDirection: Axis.horizontal,
                                   children: [
@@ -942,25 +931,25 @@ class _ProductionWriteoffPageState extends State<ProductionWriteoffPage> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: _startingWriteoff ? null : _startWriteoff,
-                                      icon: const Icon(Icons.remove_circle_outline),
-                                      label: const Text('Списать выбранное'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: _startingWriteoff ? null : () => _startWriteoff(saveAsList: true),
-                                      icon: const Icon(Icons.playlist_add),
-                                      label: const Text('Создать список'),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              LayoutBuilder(builder: (context, constraints) {
+                                final stacked = constraints.maxWidth < 330 ||
+                                    MediaQuery.textScalerOf(context).scale(14) > 18;
+                                final writeoff = FilledButton.icon(
+                                  onPressed: _startingWriteoff ? null : _startWriteoff,
+                                  icon: const Icon(Icons.remove_circle_outline),
+                                  label: const Text('Списать выбранное'),
+                                );
+                                final create = OutlinedButton.icon(
+                                  onPressed: _startingWriteoff ? null : () => _startWriteoff(saveAsList: true),
+                                  icon: const Icon(Icons.playlist_add),
+                                  label: const Text('Создать список'),
+                                );
+                                return stacked
+                                  ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                      writeoff, const SizedBox(height: 4), create,
+                                    ])
+                                  : Row(children: [Expanded(child:writeoff),const SizedBox(width:8),Expanded(child:create)]);
+                              }),
                             ],
                           ),
                         ),

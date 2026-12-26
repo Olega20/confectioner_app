@@ -16,6 +16,8 @@ class ProductionEntryQuantityForm extends StatelessWidget {
     required this.formatNumber,
     required this.workDateLabel,
     required this.employeeLabel,
+    this.sourceFieldKey,
+    this.quantityFieldKey,
   });
 
   final ProductionEntryDraft entry;
@@ -29,72 +31,70 @@ class ProductionEntryQuantityForm extends StatelessWidget {
   final String Function(double) formatNumber;
   final String workDateLabel;
   final String employeeLabel;
+  final Key? sourceFieldKey;
+  final Key? quantityFieldKey;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
-          if (isProcessing)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Исходный продукт: ${entry.config['sourceProductName'] ?? 'не выбран'}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                        controller: sourceQuantityController,
-                        focusNode: sourceQuantityFocusNode,
-                        readOnly: true,
-                        showCursor: true,
-                        enableInteractiveSelection: false,
-                        onTap: onFocusSourceQuantity,
-                        decoration: InputDecoration(
-                        labelText: 'Сколько исходного продукта использовано',
-                        suffixText: entry.config['sourceUnit']?.toString() ?? 'кг',
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Общий выход будет проверен перед сохранением. Для разных единиц нужен заранее заданный коэффициент.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (isProcessing) const SizedBox(height: 12),
+        if (isProcessing)
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    entry.name,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                    'Исходный продукт: ${entry.config['sourceProductName'] ?? 'не выбран'}',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    entry.needsMoySklad
-                        ? 'После подтверждения будет создан и проведён документ МойСклад.'
-                        : 'Эта работа сохранится только в календаре.',
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 22),
                   TextField(
+                    key: sourceFieldKey,
+                    controller: sourceQuantityController,
+                    focusNode: sourceQuantityFocusNode,
+                    readOnly: true,
+                    showCursor: true,
+                    enableInteractiveSelection: false,
+                    onTap: onFocusSourceQuantity,
+                    decoration: InputDecoration(
+                      labelText: 'Входное количество',
+                      suffixText:
+                          entry.config['sourceUnit']?.toString() ?? 'кг',
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Выход проверяется при сохранении. Для разных единиц нужен коэффициент.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (isProcessing) const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.name,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                KeyedSubtree(
+                  key: quantityFieldKey,
+                  child: TextField(
                     key: ValueKey('production-quantity-$currentIndex'),
                     controller: entry.quantityController,
                     focusNode: quantityFocusNode,
-                    autofocus: true,
+                    autofocus: !isProcessing,
                     readOnly: true,
                     showCursor: true,
                     enableInteractiveSelection: false,
@@ -105,47 +105,56 @@ class ProductionEntryQuantityForm extends StatelessWidget {
                       border: const OutlineInputBorder(),
                     ),
                   ),
-                  if (entry.hasConversion) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: colors.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Пересчёт для МойСклад',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: colors.onSecondaryContainer,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${formatNumber(entry.enteredQuantity)} ${entry.entryUnit} × ${formatNumber(entry.multiplier)} = ${formatNumber(entry.moySkladQuantity)} ${entry.outputUnit}',
-                            style: TextStyle(color: colors.onSecondaryContainer),
-                          ),
-                        ],
-                      ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  entry.needsMoySklad
+                      ? 'После подтверждения будет создан и проведён документ МойСклад.'
+                      : 'Эта работа сохранится только в календаре.',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.onSurfaceVariant),
+                ),
+                if (entry.hasConversion) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  ],
-                  const SizedBox(height: 14),
-                  Text(
-                    'Дата: $workDateLabel',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  Text(
-                    'Сотрудник: $employeeLabel',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Пересчёт для МойСклад',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${formatNumber(entry.enteredQuantity)} ${entry.entryUnit} × ${formatNumber(entry.multiplier)} = ${formatNumber(entry.moySkladQuantity)} ${entry.outputUnit}',
+                          style: TextStyle(color: colors.onSecondaryContainer),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 8),
+                Text(
+                  'Дата: $workDateLabel',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                Text(
+                  'Сотрудник: $employeeLabel',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
             ),
           ),
+        ),
       ],
     );
   }

@@ -30,11 +30,10 @@ class AppThemeController extends ChangeNotifier {
 
   Future<void> _save(String key, String value) async {
     final db = await DatabaseHelper.instance.database;
-    await db.insert(
-      'app_settings',
-      {'setting_key': key, 'setting_value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('app_settings', {
+      'setting_key': key,
+      'setting_value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> setDarkMode(bool enabled) async {
@@ -69,14 +68,12 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
   final background = darkMode
       ? const Color(0xFF101720)
       : const Color(0xFFF4F6FA);
-  final surface = darkMode
-      ? const Color(0xFF1B2633)
-      : Colors.white;
+  final surface = darkMode ? const Color(0xFF1B2633) : Colors.white;
 
   final baseTextTheme = ThemeData(brightness: brightness).textTheme.apply(
-        bodyColor: colorScheme.onSurface,
-        displayColor: colorScheme.onSurface,
-      );
+    bodyColor: colorScheme.onSurface,
+    displayColor: colorScheme.onSurface,
+  );
   final textTheme = baseTextTheme.copyWith(
     headlineSmall: baseTextTheme.headlineSmall?.copyWith(
       fontSize: 24,
@@ -119,6 +116,7 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       titleTextStyle: TextStyle(
+        fontFamily: 'Roboto',
         color: colorScheme.onSurface,
         fontSize: 20,
         fontWeight: FontWeight.w700,
@@ -161,7 +159,34 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     listTileTheme: const ListTileThemeData(
@@ -170,6 +195,11 @@ ThemeData buildAppTheme({required bool darkMode, Color? accentColor}) {
     ),
     dialogTheme: DialogThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      backgroundColor: surface,
+      titleTextStyle: textTheme.titleLarge?.copyWith(
+        fontFamily: 'Roboto',
+        color: colorScheme.onSurface,
+      ),
     ),
   );
 }

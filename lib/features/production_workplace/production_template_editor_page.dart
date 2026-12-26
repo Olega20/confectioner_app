@@ -635,14 +635,249 @@ class _ProductionTemplateEditorPageState
   Widget build(BuildContext context) {
     final rows = _filteredRows;
     final showCatalog = _addingItems;
+    final header = <Widget>[
+      if (!_isPersonalSelection)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: TextField(
+            controller: _nameController,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Название списка',
+              hintText: 'Например, понедельник и пятница',
+              prefixIcon: Icon(Icons.drive_file_rename_outline),
+            ),
+          ),
+        )
+      else if (_isPersonalSelection)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Text(
+            _addingItems
+                ? 'Отметь техкарты, которые должны быть в твоём личном перечне.'
+                : 'Зажми техкарту и перетащи её, чтобы изменить порядок личного перечня.',
+          ),
+        ),
+      if (!_isPersonalSelection && _isWriteoff)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: DropdownButtonFormField<String?>(
+            key: const ValueKey('writeoff-list-store'),
+            initialValue: _listProductsStoreId,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Склад списания *',
+              prefixIcon: Icon(Icons.warehouse_outlined),
+              helperText: 'Один склад для всех позиций этого списка',
+              helperMaxLines: 3,
+            ),
+            items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Выбери склад'),
+              ),
+              if (_listProductsStoreId != null &&
+                    !_stores.any((row) => _remoteId(row) == _listProductsStoreId))
+                  DropdownMenuItem<String?>(value: _listProductsStoreId, child: const Text('Сохранённый склад')),
+              for (final store in _stores)
+                DropdownMenuItem<String?>(
+                  value: _remoteId(store),
+                  child: Text(
+                    store['name']?.toString() ?? 'Без названия',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: _saving
+                ? null
+                : (value) => setState(() => _listProductsStoreId = value),
+          ),
+        ),
+      if (!_isPersonalSelection &&
+          !_isWriteoff &&
+          !_isProcessing)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Column(
+            children: [
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('production-list-products-store'),
+                initialValue: _listProductsStoreId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Склад продукции',
+                  prefixIcon: Icon(Icons.inventory_2_outlined),
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Не выбран'),
+                  ),
+                  if (_listProductsStoreId != null &&
+                    !_stores.any((row) => _remoteId(row) == _listProductsStoreId))
+                  DropdownMenuItem<String?>(value: _listProductsStoreId, child: const Text('Сохранённый склад')),
+              for (final store in _stores)
+                    DropdownMenuItem<String?>(
+                      value: _remoteId(store),
+                      child: Text(
+                        store['name']?.toString() ?? 'Без названия',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) =>
+                    setState(() => _listProductsStoreId = value),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('production-list-materials-store'),
+                initialValue: _listMaterialsStoreId,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Склад материалов',
+                  prefixIcon: Icon(Icons.warehouse_outlined),
+                ),
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Не выбран'),
+                  ),
+                  if (_listMaterialsStoreId != null &&
+                    !_stores.any((row) => _remoteId(row) == _listMaterialsStoreId))
+                  DropdownMenuItem<String?>(value: _listMaterialsStoreId, child: const Text('Сохранённый склад')),
+              for (final store in _stores)
+                    DropdownMenuItem<String?>(
+                      value: _remoteId(store),
+                      child: Text(
+                        store['name']?.toString() ?? 'Без названия',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) =>
+                    setState(() => _listMaterialsStoreId = value),
+              ),
+            ],
+          ),
+        ),
+      if (_isProcessing && !_isPersonalSelection)
+        ProductionTemplateProcessingSourceSection(
+          sourceProductId: _sourceProductId,
+          sourceProductName: _sourceProductName,
+          assortments: _assortments,
+          sourceUnitController: _sourceUnitController,
+          maxYieldController: _maxYieldController,
+          onProductChanged: (product) {
+            final meta = product?['meta'];
+            final uom = product?['uom'];
+            setState(() {
+              _sourceProductId = product == null ? null : _remoteId(product);
+              _sourceProductName = product?['name']?.toString() ?? '';
+              _sourceProductMeta = meta is Map
+                  ? Map<String, dynamic>.from(meta)
+                  : null;
+              if (uom is Map && uom['name'] != null) {
+                _sourceUnitController.text = uom['name'].toString();
+              }
+            });
+          },
+        ),
+      if (_loadError != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(_loadError!),
+            ),
+          ),
+        ),
+      if (!showCatalog) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Text(
+                _isPersonalSelection
+                    ? 'Мой перечень (${_selected.length})'
+                    : 'Техкарты в списке (${_selected.length})',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              FilledButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () {
+                        setState(() => _addingItems = true);
+                        _load();
+                      },
+                icon: const Icon(Icons.add),
+                label: const Text('Добавить техкарты'),
+              ),
+            ],
+          ),
+        ),
+      ] else ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              labelText: _isWriteoff ? 'Поиск товаров' : 'Поиск техкарт',
+              hintText: 'Например, сэ ку',
+              prefixIcon: const Icon(Icons.search),
+            ),
+          ),
+        ),
+        if (_isWriteoff && _availableGroups.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: DropdownButtonFormField<String?>(
+              initialValue: _selectedGroup,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Группа товаров',
+                prefixIcon: Icon(Icons.folder_outlined),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('Все группы'),
+                ),
+                for (final group in _availableGroups)
+                  DropdownMenuItem<String?>(
+                    value: group,
+                    child: Text(group, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _selectedGroup = value),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Добавлено: ${_selected.length}',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+        ),
+      ],
+    ];
     return Scaffold(
       appBar: AppBar(
         title: Text(
           _isPersonalSelection
               ? 'Мои техкарты'
               : widget.template == null
-                  ? 'Новый список'
-                  : 'Редактировать список',
+              ? 'Новый список'
+              : 'Редактировать список',
         ),
         actions: [
           if (showCatalog)
@@ -668,342 +903,142 @@ class _ProductionTemplateEditorPageState
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                if (!_isPersonalSelection)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: TextField(
-                      controller: _nameController,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Название списка',
-                        hintText: 'Например, понедельник и пятница',
-                        prefixIcon: Icon(Icons.drive_file_rename_outline),
-                      ),
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                    child: Text(
-                      _addingItems
-                          ? 'Отметь техкарты, которые должны быть в твоём личном перечне.'
-                          : 'Зажми техкарту и перетащи её, чтобы изменить порядок личного перечня.',
-                    ),
-                  ),
-                if (!_isPersonalSelection && _isWriteoff)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: DropdownButtonFormField<String?>(
-                      key: const ValueKey('writeoff-list-store'),
-                      initialValue: _listProductsStoreId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Склад списания *',
-                        prefixIcon: Icon(Icons.warehouse_outlined),
-                        helperText: 'Один склад для всех позиций этого списка',
-                      ),
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Выбери склад'),
-                        ),
-                        for (final store in _stores)
-                          DropdownMenuItem<String?>(
-                            value: _remoteId(store),
-                            child: Text(
-                              store['name']?.toString() ?? 'Без названия',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) =>
-                              setState(() => _listProductsStoreId = value),
-                    ),
-                  ),
-                if (!_isPersonalSelection &&
-                    !_isWriteoff &&
-                    !_isProcessing)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Column(
-                      children: [
-                        DropdownButtonFormField<String?>(
-                          key: const ValueKey('production-list-products-store'),
-                          initialValue: _listProductsStoreId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Склад продукции',
-                            prefixIcon: Icon(Icons.inventory_2_outlined),
-                          ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Не выбран'),
-                            ),
-                            for (final store in _stores)
-                              DropdownMenuItem<String?>(
-                                value: _remoteId(store),
-                                child: Text(
-                                  store['name']?.toString() ?? 'Без названия',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (value) =>
-                              setState(() => _listProductsStoreId = value),
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<String?>(
-                          key: const ValueKey('production-list-materials-store'),
-                          initialValue: _listMaterialsStoreId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Склад материалов',
-                            prefixIcon: Icon(Icons.warehouse_outlined),
-                          ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('Не выбран'),
-                            ),
-                            for (final store in _stores)
-                              DropdownMenuItem<String?>(
-                                value: _remoteId(store),
-                                child: Text(
-                                  store['name']?.toString() ?? 'Без названия',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (value) =>
-                              setState(() => _listMaterialsStoreId = value),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (_isProcessing && !_isPersonalSelection)
-                  ProductionTemplateProcessingSourceSection(
-                    sourceProductId: _sourceProductId,
-                    sourceProductName: _sourceProductName,
-                    assortments: _assortments,
-                    sourceUnitController: _sourceUnitController,
-                    maxYieldController: _maxYieldController,
-                    onProductChanged: (product) {
-                      final meta = product?['meta'];
-                      final uom = product?['uom'];
-                      setState(() {
-                        _sourceProductId =
-                            product == null ? null : _remoteId(product);
-                        _sourceProductName =
-                            product?['name']?.toString() ?? '';
-                        _sourceProductMeta = meta is Map
-                            ? Map<String, dynamic>.from(meta)
-                            : null;
-                        if (uom is Map && uom['name'] != null) {
-                          _sourceUnitController.text = uom['name'].toString();
-                        }
-                      });
-                    },
-                  ),
-                if (_loadError != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: Material(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(_loadError!),
-                      ),
-                    ),
-                  ),
-                if (!showCatalog) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _isPersonalSelection
-                                ? 'Мой перечень (${_selected.length})'
-                                : 'Техкарты в списке (${_selected.length})',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        FilledButton.icon(
-                          onPressed: _saving
-                              ? null
-                              : () {
-                                  setState(() => _addingItems = true);
-                                  _load();
-                                },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Добавить техкарты'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: _selected.isEmpty
-                        ? Center(
-                            child: Text(
-                              _isPersonalSelection
-                                  ? 'В личном перечне пока нет техкарт. Добавь их кнопкой выше.'
-                                  : 'В списке пока нет техкарт. Добавь их кнопкой выше.',
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        : ReorderableListView.builder(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                            buildDefaultDragHandles: false,
-                            itemCount: _selected.length,
-                            onReorder: (oldIndex, newIndex) {
-                              final entries = _selected.entries.toList();
-                              final moved = entries.removeAt(oldIndex);
-                              final targetIndex = newIndex > oldIndex
-                                  ? newIndex - 1
-                                  : newIndex;
-                              entries.insert(targetIndex, moved);
-                              setState(() {
-                                _selected
-                                  ..clear()
-                                  ..addEntries(entries);
-                              });
-                            },
-                            itemBuilder: (context, index) {
-                              final entry = _selected.entries.elementAt(index);
-                              return ReorderableDelayedDragStartListener(
-                                key: ValueKey(entry.key),
-                                index: index,
-                                child: Card(
-                                  child: ListTile(
-                                    leading: const Icon(Icons.drag_handle),
-                                    title: Text(
-                                      entry.value['name']?.toString() ?? 'Техкарта',
+                Expanded(
+                  child: !showCatalog
+                      ? _selected.isEmpty
+                            ? ListView(
+                                children: [
+                                  ...header,
+                                  Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(
+                                      _isPersonalSelection
+                                          ? 'В личном перечне пока нет техкарт. Добавь их кнопкой выше.'
+                                          : 'В списке пока нет техкарт. Добавь их кнопкой выше.',
+                                      textAlign: TextAlign.center,
                                     ),
-                                    subtitle: _isPersonalSelection
-                                        ? null
-                                        : Text(
-                                            _configSummary(
-                                              Map<String, dynamic>.from(
-                                                entry.value['config'] as Map? ?? const {},
+                                  ),
+                                ],
+                              )
+                            : ReorderableListView.builder(
+                                header: Column(children: header),
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  12,
+                                  12,
+                                ),
+                                buildDefaultDragHandles: false,
+                                itemCount: _selected.length,
+                                onReorder: (oldIndex, newIndex) {
+                                  final entries = _selected.entries.toList();
+                                  final moved = entries.removeAt(oldIndex);
+                                  final targetIndex = newIndex > oldIndex
+                                      ? newIndex - 1
+                                      : newIndex;
+                                  entries.insert(targetIndex, moved);
+                                  setState(() {
+                                    _selected
+                                      ..clear()
+                                      ..addEntries(entries);
+                                  });
+                                },
+                                itemBuilder: (context, index) {
+                                  final entry = _selected.entries.elementAt(
+                                    index,
+                                  );
+                                  return ReorderableDelayedDragStartListener(
+                                    key: ValueKey(entry.key),
+                                    index: index,
+                                    child: Card(
+                                      child: ListTile(
+                                        leading: const Icon(Icons.drag_handle),
+                                        title: Text(
+                                          entry.value['name']?.toString() ??
+                                              'Техкарта',
+                                        ),
+                                        subtitle: _isPersonalSelection
+                                            ? null
+                                            : Text(
+                                                _configSummary(
+                                                  Map<String, dynamic>.from(
+                                                    entry.value['config']
+                                                            as Map? ??
+                                                        const {},
+                                                  ),
+                                                ),
+                                              ),
+                                        trailing: PopupMenuButton<String>(
+                                          tooltip: 'Действия с техкартой',
+                                          onSelected: (action) {
+                                            if (action == 'edit') {
+                                              _configureItem(entry.key);
+                                            }
+                                            if (action == 'remove') {
+                                              setState(
+                                                () =>
+                                                    _selected.remove(entry.key),
+                                              );
+                                            }
+                                          },
+                                          itemBuilder: (_) => const [
+                                            PopupMenuItem(
+                                              value: 'edit',
+                                              child: Text(
+                                                'Редактировать обязательные поля',
                                               ),
                                             ),
-                                          ),
-                                    trailing: PopupMenuButton<String>(
-                                      tooltip: 'Действия с техкартой',
-                                      onSelected: (action) {
-                                        if (action == 'edit') _configureItem(entry.key);
-                                        if (action == 'remove') {
-                                          setState(() => _selected.remove(entry.key));
-                                        }
-                                      },
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem(
-                                          value: 'edit',
-                                          child: Text('Редактировать обязательные поля'),
+                                            PopupMenuItem(
+                                              value: 'remove',
+                                              child: Text('Убрать из списка'),
+                                            ),
+                                          ],
                                         ),
-                                        PopupMenuItem(
-                                          value: 'remove',
-                                          child: Text('Убрать из списка'),
-                                        ),
-                                      ],
+                                        onTap: _isPersonalSelection
+                                            ? null
+                                            : () => _configureItem(entry.key),
+                                      ),
                                     ),
-                                    onTap: _isPersonalSelection
-                                        ? null
-                                        : () => _configureItem(entry.key),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ] else ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        labelText: _isWriteoff
-                            ? 'Поиск товаров'
-                            : 'Поиск техкарт',
-                        hintText: 'Например, сэ ку',
-                        prefixIcon: const Icon(Icons.search),
-                      ),
-                    ),
-                  ),
-                  if (_isWriteoff && _availableGroups.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: DropdownButtonFormField<String?>(
-                        initialValue: _selectedGroup,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Группа товаров',
-                          prefixIcon: Icon(Icons.folder_outlined),
+                                  );
+                                },
+                              )
+                      : ListView.builder(
+                          itemCount: rows.isEmpty ? 2 : rows.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == 0) return Column(children: header);
+                            // Preserve the search field's element and focus for
+                            // empty as well as nonempty results.
+                            if (rows.isEmpty) {
+                              return Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Text(_search.isEmpty
+                                ? 'Введи название или часть названия для поиска.'
+                                : 'По запросу ничего не найдено.',
+                                textAlign: TextAlign.center),
+                            );
+                            }
+                            final row = rows[index - 1];
+                            final id = _remoteId(row);
+                            if (id.isEmpty) return const SizedBox.shrink();
+                            final selected = _selected.containsKey(id);
+                            return ProductionTemplateCatalogItemTile(
+                              item: row,
+                              selected: selected,
+                              coefficient: selected
+                                  ? (_selected[id]!['config']
+                                        as Map)['piecesPerWhole']
+                                  : null,
+                              onSelectionChanged: (value) =>
+                                  _toggleCatalogRow(row, selected: value),
+                              onConfigure: () => _configureItem(id),
+                            );
+                          },
                         ),
-                        items: [
-                          const DropdownMenuItem<String?>(
-                            value: null,
-                            child: Text('Все группы'),
-                          ),
-                          for (final group in _availableGroups)
-                            DropdownMenuItem<String?>(
-                              value: group,
-                              child: Text(group, overflow: TextOverflow.ellipsis),
-                            ),
-                        ],
-                        onChanged: (value) =>
-                            setState(() => _selectedGroup = value),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Добавлено: ${_selected.length}',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: rows.isEmpty
-                        ? Center(
-                            child: Text(
-                              _search.isEmpty
-                                  ? 'Введи название или часть названия для поиска.'
-                                  : 'По запросу ничего не найдено.',
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        : ListView.builder(
-                            itemCount: rows.length,
-                            itemBuilder: (context, index) {
-                              final row = rows[index];
-                              final id = _remoteId(row);
-                              if (id.isEmpty) return const SizedBox.shrink();
-                              final selected = _selected.containsKey(id);
-                              return ProductionTemplateCatalogItemTile(
-                                item: row,
-                                selected: selected,
-                                coefficient: selected
-                                    ? (_selected[id]!['config'] as Map)['piecesPerWhole']
-                                    : null,
-                                onSelectionChanged: (value) =>
-                                    _toggleCatalogRow(row, selected: value),
-                                onConfigure: () => _configureItem(id),
-                              );
-                            },
-                          ),
-                  ),
-                ],
+                ),
                 SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
                     child: SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -1012,17 +1047,19 @@ class _ProductionTemplateEditorPageState
                             ? const SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.save_outlined),
                         label: Text(
                           _saving
                               ? 'Сохранение…'
                               : _isPersonalSelection
-                                  ? 'Сохранить мои техкарты'
-                                  : widget.template == null
-                                      ? 'Создать список'
-                                      : 'Сохранить изменения',
+                              ? 'Сохранить мои техкарты'
+                              : widget.template == null
+                              ? 'Создать список'
+                              : 'Сохранить изменения',
                         ),
                       ),
                     ),

@@ -103,7 +103,7 @@ void main() {
       );
 
       expect(find.text('Исходный продукт: Бисквит'), findsOneWidget);
-      expect(find.text('Сколько исходного продукта использовано'), findsOneWidget);
+      expect(find.text('Входное количество'), findsOneWidget);
       expect(find.text('Пересчёт для МойСклад'), findsOneWidget);
       expect(find.text('4 шт × 2 = 8 шт'), findsOneWidget);
     });

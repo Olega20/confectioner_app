@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
+import 'production_catalog_trailing_actions.dart';
 import 'production_template_editor_page.dart';
 import 'production_card_defaults.dart';
 import 'production_personal_works_page.dart';
@@ -816,23 +817,10 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                 ],
               )
             : null,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Настройки организации и складов',
-              onPressed: () => _editPlanDefaults(plan),
-              icon: const Icon(Icons.tune),
-            ),
-            IconButton(
-              tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
-              onPressed: () => _toggleFavorite(plan),
-              icon: Icon(
-                favorite ? Icons.star : Icons.star_border,
-                color: favorite ? Theme.of(context).colorScheme.primary : null,
-              ),
-            ),
-          ],
+        trailing: ProductionCatalogTrailingActions(
+          favorite: favorite,
+          onConfigure: () => _editPlanDefaults(plan),
+          onToggleFavorite: () => _toggleFavorite(plan),
         ),
         onLongPress: () => _toggleSelected(plan),
         onTap: _openingPlanId != null
@@ -1042,11 +1030,13 @@ class _ProductionFavoritesPageState extends State<ProductionFavoritesPage> {
                         top: false,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                          child: Row(
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
-                              Expanded(
-                                child: Text('Выбрано: ${_selectedIds.length}'),
-                              ),
+                              Text('Выбрано: ${_selectedIds.length}'),
                               TextButton(
                                 onPressed: () => setState(_selectedIds.clear),
                                 child: const Text('Сбросить'),

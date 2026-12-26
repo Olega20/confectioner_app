@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'production_calendar_documents.dart';
 import 'production_calendar_document_dialog.dart';
 
@@ -63,11 +64,18 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
     final retryableItems = items.where(_canRetry).toList();
 
     return AlertDialog(
-      title: Row(children: [
-        Expanded(child: Text(record['title']?.toString() ?? 'Запись')),
-        if (items.any(CalendarDocuments.hasHistory))
-          CalendarDocumentMenu(onAction: onRemote),
-      ]),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      titlePadding: const EdgeInsets.fromLTRB(18, 16, 10, 8),
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      actionsOverflowButtonSpacing: 4,
+      title: Row(
+        children: [
+          Expanded(child: Text(record['title']?.toString() ?? 'Запись')),
+          if (items.any(CalendarDocuments.hasHistory))
+            CalendarDocumentMenu(onAction: onRemote),
+        ],
+      ),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -82,7 +90,10 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
               Text(reportStatusText),
               if (reports.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text('История отчётов', style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  'История отчётов',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
                 for (final report in reports)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -103,11 +114,13 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
                             ),
                             actions: [
                               TextButton(
-                                onPressed: () => Navigator.pop(dialogContext, false),
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, false),
                                 child: const Text('Отмена'),
                               ),
                               FilledButton(
-                                onPressed: () => Navigator.pop(dialogContext, true),
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, true),
                                 child: const Text('Удалить'),
                               ),
                             ],
@@ -127,7 +140,9 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: onRetryUnsent,
                     icon: const Icon(Icons.cloud_upload_outlined),
-                    label: Text('Отправить неотправленные (${retryableItems.length})'),
+                    label: Text(
+                      'Отправить неотправленные (${retryableItems.length})',
+                    ),
                   ),
                 ),
               ],
@@ -153,10 +168,10 @@ class ProductionCalendarRecordDetailsDialog extends StatelessWidget {
         ),
         if (!items.any(CalendarDocuments.hasHistory))
           OutlinedButton.icon(
-          onPressed: onEdit,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('Изменить'),
-        ),
+            onPressed: onEdit,
+            icon: const Icon(Icons.edit_outlined),
+            label: const Text('Изменить'),
+          ),
       ],
     );
   }
@@ -185,7 +200,10 @@ class _CalendarRecordDetailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final config = decodeConfig(item['config_json']);
     final multiplier = (config['piecesPerWhole'] as num?)?.toDouble() ?? 1;
-    final isProcessing = const {'processing', 'production'}.contains(item['item_type']?.toString());
+    final isProcessing = const {
+      'processing',
+      'production',
+    }.contains(item['item_type']?.toString());
     final quantity = (item['quantity'] as num? ?? 0) * multiplier;
     final unit = isProcessing && multiplier != 1
         ? config['outputUnit'] ?? item['quantity_unit']
@@ -209,7 +227,7 @@ class _CalendarRecordDetailItem extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text('Количество: ${formatQuantity(quantity, unit)}'),
-                const SizedBox(height: 3),
+                const SizedBox(height: 6),
                 Text(
                   itemSyncText(item),
                   style: TextStyle(

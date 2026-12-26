@@ -46,15 +46,18 @@ class ProductionCalendarHistoryList extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView(
         controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
         children: [
           for (final dateKey in dates) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
               child: Row(
                 children: [
-                  Icon(Icons.calendar_today_outlined, size: 18,
-                      color: Theme.of(context).colorScheme.primary),
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     DateTime.tryParse(dateKey) == null
@@ -71,6 +74,7 @@ class ProductionCalendarHistoryList extends StatelessWidget {
             for (final record in grouped[dateKey]!)
               Card(
                 clipBehavior: Clip.antiAlias,
+                margin: const EdgeInsets.only(bottom: 6),
                 child: ProductionCalendarHistoryRecord(
                   record: record,
                   statusText: statusText(record),

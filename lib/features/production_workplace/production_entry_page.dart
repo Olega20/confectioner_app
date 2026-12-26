@@ -41,6 +41,8 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       TextEditingController();
   final FocusNode _sourceQuantityFocusNode = FocusNode();
   final FocusNode _quantityFocusNode = FocusNode();
+  final GlobalKey _sourceFieldKey = GlobalKey(debugLabel: 'source-quantity');
+  final GlobalKey _quantityFieldKey = GlobalKey(debugLabel: 'work-quantity');
   bool _sourceQuantityActive = false;
 
   late List<ProductionEntryDraft> _entries;
@@ -225,6 +227,16 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     }
     FocusScope.of(context).requestFocus(_quantityFocusNode);
     _quantityFocusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final fieldContext = _quantityFieldKey.currentContext;
+      if (mounted && fieldContext != null) {
+        Scrollable.ensureVisible(
+          fieldContext,
+          duration: const Duration(milliseconds: 150),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
   }
 
   void _focusSourceQuantityField() {
@@ -232,6 +244,32 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
     setState(() => _sourceQuantityActive = true);
     FocusScope.of(context).requestFocus(_sourceQuantityFocusNode);
     _sourceQuantityFocusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final fieldContext = _sourceFieldKey.currentContext;
+      if (mounted && fieldContext != null) {
+        Scrollable.ensureVisible(
+          fieldContext,
+          duration: const Duration(milliseconds: 150),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
+  }
+
+  void _onKeyboardModeChanged(bool _) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final fieldContext =
+          (_sourceQuantityActive ? _sourceFieldKey : _quantityFieldKey)
+              .currentContext;
+      if (fieldContext != null) {
+        Scrollable.ensureVisible(
+          fieldContext,
+          duration: const Duration(milliseconds: 150),
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
   }
 
   void _onQuantityKeyboardChanged() {
@@ -278,6 +316,14 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 16,
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+          contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          actionsOverflowButtonSpacing: 4,
           title: const Text('Проверка перед сохранением'),
           content: SizedBox(
             width: 460,
@@ -877,16 +923,11 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
         // The local record is durable before this point. Keep the remote work
         // running while the user returns to the calendar and continues working.
         unawaited(
-          _sendSavedRecordsInBackground(
-            recordIds,
-            isWriteoff: _isWriteoff,
-          ),
+          _sendSavedRecordsInBackground(recordIds, isWriteoff: _isWriteoff),
         );
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Отправка запущена в фоне. Можно продолжать работу.',
-            ),
+            content: Text('Отправка запущена в фоне. Можно продолжать работу.'),
           ),
         );
         final navigator = Navigator.of(context, rootNavigator: true);
@@ -929,62 +970,99 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
       );
     }
     final entry = _current;
+    final compact =
+        MediaQuery.sizeOf(context).width < 355 ||
+        MediaQuery.textScalerOf(context).scale(14) > 18;
+    final templateName = _activeTemplate['name']?.toString() ?? 'Работы';
     return Scaffold(
       appBar: AppBar(
         title: Text(
           _isWriteoff
-              ? 'Ввод списания'
+              ? 'Списание'
               : _isProcessing
-              ? 'Ввод переработки'
-              : 'Ввод производства',
+              ? 'Переработка'
+              : 'Производство',
         ),
         actions: [
-          IconButton(
-            tooltip: 'Позиции списка',
-            onPressed: _showEntryList,
-            icon: const Icon(Icons.list_alt_outlined),
-          ),
-          if (!widget.singleItem)
+          if (compact)
+            PopupMenuButton<String>(
+              tooltip: 'Действия со списком',
+              onSelected: (action) {
+                if (action == 'positions') _showEntryList();
+                if (action == 'edit') _editCurrentList();
+                if (action == 'date') _chooseDate();
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'positions',
+                  child: Text('Позиции списка'),
+                ),
+                if (!widget.singleItem)
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Изменить список'),
+                  ),
+                const PopupMenuItem(
+                  value: 'date',
+                  child: Text('Изменить дату'),
+                ),
+              ],
+            )
+          else ...[
             IconButton(
-              tooltip: 'Изменить список',
-              onPressed: _editCurrentList,
-              icon: const Icon(Icons.edit_note_outlined),
+              tooltip: 'Позиции списка',
+              onPressed: _showEntryList,
+              icon: const Icon(Icons.list_alt_outlined),
             ),
-          IconButton(
-            tooltip: 'Изменить дату',
-            onPressed: _chooseDate,
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
+            if (!widget.singleItem)
+              IconButton(
+                tooltip: 'Изменить список',
+                onPressed: _editCurrentList,
+                icon: const Icon(Icons.edit_note_outlined),
+              ),
+            IconButton(
+              tooltip: 'Изменить дату',
+              onPressed: _chooseDate,
+              icon: const Icon(Icons.calendar_month_outlined),
+            ),
+          ],
         ],
       ),
       body: Column(
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        _activeTemplate['name']?.toString() ?? 'Работы',
-                        style: Theme.of(context).textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                      child: Tooltip(
+                        message: templateName,
+                        child: Text(
+                          templateName,
+                          maxLines: compact ? 2 : 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
                     Text('${_currentIndex + 1}/${_entries.length}'),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 LinearProgressIndicator(
                   value: (_currentIndex + 1) / _entries.length,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 10),
                 ProductionEntryQuantityForm(
                   entry: entry,
                   currentIndex: _currentIndex,
                   isProcessing: _isProcessing,
                   sourceQuantityController: _sourceQuantityController,
+                  sourceFieldKey: _sourceFieldKey,
+                  quantityFieldKey: _quantityFieldKey,
                   sourceQuantityFocusNode: _sourceQuantityFocusNode,
                   onFocusSourceQuantity: _focusSourceQuantityField,
                   quantityFocusNode: _quantityFocusNode,
@@ -1002,22 +1080,38 @@ class _ProductionEntryPageState extends State<ProductionEntryPage> {
                 : entry.quantityController,
             enabled: !_saving,
             onChanged: _onQuantityKeyboardChanged,
+            onModeChanged: _onKeyboardModeChanged,
           ),
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
               child: Row(
                 children: [
                   if (_currentIndex > 0)
-                    Expanded(                      child: OutlinedButton.icon(
+                    if (MediaQuery.sizeOf(context).width < 355 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 18)
+                      IconButton.outlined(
+                        tooltip: 'Назад',
                         onPressed: _saving
                             ? null
                             : () => _setCurrentIndex(_currentIndex - 1),
                         icon: const Icon(Icons.arrow_back),
-                        label: const Text('Назад'),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                      )
+                    else
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () => _setCurrentIndex(_currentIndex - 1),
+                          icon: const Icon(Icons.arrow_back),
+                          label: const Text('Назад'),
+                        ),
                       ),
-                    ),
                   if (_currentIndex > 0) const SizedBox(width: 10),
                   Expanded(
                     flex: 2,

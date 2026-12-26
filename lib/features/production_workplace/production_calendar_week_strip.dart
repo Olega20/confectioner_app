@@ -25,7 +25,7 @@ class ProductionCalendarWeekStrip extends StatelessWidget {
     return Material(
       color: colors.surface,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
         child: Row(
           children: [
             for (var index = 0; index < 7; index++)
@@ -35,37 +35,50 @@ class ProductionCalendarWeekStrip extends StatelessWidget {
                     final day = monday.add(Duration(days: index));
                     final selected = _dateKey(day) == _dateKey(selectedDate);
                     final today = _dateKey(day) == _dateKey(DateTime.now());
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => onDateSelected(day),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        decoration: BoxDecoration(
-                          color: selected ? colors.primaryContainer : null,
-                          borderRadius: BorderRadius.circular(12),
-                          border: today && !selected
-                              ? Border.all(color: colors.primary)
-                              : null,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(weekdays[index],
-                                style: Theme.of(context).textTheme.labelSmall),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${day.day}',
-                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                    fontWeight: selected
-                                        ? FontWeight.w800
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? colors.onPrimaryContainer
-                                        : null,
-                                  ),
-                            ),
-                          ],
+                    return Semantics(
+                      selected: selected,
+                      button: true,
+                      label: '${weekdays[index]} ${day.day}.${day.month}',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => onDateSelected(day),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          decoration: BoxDecoration(
+                            color: selected ? colors.primaryContainer : null,
+                            borderRadius: BorderRadius.circular(12),
+                            border: today && !selected
+                                ? Border.all(color: colors.primary)
+                                : null,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                weekdays[index],
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: selected
+                                          ? colors.onPrimaryContainer
+                                          : colors.onSurfaceVariant,
+                                    ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${day.day}',
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      fontWeight: selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w500,
+                                      color: selected
+                                          ? colors.onPrimaryContainer
+                                          : null,
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );

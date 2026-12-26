@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/moysklad/moysklad_api_client.dart';
 import 'production_entry_page.dart';
+import 'production_catalog_trailing_actions.dart';
 import 'production_card_defaults.dart';
 import 'production_workplace_repository.dart';
 import 'production_template_editor_page.dart';
@@ -582,31 +583,12 @@ class _ProductionProcessingPageState extends State<ProductionProcessingPage> {
                                   subtitle: (plan['code']?.toString() ?? '').isEmpty
                                       ? null
                                       : Text('Код: ${plan['code']}'),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: 'Настройки организации и складов',
-                                        onPressed: () => _editPlanDefaults(plan),
-                                        icon: const Icon(Icons.tune),
-                                      ),
-                                      IconButton(
-                                        tooltip: favorite ? 'Убрать из избранного' : 'В избранное',
-                                        onPressed: () => _toggleFavorite(plan),
-                                        icon: Icon(
-                                          favorite ? Icons.star : Icons.star_border,
-                                          color: favorite ? Theme.of(context).colorScheme.primary : null,
-                                        ),
-                                      ),
-                                      if (opening)
-                                        const SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(strokeWidth: 2),
-                                        )
-                                      else
-                                        const Icon(Icons.chevron_right),
-                                    ],
+                                  trailing: ProductionCatalogTrailingActions(
+                                    favorite: favorite,
+                                    onConfigure: () => _editPlanDefaults(plan),
+                                    onToggleFavorite: () => _toggleFavorite(plan),
+                                    opening: opening,
+                                    showNavigation: true,
                                   ),
                                   onTap: opening ? null : () => _startPlan(plan),
                                 ),

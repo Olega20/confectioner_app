@@ -159,9 +159,10 @@ void main() {
       ));
       await tester.tap(find.text('Открыть настройки'));
       await tester.pumpAndSettle();
-      expect(find.text('Настройка: Бисквит'), findsOneWidget);
-      await tester.enterText(find.widgetWithText(TextField, 'Кусочков / порций на одно целое изделие'), '12');
-      await tester.enterText(find.widgetWithText(TextField, 'Единица ввода сотрудником'), 'шт');
+      expect(find.text('Настройки позиции'), findsOneWidget);
+      expect(find.text('Бисквит'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Кратность'), '12');
+      await tester.enterText(find.widgetWithText(TextField, 'Единица ввода'), 'шт');
       await tester.enterText(find.widgetWithText(TextField, 'Единица в МойСклад'), 'кус.');
       await tester.tap(find.text('Сохранить'));
       await tester.pumpAndSettle();

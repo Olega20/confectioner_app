@@ -34,9 +34,8 @@ class ProductionSettingsNotificationsSection extends StatelessWidget {
       children: [
         Text(
           'Уведомления о синхронизации',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
         Card(
@@ -61,6 +60,7 @@ class ProductionSettingsNotificationsSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: firstReminderMinutes,
                   decoration: const InputDecoration(
                     labelText: 'Первое напоминание',
@@ -80,6 +80,7 @@ class ProductionSettingsNotificationsSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<int>(
+                  isExpanded: true,
                   initialValue: repeatReminderMinutes,
                   decoration: const InputDecoration(
                     labelText: 'Повторное напоминание',
