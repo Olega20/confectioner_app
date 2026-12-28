@@ -13,6 +13,7 @@ part 'moysklad_api_client_access_mixin.dart';
 part 'moysklad_production_documents_mixin.dart';
 part 'moysklad_warehouse_documents_mixin.dart';
 part 'moysklad_inventory_mixin.dart';
+part 'moysklad_orders_mixin.dart';
 
 class MoySkladSecureStorageException implements Exception {
   const MoySkladSecureStorageException(this.message);
@@ -74,7 +75,8 @@ class MoySkladApiClient
         MoySkladApiClientAccessMixin,
         MoySkladProductionDocumentsMixin,
         MoySkladWarehouseDocumentsMixin,
-        MoySkladInventoryMixin {
+        MoySkladInventoryMixin,
+        MoySkladOrdersMixin {
   MoySkladApiClient({
     FlutterSecureStorage? secureStorage,
     this._tokenReader,
@@ -287,7 +289,8 @@ class MoySkladApiClient
         // Gateway failures are usually short-lived proxy/service incidents.
         // Retry read-only requests with a short bounded delay; never replay
         // POST/PUT/DELETE because the remote side may have applied a mutation.
-        final seconds = error.retryAfterSeconds ??
+        final seconds =
+            error.retryAfterSeconds ??
             (error.statusCode == 502 || error.statusCode == 504
                 ? 1
                 : (1 << attempt));
@@ -406,11 +409,11 @@ class MoySkladApiClient
           throw MoySkladApiException(
             isGatewayFailure
                 ? 'МойСклад временно недоступен: шлюз вернул HTTP ${response.statusCode} '
-                    'для запроса $method $path (Content-Type: $responseContentType). '
-                    'Повторите попытку позже.'
+                      'для запроса $method $path (Content-Type: $responseContentType). '
+                      'Повторите попытку позже.'
                 : 'МойСклад вернул невалидный JSON для запроса $method $path '
-                    '(HTTP ${response.statusCode}, Content-Type: $responseContentType). '
-                    'Начало ответа: "$preview"',
+                      '(HTTP ${response.statusCode}, Content-Type: $responseContentType). '
+                      'Начало ответа: "$preview"',
             statusCode: response.statusCode,
           );
         }
@@ -818,8 +821,11 @@ class MoySkladApiClient
 
   /// The current stock report is a complete array, not a paginated entity
   /// collection. Expose null while the server is recalculating a balance.
-  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(String storeId) async {
-    final path = '/report/stock/bystore/current?stockType=stock'
+  Future<List<Map<String, dynamic>>> getStockByStoreCurrent(
+    String storeId,
+  ) async {
+    final path =
+        '/report/stock/bystore/current?stockType=stock'
         '&withRecalculate=true&include=zeroLines'
         '&filter=storeId=$storeId';
     final response = await _request(path);
@@ -837,8 +843,10 @@ class MoySkladApiClient
       final product = row['assortmentId'];
       final store = row['storeId'];
       final value = row['stock'];
-      if (product is! String || product.isEmpty ||
-          store is! String || store.isEmpty ||
+      if (product is! String ||
+          product.isEmpty ||
+          store is! String ||
+          store.isEmpty ||
           store != storeId ||
           !row.containsKey('stock') ||
           (value != null && (value is! num || !value.isFinite)) ||
@@ -959,6 +967,4 @@ class MoySkladApiClient
     '/entity/assortment/$assortmentId?expand=uom',
     cacheFirst: cacheFirst,
   );
-
-
 }

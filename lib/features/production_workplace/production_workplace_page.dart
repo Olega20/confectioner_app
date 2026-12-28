@@ -4,6 +4,7 @@ import '../../app_theme.dart';
 import 'production_calendar_page.dart';
 import 'production_processing_page.dart';
 import 'production_favorites_page.dart';
+import 'production_orders_page.dart';
 import 'production_writeoff_page.dart';
 import 'production_take_product_page.dart';
 import 'production_templates_page.dart';
@@ -315,6 +316,21 @@ class _ProductionWorkplacePageState extends State<ProductionWorkplacePage> {
                 Card(
                   child: Column(
                     children: [
+                      ListTile(
+                        leading: const Icon(Icons.receipt_long_outlined),
+                        title: const Text('Заявки'),
+                        subtitle: const Text(
+                          'Заказанные товары по техкартам и точкам',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ProductionOrdersPage(),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+
                       if (_showProductionLists)
                         ListTile(
                           leading: const Icon(
